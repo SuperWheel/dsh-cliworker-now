@@ -1,0 +1,79 @@
+## 1. 调研、探测与 OpenSpec 〔产品｜8h〕
+
+- [x] 1.1 社区方案调研：dsh-doubao-painter、Fullstop000/doubao-cli、ai4j
+  - 2026-11-22 Fable（顾问）与 Opus 子 agent 只读调研，指挥抽查源码行号。结论：三者都不作接入通道。证据：`/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-11-22-doubao-painter-research/结论.md`，克隆分别为 `repo/`（0846702）、`fullstop-doubao-cli/`（62dd0ac）、`ai4j/`（a48b30c）
+- [x] 1.2 官方 CLI 个人账号门槛与参数（macOS）
+  - 2026-11-22：2.31.3 `auth status --verify` 退出码 4，提示需要企业账号；经用户授权 `npm i -g @bytedance/doubao-cli@2.37.2` 原地升级后，同一个人账号退出码 0。`--help` 确认有 stream-json、`model list`、`--effort`、三种权限模式、`-C`；`model list --json` 返回 13 个模型（`official-model-list.json`）
+  - 注意：用户本机官方 CLI 已从 2.31.3 升到 2.37.2
+- [x] 1.3 真实对话探测 3 次（Auto 默认模型，用户授权消耗免费额度，工作区为上述目录下的 `ws/`）
+  - 只读（ask_risky、非终端）：退出码 0，19 行 JSONL，Glob/Read/Bash，未改文件（`probe/p1.jsonl`）
+  - 续聊（`--resume <id>`）：同一会话 ID；Edit 修好 `calc.py`，Bash 运行 python 自测；非终端下没有请求审批（`probe/p2.jsonl`）
+  - 生图：读取 `seedream-55` 技能，云端生图，Bash `curl` 下载到工作区（PNG 1773×1330）；image_gen 不在事件流中（`probe/p3.jsonl`）
+  - 探测后 `pgrep -f doubao_cli` 为 0
+- [x] 1.4 创建本变更（proposal、specs/doubao-cli、design、tasks）
+  - 2026-11-22 `corepack pnpm spec new change --version next --topic doubao-cli …` 生成 `vnext-doubao-cli-leeyl`，正文按上述调研与探测编写
+- [ ] 1.5 补充探测（实现前必做，结果写回 design 与协议文档）
+  - 停止：SIGINT 与 SIGTERM 下的退出码、事件流终态、共享服务残留、服务端是否停止
+  - `--permission-mode ask_always` 和 `always_allow` 在非终端下遇到需要审批的操作（工作区外写入、网络命令）时的行为与事件形态；据此决定是否提供「询问」档
+  - `--dangerously-bypass-approvals-and-sandbox` 的实际差异（沙箱范围）
+  - `--model`、`--effort` 实际传参；stream-json 中是否有 thinking 块
+  - 直接执行 `app/current/doubao` 与经启动器执行是否等价；`doubao-cli-pc-login/generation` 指纹文件在 2.37.2 是否仍存在
+  - 未登录、额度耗尽、限流时的 stderr 与退出码
+- [x] 1.6 `pnpm spec validate vnext-doubao-cli-leeyl --strict` 与 `pnpm spec:check`
+  - 2026-11-22 shell 中没有 pnpm，改用 `corepack pnpm spec validate vnext-doubao-cli-leeyl --strict --no-interactive`：通过；等价全量 `corepack pnpm spec validate --all --strict --no-interactive`：38/38 通过
+
+## 2. 注册身份与能力声明 〔后端｜8h｜前置 1〕
+
+- [ ] 2.1 `src/shared/types.ts`：`CLI_IDS`、`CLI_LABELS`（豆包 CLI）、短名 `doubao`
+- [ ] 2.2 `src/shared/worker-permissions.ts`：档位与豆包专属文案；`workerPlanSupported` 返回 false
+- [ ] 2.3 `src/shared/conversation-features.ts`：不支持分支与运行中引导，写明理由；`expectedTransport`
+- [ ] 2.4 `src/shared/account-links.ts`：单账号
+- [ ] 2.5 `src/host/routing.ts`：中英文别名
+- [ ] 2.6 `src/host/index.ts`、`process.ts`：`doubaoExecutable`
+- [ ] 2.7 `src/host/native-worker.ts`、`native-bridge.mjs`：`doubao-stream-v1` 与 runner 映射
+- [ ] 2.8 `cli-native-capabilities.mjs`：原生能力类别
+- [ ] 2.9 `scripts/build.mjs`：运行资源清单
+
+## 3. 发现、账号与目录 〔后端｜16h｜前置 2〕
+
+- [ ] 3.1 `adapters.ts`：启动器归一、包名核对（排除社区 `doubao-cli`）、版本不低于 2.37.2、`DOUBAO_CLI_NO_UPDATE_CHECK=1`
+- [ ] 3.2 Windows 发现线索（`%LOCALAPPDATA%\doubao_cli\app`、npm `.cmd` shim）
+- [ ] 3.3 `accounts.ts`：`auth status --verify` 解析，原生终端登录与退出；不解析、不保存用户 ID 和设备 ID
+- [ ] 3.4 账号绑定指纹（只用文件元数据）
+- [ ] 3.5 `model list --json` 目录与强度发布
+- [ ] 3.6 CLI 更新页：原地更新 npm 启动器与主程序
+
+## 4. stream-json runner 与停止 〔后端｜24h｜前置 1,2〕
+
+- [ ] 4.1 `native-doubao.mjs`：argv 生成与校验
+- [ ] 4.2 事件映射：init、tool_use、tool_result、text_delta、assistant 文本、result；终态后再有输出判为错误
+- [ ] 4.3 续聊会话 ID 一致性校验
+- [ ] 4.4 停止与进程范围确认（按 1.5 的实测结果）
+- [ ] 4.5 错误映射：未登录、切换中、参数错误、额度与限流（按实测）
+- [ ] 4.6 云端工具限制说明，不合成步骤
+
+## 5. 图标、设置页与文案 〔前端｜8h｜前置 2〕
+
+- [ ] 5.1 图标：取 `/Applications/Doubao.app` 官方图标，素材目录、运行图、明暗核对
+- [ ] 5.2 设置页条目与限制说明（先读 `doc/settings-ui-design.md`）
+- [ ] 5.3 i18n 中英文案
+
+## 6. 自动化测试 〔测试｜16h｜前置 3,4〕
+
+- [ ] 6.1 runner 单元测试（模拟 CLI，夹具标注模拟）：成功、工具成败、续聊不一致、缺少 init、终态后仍有输出、非零退出、截断
+- [ ] 6.2 发现与版本：启动器归一、社区同名包被拒、旧版本被拒
+- [ ] 6.3 账号与目录解析；权限与规划拒绝；停止确认与未确认
+- [ ] 6.4 关联回归、`pnpm typecheck`、`pnpm lint`、`pnpm build:preview`
+
+## 7. 真实验收 〔测试｜8h｜前置 6〕
+
+- [ ] 7.1 macOS 隔离包：派遣、实时过程、续聊、停止、模型与强度、各档位、生图落盘，检查事件、退出码与产物
+- [ ] 7.2 Desktop 正式构建后复核（无活动任务时）
+- [ ] 7.3 Windows（未执行：待安排远程环境）
+- [ ] 7.4 Linux（未执行：本项目暂无 Linux 实机验收环境）
+
+## 8. 文档同步与归档 〔产品｜4h｜前置 7〕
+
+- [ ] 8.1 `doc/protocols/doubao-protocol.md`、README、`doc/usage-details*.md`、`doc/design.md`、AGENTS.md 支持列表
+- [ ] 8.2 接入流程 1.5 节示例与 1.4 节豆包条目更新为 2.37.2 的现状
+- [ ] 8.3 附录 B 逐项核对，`pnpm spec:check`，归档

@@ -1,0 +1,88 @@
+## ADDED Requirements
+
+### Requirement: 豆包 CLI 身份与路由
+插件 SHALL 以一个 CliId `doubao`（名称「豆包 CLI」，短名 `doubao`）接入官方 `@bytedance/doubao-cli`。新会话绑定 transport `doubao-stream-v1`；该标记缺失或不是 `doubao-stream-v1` 时 MUST 拒绝续聊。中英文别名（豆包、豆包 cli、doubao、doubao cli、doubao-cli）SHALL 路由到该入口。社区同名命令（如 npm `doubao-cli`）MUST NOT 被当作官方 CLI。
+
+#### Scenario: 用户泛称豆包
+- **WHEN** 用户说“让豆包处理”
+- **THEN** 路由到豆包 CLI，选型卡片显示「豆包 CLI」
+
+#### Scenario: 同名的社区命令
+- **WHEN** PATH 中的 `doubao` 属于 npm 包 `doubao-cli` 而不是 `@bytedance/doubao-cli`
+- **THEN** 不把它识别为豆包 CLI，设置页提示没有找到官方 CLI
+
+### Requirement: 豆包可执行文件发现与版本
+插件 SHALL 按手动路径、部署配置、自动记录的顺序解析 `doubaoExecutable`。npm 启动器 SHALL 在核对包名 `@bytedance/doubao-cli` 后归一到用户数据目录下 `app/current/doubao[.exe]`。`--version` 输出 MUST 匹配 `doubao <x.y.z>`，且版本不得低于 2.37.2。插件启动的所有豆包进程 MUST 设置 `DOUBAO_CLI_NO_UPDATE_CHECK=1`，参数 MUST 以数组传递。
+
+#### Scenario: 版本过旧
+- **WHEN** 发现的豆包 CLI 版本为 2.31.3
+- **THEN** 不发布目录、不启动任务，提示更新到 2.37.2 或以上
+
+#### Scenario: 未安装
+- **WHEN** 所有候选位置都没有豆包 CLI
+- **THEN** 设置页显示未找到，并提示配置 `doubaoExecutable`
+
+### Requirement: 豆包账号
+账号状态 SHALL 由 `auth status --verify`（有界超时，stdin 关闭）判定：退出码 0 为已登录；`login_required` 为未登录或账号不符合要求，同时显示 CLI 原文；`conflict` 为正在切换账号；其他情况为状态未知。登录和退出 SHALL 在原生终端执行 `doubao login` / `doubao logout`。插件 MUST NOT 读取凭据文件内容，也 MUST NOT 代填登录信息。
+
+#### Scenario: 未登录
+- **WHEN** `auth status --verify` 返回 `login_required`
+- **THEN** 账号区显示未登录及 CLI 原文，派遣与续聊被拒绝
+
+#### Scenario: 账号切换
+- **WHEN** 用户在原生终端退出后换了一个账号登录
+- **THEN** 旧的模型目录与偏好失效，重新查询目录后才允许派遣
+
+### Requirement: 豆包模型与强度
+模型目录 SHALL 来自已登录账号的 `model list --json`，执行 ID 取 `id`，显示名取 `name`，强度取该模型的 `efforts`，默认值取 `default_effort` 与 `is_default`。启动时 SHALL 传 `--model <id>`，强度不是原生默认值时再传 `--effort <值>`。不在目录里的模型或强度 MUST 拒绝，不得猜测。
+
+#### Scenario: 选择非默认模型
+- **WHEN** 用户选择目录中的「DeepSeek V4 Pro」和强度 `xhigh`
+- **THEN** argv 含 `--model person-deepseek-v4-pro-ga-260813 --effort xhigh`
+
+#### Scenario: 目录查询失败
+- **WHEN** `model list --json` 非零退出或输出无法解析
+- **THEN** 不发布目录，显示原因，不启动任务
+
+### Requirement: 豆包权限三档
+权限 SHALL 只映射到原生模式：「自动审批」对应 `--permission-mode always_allow`；「完全权限」对应 `--dangerously-bypass-approvals-and-sandbox`，需经 DSH 原生完全权限确认；「询问」只有在实测证明需要审批的操作能被如实拒绝或上报时才提供，否则不提供。不支持规划模式，规划任务 MUST 被拒绝。
+
+#### Scenario: 规划模式派遣
+- **WHEN** 主对话处于规划模式时派遣豆包
+- **THEN** 拒绝派遣，并提示豆包 CLI 不支持规划模式
+
+#### Scenario: 询问档不可用
+- **WHEN** 探测表明非终端下需要审批的操作会被静默放行或静默拒绝
+- **THEN** 不提供「询问」档，档位菜单只有「自动审批」与「完全权限」
+
+### Requirement: 豆包 stream-json 会话
+runner SHALL 以 `-C <工作目录> [--resume <id>] -p <提示词> --output-format stream-json` 启动，并解析事件：`system/init` 提供会话 ID；`tool_use` 与 `tool_result` 对应工具事件；`text_delta` 对应正文增量；`result` 对应终态。续聊时 init 中的会话 ID MUST 与请求 ID 一致。缺少 init、出现未知终态或解析失败时，本轮 MUST 以错误结束，不伪造过程。
+
+#### Scenario: 正常完成
+- **WHEN** 事件流以 `result` 结束，且 `subtype` 为 `success`、`is_error` 为 false
+- **THEN** 本轮成功，正文取完整 `assistant` 文本，Worker 记录会话 ID 以便续聊
+
+#### Scenario: 续聊会话不一致
+- **WHEN** `--resume A` 的事件流 init 返回会话 ID B
+- **THEN** 本轮失败并提示会话不一致，不把 B 当作 A 的延续
+
+### Requirement: 豆包云端工具的如实展示
+云端工具（如 `seedream-55` 生图）的调用不出现在 stream-json 中。界面 SHALL 只显示事件流中真实存在的本地步骤与正文，MUST NOT 合成云端工具步骤或进度。设置页与 Worker 卡片 SHALL 说明「云端工具过程不可见」。
+
+#### Scenario: 生图任务
+- **WHEN** 豆包读取 `seedream-55` 技能后生图，并用 Bash 下载到工作区
+- **THEN** Worker 显示 Read 与 Bash 步骤及最终正文，不显示虚构的「生成图片」步骤
+
+### Requirement: 豆包停止
+停止 SHALL 向本次 CLI 进程发出原生可识别的中断信号，并只在 CLI 进程及其进程范围确认退出后才报告停止成功。服务端是否随之停止，以实测为准写入协议文档。无法确认时 MUST 报告「停止未经豆包确认」，不得报告成功。
+
+#### Scenario: 运行中停止
+- **WHEN** 用户在豆包执行 Bash 时点击停止
+- **THEN** 进程范围退出后才显示已停止；强制结束后仍有残留时，显示未确认
+
+### Requirement: 豆包验证边界
+真实验收 SHALL 检查事件流、退出码与实际产物，CLI 的完成说明 MUST NOT 作为证据。未实测的平台（Windows、Linux）、权限行为、额度耗尽与限流报错 SHALL 记为未验证，不得勾选为完成。
+
+#### Scenario: 只在 macOS 验收
+- **WHEN** 真实验收只在 macOS 完成
+- **THEN** tasks.md 中 Windows 与 Linux 项保持未勾选，并写明原因
