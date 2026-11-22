@@ -12,6 +12,7 @@
   - 探测后 `pgrep -f doubao_cli` 为 0
 - [x] 1.4 创建本变更（proposal、specs/doubao-cli、design、tasks）
   - 2026-11-22 `corepack pnpm spec new change --version next --topic doubao-cli …` 生成 `vnext-doubao-cli-leeyl`，正文按上述调研与探测编写
+  - 2026-11-22 用户确定目标版本 0.9.4：`pmspec change rename … --version 0.9.4` 改名为 `v0.9.4-doubao-cli-leeyl`；PRD 草稿 `doc/prd/2026-11-22-v0.9.4-doubao-cli-PRD.json`（`prd/validate` 无错误）提交到面板需求 REQ-0141，生成飞书 PRD 并回读确认目标版本 0.9.4、PRD 链接已写入
 - [ ] 1.5 补充探测（实现前必做，结果写回 design 与协议文档）
   - 停止：SIGINT 与 SIGTERM 下的退出码、事件流终态、共享服务残留、服务端是否停止
   - `--permission-mode ask_always` 和 `always_allow` 在非终端下遇到需要审批的操作（工作区外写入、网络命令）时的行为与事件形态；据此决定是否提供「询问」档
@@ -19,7 +20,7 @@
   - `--model`、`--effort` 实际传参；stream-json 中是否有 thinking 块
   - 直接执行 `app/current/doubao` 与经启动器执行是否等价；`doubao-cli-pc-login/generation` 指纹文件在 2.37.2 是否仍存在
   - 未登录、额度耗尽、限流时的 stderr 与退出码
-- [x] 1.6 `pnpm spec validate vnext-doubao-cli-leeyl --strict` 与 `pnpm spec:check`
+- [x] 1.6 `pnpm spec validate v0.9.4-doubao-cli-leeyl --strict` 与 `pnpm spec:check`
   - 2026-11-22 shell 中没有 pnpm，改用 `corepack pnpm spec validate vnext-doubao-cli-leeyl --strict --no-interactive`：通过；等价全量 `corepack pnpm spec validate --all --strict --no-interactive`：38/38 通过
 
 ## 2. 注册身份与能力声明 〔后端｜8h｜前置 1〕

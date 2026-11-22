@@ -1,8 +1,9 @@
 pm:
   title: 接入豆包 CLI（官方 stream-json）
-  version: next
+  version: 0.9.4
   creator: leeyl
   creator_name: Leeyl
-  previous_names: []
+  previous_names:
+    - vnext-doubao-cli-leeyl
 schema: pmspec
 created: 2026-11-22

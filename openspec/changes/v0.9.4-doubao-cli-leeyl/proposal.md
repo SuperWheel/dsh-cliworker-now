@@ -2,6 +2,8 @@
 
 2026-11-07 用户决定豆包「暂不接入」（v0.8.8 PRD 需求 5.8；旧变更 `add-doubao-cli` 已于 `38b00d5` 删除，正文可用 `git show 38b00d5^:openspec/changes/add-doubao-cli/proposal.md` 查看）。当时有四条理由：CLI 只对团队或企业订阅开放；2.31.3 只有纯文本输出；内部 Mojo IPC 不公开；CDP 驱动 App 的方案只能用云端工具。
 
+面板需求：REQ-0141（目标版本 0.9.4），PRD 草稿见 `doc/prd/2026-11-22-v0.9.4-doubao-cli-PRD.md`。
+
 2026-11-22 调研 dsh-doubao-painter、Fullstop000/doubao-cli、ai4j 三个社区项目后，用户批准做实机探测。结果：官方 `@bytedance/doubao-cli` 升级到 2.37.2 后，用户的**个人账号**通过了服务端校验；新版有 `--output-format stream-json`，事件结构与 Claude Code 的 stream-json 基本一致。理由 1、2 已经解除，理由 3、4 也不再相关。用户 2026-11-22 要求开新变更，按[新 CLI 接入流程](../../../doc/knowledge/cli-integration/new-cli-onboarding.md)接入官方豆包 CLI。
 
 调研与探测的完整证据在仓库外：`/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-11-22-doubao-painter-research/`。其中 `结论.md` 是结论，`probe/p1–p3.jsonl` 是三次真实对话的原始事件流，`official-model-list.json` 是模型目录。
