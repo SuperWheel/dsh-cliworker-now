@@ -111,6 +111,25 @@ describe('#19 不比较版本就不宣称需要更新', () => {
     expect(entry.planToken).toBeUndefined()
     expect(f.metadataFetch).not.toHaveBeenCalled()
   })
+  it('模拟：npm 安装换成应用包内 CLI 后，不保留上次比较得到的目标版本', async () => {
+    const f = fixture('codex')
+    f.identities.set('codex', syntheticIdentity('codex', '1.0.0'))
+    expect(row(await checked(f.service), 'codex')).toMatchObject({
+      group: 'updatable',
+      latestVersion: '1.2.3',
+    })
+    f.identities.set('codex', {
+      ...syntheticIdentity('codex', '0.171.0-alpha.13'),
+      source: 'desktop-app',
+      prefix: undefined,
+      packageRoot: undefined,
+    })
+    const entry = row(await checked(f.service), 'codex')
+    expect(entry).toMatchObject({ group: 'channel', reason: 'APP_MANAGED' })
+    expect(entry.latestVersion).toBeUndefined()
+    expect(entry.latestCompatibleVersion).toBeUndefined()
+    expect(entry.latestCheckedAt).toBeUndefined()
+  })
   it('模拟：ZCode 桌面应用仍按桌面更新器处理，不被当作应用内置 CLI', () => {
     expect(
       updateProblem('zcode', {

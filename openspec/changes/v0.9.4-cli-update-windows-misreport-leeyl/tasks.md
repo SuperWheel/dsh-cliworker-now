@@ -34,12 +34,13 @@
 - [x] 3.3 `remote()`：没有比较版本的情况发布 `channel`（应用内置 CLI 用 `APP_MANAGED`）；`manual` 只保留确认有新版本与需要修复两类
   - `service.ts` 新增 `manualKind()`（repair / compare / channel）与 `channelReason()`；`local()`、`remote()` 与发布源不可用的 catch 分支按它分组；桌面应用目录或版本无法核实（Host 自己的修复提示）留在 manual
   - 既有用例改预期：外部渠道 winget/scoop/nix/unknown、WorkBuddy 缺摘要、ZCode 插件 runtime、unknown→npm 恢复均改为 `channel`；WorkBuddy 应用版本无法核实仍为 manual 且通过
+  - 6.2 实机发现后补修：同一行先按 npm 比较过、再换成应用包内 CLI 时，缓存保留了上次的 `latestVersion`/`latestCompatibleVersion`（界面不显示，但与规格不符）。`remote()` 的未比较分支与官方源不可用分支改为同时清空目标版本字段（`NOT_COMPARED`）；新增模拟用例「npm 安装换成应用包内 CLI 后，不保留上次比较得到的目标版本」，修复前失败、修复后通过
 - [x] 3.4 pnpm、bun 以 npm 发布源比较版本，有更高兼容版本进 `manual`，否则 `latest`
   - 查询时固定 `source: 'npm'` 并按 npm 包名建缓存键，避免落到 NATIVE_RELEASES；不生成更新计划。模拟：pnpm 1.0.0 → manual、latestCompatibleVersion 1.2.3、只请求 dist-tags；bun 1.2.3 → latest；没有 npm 包的 CLI（Grok）走 channel
 - [x] 3.5 缓存加载时迁移 0.9.3 的 `manual` 旧记录
   - `cache.ts` 的 `migrateUncomparedManual()`；自带更新、官方安装器、npm、Homebrew 来源的 UNSUPPORTED_MANAGER 行与有新版本记录的行保持原样（设计决定 5、规格场景已同步）
 - [x] 3.6 单元测试：identity 分类、planner、service 分组与原因、pnpm/bun 比较、旧缓存迁移
-  - `corepack pnpm vitest run tests/cli-update-windows-misreport.test.ts`：16 项通过
+  - `corepack pnpm vitest run tests/cli-update-windows-misreport.test.ts`：17 项通过（含 6.2 后补的残留目标版本用例）
   - `tests/cli-management*.test.ts`、`cli-update-*.test.ts*`、`windows-cli-installation`、`accounts`、`settings-dialog`、`zcode-app-runtime` 共 50 个文件：改预期后全部通过（首次运行中 `cli-management-download` 一项计时用例偶发失败，单独重跑通过）
 
 ## 4. 设置页分组、播报与文案 〔前端｜4h｜前置 3〕
@@ -67,7 +68,13 @@
   - 全量 `corepack pnpm test`（2026-11-24）：367 文件通过、1 失败、4 跳过；9058 项通过、1 失败、15 跳过。唯一失败是「持续有真实字节仍受两小时总预算约束」，与本次改动无关（下载代码与该测试文件未改，11-17 在 main 上已记录同一偶发失败），单独连跑 3 次均通过
   - `corepack pnpm exec pmspec validate --all --strict --no-interactive`：37/37 通过
   - `pnpm format:check` 未全部通过：被标记的已改动源码与测试文件在 main 上本就不符合 Prettier（逐个用 `git show main:<文件> | prettier --check` 核对），按仓库规则不整文件重排；改动前合规的 `tests/cli-update-layout.test.ts` 与新增测试已格式化；新规格文件沿用仓库规格的标题空行风格，未格式化
-- [ ] 6.2 （未执行：需远端 Windows 机器上四个 CLI 未安装、已装 MSIX 版 Codex）Windows 实机：OpenCode、Qoder、Qoder CN、TRAE CN 未安装时进入「未安装」；MSIX 版 Codex 进入「由原渠道管理」并显示「随 Codex 应用更新」；缓存记录与界面一致
+- [ ] 6.2 （部分完成：MSIX 版 Codex 已在 Windows 实机通过；四个 CLI「未安装」未能实机复现，见下）Windows 实机：OpenCode、Qoder、Qoder CN、TRAE CN 未安装时进入「未安装」；MSIX 版 Codex 进入「由原渠道管理」并显示「随 Codex 应用更新」；缓存记录与界面一致
+  - 2026-11-24 远端 Windows，用户选定隔离 web profile：Desktop 自带 `dsh.cmd --profile web`，临时 HOME/USERPROFILE/DSH_HOME/APPDATA/LOCALAPPDATA/TEMP 放在远端 `%LOCALAPPDATA%\cliworker-now-remote\2026-11-24-v094-cli-update\run`，进程 PATH 去掉 8 条 npm/Qoder/TRAE/OpenCode 目录；未动真实 Desktop、真实安装与账号。证据在 `/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-11-24-v094-cli-update-windows/`（`run1/` 首轮，`out/` 修复后复验；邮箱已脱敏，token 未落盘）
+  - Codex（通过）：在隔离 profile 的「CLI 连接 → Codex → 高级设置」把路径设为 `C:\Program Files\WindowsApps\OpenAI.Codex_26.1117.4957.0_x64__2p2nqsd0c76g0\app\resources\codex.exe`，点「检查更新」后该行进入「由原渠道管理」，显示「0.171.0-alpha.13 · 随 Codex 应用更新」，无箭头、无 WinGet 字样、无「更新」按钮；展开为「此 CLI 随 Codex 应用更新，请在应用内或应用商店更新。」与「官方说明」。缓存 `source: desktop-app`、`group: channel`、`reason: APP_MANAGED`
+  - 首轮（包 `dsh-cliworker-now-50cdaa8.tgz`，sha256 `44f39fd6…`）发现缓存残留上次 npm 比较的 `latestVersion: 0.172.0`，按 3.3 补修；修复包（`dsh-cliworker-now-fix1.tgz`，sha256 `2efa043e…`）装到同一 profile、复查已部署代码含修复后再次「检查更新」，Codex 缓存只剩 `currentVersion: 0.171.0-alpha.13` 与 `APP_MANAGED`，没有目标版本字段
+  - 未安装（未能实机复现）：这台 Windows 上 OpenCode（npm）、Qoder、Qoder CN、TRAE CN 都已安装；插件找不到时会从注册表重读用户 PATH，隔离环境变量挡不住，四项仍被找到（隔离 HOME 下来源识别为 `unknown`，进入「由原渠道管理」，这是隔离造成的，不代表真实环境）。要实机复现需临时改用户 PATH 或改动真实安装，未经用户同意不做；该场景只有 2.3 的模拟覆盖
+  - 附带观察：隔离 profile 下 Claude Code 进入「未安装」（`installed: false`、`NOT_INSTALLED`），无「检查失败」误报；Hermes 读不出版本进「检查失败」，与本次改动无关
+  - 远端 Host 两轮均由 `web-stop.ps1` 停止，子进程无残留、19505 无监听；远端临时目录待本项结论确定后删除
 - [ ] 6.3 （未执行：需在 Desktop 上加载预览包实机查看）macOS 回归：「更新 CLI」页分组与播报正常，npm、Homebrew、自带更新的 CLI 行为不变
 
 ## 跟进

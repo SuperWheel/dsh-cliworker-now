@@ -88,6 +88,8 @@ export function manualKind(cli: ActiveCliId, identity: InstallationIdentity): 'r
   if ((identity.source === 'pnpm' || identity.source === 'bun') && CLI_SOURCES[cli].npm) return 'compare'
   return 'channel'
 }
+/** A row that was not compared this time must not keep the target an earlier comparison (say, of an npm install) left behind. */
+const NOT_COMPARED = { latestVersion: undefined, latestCompatibleVersion: undefined, latestCheckedAt: undefined, mirrored: undefined } as const
 const channelReason = (identity: InstallationIdentity | undefined) =>
   !identity || identity.source === 'unknown' ? 'UNKNOWN_INSTALLATION' as const : identity.source === 'desktop-app' ? 'APP_MANAGED' as const : 'UNSUPPORTED_MANAGER' as const
 
@@ -295,7 +297,7 @@ export class CliManagementService {
     const compare = !!identity && !!problem && manualKind(cli, identity) === 'compare'
     if (!identity || (!method || problem) && !compare) {
       const kind = identity && problem ? manualKind(cli, identity) : 'channel'
-      this.publish(cli, { group: kind === 'repair' ? 'manual' : 'channel', reason: channelReason(identity), stage: undefined, planToken: undefined, manual: { note: problem ?? '没有核实实际安装入口，无法生成更新计划。', guideUrl: spec.guideUrl } }, true)
+      this.publish(cli, { ...NOT_COMPARED, group: kind === 'repair' ? 'manual' : 'channel', reason: channelReason(identity), stage: undefined, planToken: undefined, manual: { note: problem ?? '没有核实实际安装入口，无法生成更新计划。', guideUrl: spec.guideUrl } }, true)
       return
     }
     const registry = this.effectiveRegistry(), key = this.cache.releaseKey(cli, compare ? spec.npm! : NATIVE_RELEASES[cli]?.url ?? spec.npm ?? spec.brew?.name ?? cli, `${compare ? 'npm' : row.source}:${registry}`)
@@ -340,7 +342,7 @@ export class CliManagementService {
       const unavailable = error instanceof DesktopUnavailableError || error instanceof ReleaseError && error.code === 'NO_RELEASE_SOURCE'
       // An unverifiable app directory needs the user's repair; every other unusable official source is the channel's business.
       const repair = error instanceof DesktopUnavailableError && error.message === DESKTOP_REPAIR_NOTE
-      this.publish(cli, { group: repair ? 'manual' : unavailable ? 'channel' : 'failed', reason: unavailable ? 'NO_RELEASE_SOURCE' : error instanceof ReleaseError ? error.code : 'RELEASE_UNREACHABLE', stage: undefined, planToken: undefined,
+      this.publish(cli, { ...(unavailable ? NOT_COMPARED : {}), group: repair ? 'manual' : unavailable ? 'channel' : 'failed', reason: unavailable ? 'NO_RELEASE_SOURCE' : error instanceof ReleaseError ? error.code : 'RELEASE_UNREACHABLE', stage: undefined, planToken: undefined,
         manual: unavailable ? { note: error instanceof DesktopUnavailableError ? error.message : '官方发布清单没有此平台的可用工件，请按官方说明更新。', guideUrl: spec.guideUrl } : undefined }, true)
     }
   }
