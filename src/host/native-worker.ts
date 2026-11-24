@@ -68,6 +68,8 @@ export async function prepareNativeWorker<
     stateDirectory: string
     /** DSH sandbox snapshot for this run; absent keeps the historical workspace mapping. */
     access?: NativeAccess
+    /** Default from this turn's admitted Doubao model catalog. */
+    defaultEffort?: Preference['effort']
     /** Non-secret model IDs from the exact admitted Claude route. */
     claudeModelCandidates?: Array<{ value: string; resolvedModel: string }>
     harnessTools?: NativeHarnessConnection

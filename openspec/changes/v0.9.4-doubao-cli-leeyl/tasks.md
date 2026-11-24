@@ -66,12 +66,18 @@
 
 ## 4. stream-json runner 与停止 〔后端｜24h｜前置 1,2〕
 
-- [ ] 4.1 `native-doubao.mjs`：argv 生成与校验
-- [ ] 4.2 事件映射：init、tool_use、tool_result、text_delta、assistant 文本、result；终态后再有输出判为错误
-- [ ] 4.3 续聊会话 ID 一致性校验
-- [ ] 4.4 停止与进程范围确认（按 1.5 的实测结果）
-- [ ] 4.5 错误映射：未登录、切换中、参数错误、额度与限流（按实测）
-- [ ] 4.6 云端工具限制说明，不合成步骤
+- [x] 4.1 `native-doubao.mjs`：argv 生成与校验
+  - 2026-11-24 Codex（gpt-6.2-astra high）实现 `src/host/native-doubao.mjs`，指挥审阅并复跑：`tests/native-doubao.test.ts`（24 条模拟）、`tests/native-doubao-stop.test.ts`（6 条进程级模拟）与运行时、停止、其他 runner 关联测试共 11 个文件 152 条通过。argv 按 design：`-C` 在 `-p` 前，强度等于目录默认值时省略，续聊 ID 校验，stdin 关闭
+- [x] 4.2 事件映射：init、tool_use、tool_result、text_delta、assistant 文本、result；终态后再有输出判为错误
+  - 事件映射与终态后输出判错由模拟测试覆盖；真实事件流在 7.1 核对
+- [x] 4.3 续聊会话 ID 一致性校验
+  - 续聊 ID 不一致判失败（模拟测试）
+- [x] 4.4 停止与进程范围确认（按 1.5 的实测结果）
+  - SIGINT 停止；只有 `cancelled` 终态、退出码 130 且本次进程组清空才报告成功，否则「停止未经豆包确认」。豆包改为不经终端桥、在独立进程组运行，共享服务不计入也不终止；runtime 对豆包等待最多 7 秒读取终态。模拟测试覆盖确认与未确认；真实停止在 7.1 复核
+- [x] 4.5 错误映射：未登录、切换中、参数错误、额度与限流（按实测）
+  - `invalid_arguments`、`internal_error` 与未知错误码显示 `errors[]` 原文；无终态的非零退出附截断 stderr（去掉 `[cli-chat]` 行）。额度与限流见 1.7（未实测）
+- [x] 4.6 云端工具限制说明，不合成步骤
+  - 不合成云端工具步骤；`permission_denials` 在终态末尾列出（最多 8 项），`tool_calls_truncated` 时提示
 
 ## 5. 图标、设置页与文案 〔前端｜8h｜前置 2〕
 
