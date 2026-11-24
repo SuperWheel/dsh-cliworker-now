@@ -75,7 +75,9 @@ export function assertAccessSupported(
   if (cli === 'hermes')
     throw new Error('Harness 当前为仅可查看；Hermes 没有可询问的档位，请切换权限预设或改用其他 CLI')
   if (cli === 'doubao')
-    throw new Error('Harness 当前为仅可查看；豆包 CLI 的「仅工作区」会自动执行工作区内的改动和命令，请选择 Worker 权限档位或切换主对话权限预设')
+    throw new Error(
+      'Harness 当前为仅可查看；豆包 CLI 的「仅工作区」会自动执行工作区内的改动和命令，请选择 Worker 权限档位或切换主对话权限预设',
+    )
   if (!runsUnderViewOnly(cli))
     throw new Error(
       'Harness 当前为仅可查看；Kimi 的第一项会自动批准 Git 仓库内的编辑，请切换权限预设或改用其他 CLI',

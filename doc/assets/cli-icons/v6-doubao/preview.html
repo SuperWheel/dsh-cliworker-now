@@ -1,56 +1,87 @@
 <!doctype html>
 <html lang="zh-CN">
-<meta charset="utf-8">
-<title>豆包 CLI 图标预览</title>
-<style>
-  body { margin: 0; font: 13px system-ui; }
-  table { width: 530px; table-layout: fixed; padding: 8px 12px; border-spacing: 4px 8px; text-align: center; }
-  th:first-child { width: 92px; text-align: left; }
-  th { font-weight: 400; }
-  .light { background: #fff; color: #202020; }
-  .dark { background: #1e1e20; color: #ddd; }
-  .slot { display: inline-flex; align-items: center; justify-content: center; }
-  .slot img { width: 100%; height: 100%; object-fit: contain; transform: translateX(var(--x)) scale(var(--scale)); }
-  .dark .mono img { filter: invert(1); }
-</style>
-<table class="light" aria-label="浅色主题"></table>
-<table class="dark" aria-label="深色主题"></table>
-<script>
-  const sizes = [20, 22, 24, 32, 40]
-  const assets = '../../../../src/client/assets/'
-  const brands = [
-    { name: '豆包 CLI', src: 'doubao.png', scale: 1, x: 0 },
-    { name: 'CodeBuddy Code', src: assets + 'codebuddy.png', scale: 0.78, x: 0 },
-    { name: 'Qoder', src: assets + 'qoder.png', scale: 0.8272, x: 0.5442, mono: true },
-  ]
-  for (const table of document.querySelectorAll('table')) {
-    const head = table.createTHead().insertRow()
-    for (const label of [table.getAttribute('aria-label'), ...sizes.map(size => size + 'px')]) {
-      const th = document.createElement('th')
-      th.scope = 'col'
-      th.textContent = label
-      head.append(th)
+  <meta charset="utf-8" />
+  <title>豆包 CLI 图标预览</title>
+  <style>
+    body {
+      margin: 0;
+      font: 13px system-ui;
     }
-    const body = table.createTBody()
-    for (const { name, src, scale, x, mono } of brands) {
-      const row = body.insertRow()
-      const th = document.createElement('th')
-      th.scope = 'row'
-      th.textContent = name
-      row.append(th)
-      for (const size of sizes) {
-        const slot = document.createElement('span')
-        slot.className = mono ? 'slot mono' : 'slot'
-        slot.style.width = slot.style.height = size + 'px'
-        slot.style.setProperty('--scale', scale)
-        slot.style.setProperty('--x', x + '%')
-        const img = document.createElement('img')
-        img.src = src
-        img.alt = ''
-        slot.append(img)
-        row.insertCell().append(slot)
+    table {
+      width: 530px;
+      table-layout: fixed;
+      padding: 8px 12px;
+      border-spacing: 4px 8px;
+      text-align: center;
+    }
+    th:first-child {
+      width: 92px;
+      text-align: left;
+    }
+    th {
+      font-weight: 400;
+    }
+    .light {
+      background: #fff;
+      color: #202020;
+    }
+    .dark {
+      background: #1e1e20;
+      color: #ddd;
+    }
+    .slot {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .slot img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      transform: translateX(var(--x)) scale(var(--scale));
+    }
+    .dark .mono img {
+      filter: invert(1);
+    }
+  </style>
+  <table class="light" aria-label="浅色主题"></table>
+  <table class="dark" aria-label="深色主题"></table>
+  <script>
+    const sizes = [20, 22, 24, 32, 40]
+    const assets = '../../../../src/client/assets/'
+    const brands = [
+      { name: '豆包 CLI', src: 'doubao.png', scale: 1, x: 0 },
+      { name: 'CodeBuddy Code', src: assets + 'codebuddy.png', scale: 0.78, x: 0 },
+      { name: 'Qoder', src: assets + 'qoder.png', scale: 0.8272, x: 0.5442, mono: true },
+    ]
+    for (const table of document.querySelectorAll('table')) {
+      const head = table.createTHead().insertRow()
+      for (const label of [table.getAttribute('aria-label'), ...sizes.map((size) => size + 'px')]) {
+        const th = document.createElement('th')
+        th.scope = 'col'
+        th.textContent = label
+        head.append(th)
+      }
+      const body = table.createTBody()
+      for (const { name, src, scale, x, mono } of brands) {
+        const row = body.insertRow()
+        const th = document.createElement('th')
+        th.scope = 'row'
+        th.textContent = name
+        row.append(th)
+        for (const size of sizes) {
+          const slot = document.createElement('span')
+          slot.className = mono ? 'slot mono' : 'slot'
+          slot.style.width = slot.style.height = size + 'px'
+          slot.style.setProperty('--scale', scale)
+          slot.style.setProperty('--x', x + '%')
+          const img = document.createElement('img')
+          img.src = src
+          img.alt = ''
+          slot.append(img)
+          row.insertCell().append(slot)
+        }
       }
     }
-  }
-</script>
+  </script>
 </html>

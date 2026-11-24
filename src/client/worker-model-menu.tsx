@@ -208,7 +208,11 @@ export function WorkerModelMenu({
             onChange={(e) => setQuery(e.target.value)}
           />
           <div className="cwn-model-provider">
-            {cli === 'doubao' && <><BrandIcon cli={cli} size={16} />{' '}</>}
+            {cli === 'doubao' && (
+              <>
+                <BrandIcon cli={cli} size={16} />{' '}
+              </>
+            )}
             {CLI_LABELS[cli]}
           </div>
           {visible
