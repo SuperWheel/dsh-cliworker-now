@@ -1,0 +1,10 @@
+pm:
+  title: 修复更新 CLI 页 Windows 误报
+  version: 0.9.4
+  creator: leeyl
+  creator_name: Leeyl
+  requirement: REQ-0142
+  prd: doc/prd/2026-11-24-v0.9.4-REQ-0142.md
+  previous_names: []
+schema: pmspec
+created: 2026-11-24
