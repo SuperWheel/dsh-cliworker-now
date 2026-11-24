@@ -24,6 +24,7 @@ import { displayModelName, visibleModelChoices } from '../shared/model-presentat
 import { value, type API } from './workers.ts'
 import { operationMessage } from './operation-error.ts'
 import { effortLabel, t, useT } from './i18n.ts'
+import { BrandIcon } from './icons.tsx'
 import { hostText } from './operation-error.ts'
 
 /** Native menu primitive with the same model / effort drill-in flow as Harness ModelSelect. */
@@ -206,7 +207,10 @@ export function WorkerModelMenu({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <div className="cwn-model-provider">{CLI_LABELS[cli]}</div>
+          <div className="cwn-model-provider">
+            {cli === 'doubao' && <><BrandIcon cli={cli} size={16} />{' '}</>}
+            {CLI_LABELS[cli]}
+          </div>
           {visible
             .filter((m) => `${m.id} ${m.label}`.toLowerCase().includes(query.toLowerCase()))
             .map((m) => (

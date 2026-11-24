@@ -4,7 +4,15 @@
  * still shows readable Chinese. `{name}` placeholders follow Harness locale
  * interpolation and must match between the two languages.
  */
+export const DOUBAO_CLOUD_TOOLS_NOTICE = '云端工具（生图、生视频、联网等）的过程不在事件流中，Worker 只显示本地步骤'
+
 export const en = {
+  [DOUBAO_CLOUD_TOOLS_NOTICE]: 'The event stream omits cloud tool activity (image generation, video generation, web access, and more). The Worker only shows local steps.',
+  '不支持规划模式、对话分支和运行中引导': 'Plan mode, conversation forks, and steering while running are unavailable.',
+  '所选模型与强度没有原生回读': 'Doubao CLI does not report back which model and reasoning effort it used.',
+  '第一档权限为「{level}」，越出沙箱的操作会被豆包拒绝，不会询问': 'The first permission level is {level}. Doubao denies operations outside the sandbox without prompting.',
+  '已安装 · 最近检查版本 {version}': 'Installed · Last checked version {version}',
+  '已安装 · 版本未知': 'Installed · Version unknown',
   '仅工作区': 'Workspace only',
   '工作区内的改动和命令由豆包直接执行；写入工作区外的文件、联网等需要越出沙箱的操作会被豆包拒绝，不会询问你。': 'Doubao runs edits and commands inside the workspace directly. It denies operations that require leaving the sandbox, such as writing outside the workspace or accessing the network, without asking.',
   '由豆包 CLI 自行判断并自动放行所有操作，包括写入工作区外的文件和联网；不会询问你。': 'Doubao CLI decides automatically and allows all operations, including writes outside the workspace and network access, without asking.',

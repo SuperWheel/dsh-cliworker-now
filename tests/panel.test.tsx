@@ -1192,6 +1192,24 @@ it('simplifies a historical full model route in task cards and the composer with
   expect(t.text()).not.toContain('account:bigmodel')
 })
 
+it('shows the Doubao CLI group icon and the cloud tool limitation on its Worker card (simulated)', async () => {
+  const doubaoWorker: Worker = { ...workers[0]!, preference: { cli: 'doubao', model: 'fixture', effort: 'low' } }
+  const t = await setup(false, undefined, [doubaoWorker, workers[1]!])
+  const heading = t.r.root.findAllByProps({ className: 'cwn-cli-heading' })
+    .find(node => node.findAllByType('strong').some(label => label.children.includes('豆包 CLI')))
+  expect(heading?.findByType('img').props.src).toContain('doubao.png')
+  const note = t.r.root.findByProps({ 'data-worker-id': 'a' }).findByProps({ className: 'cwn-worker-note' })
+  expect(note.children).toEqual(['云端工具（生图、生视频、联网等）的过程不在事件流中，Worker 只显示本地步骤'])
+  expect(t.r.root.findByProps({ 'data-worker-id': 'b' }).findAllByProps({ className: 'cwn-worker-note' })).toHaveLength(0)
+  await t.select('a')
+  await t.push('a')
+  await t.click('模型与强度')
+  await t.click('model')
+  const provider = t.r.root.findByProps({ className: 'cwn-model-provider' })
+  expect(provider.children).toContain('豆包 CLI')
+  expect(provider.findByType('img').props.src).toContain('doubao.png')
+})
+
 it('worker model choices deduplicate with free priority while keeping the selected exact route and effort', async () => {
   const history = [
     { ...workers[0]!, preference: { cli: 'pi' as const, model: 'paid/GLM-5.3', effort: 'high' as const } },

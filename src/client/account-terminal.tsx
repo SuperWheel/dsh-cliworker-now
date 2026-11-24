@@ -19,6 +19,7 @@ import { accountTerminalCSS } from './account-terminal-css.ts'
 import { createZcodeLoginLinkParser } from './zcode-login-link.ts'
 import { createZcodeLoginLinkProvider } from './zcode-login-link-provider.ts'
 import { t, type MessageKey, useT } from './i18n.ts'
+import { BrandIcon } from './icons.tsx'
 import { hostText } from './operation-error.ts'
 import { LoginMethodPicker } from './account-login/login-method-picker.tsx'
 import { LoginWindow } from './account-login/login-window.tsx'
@@ -173,7 +174,7 @@ export function AccountTerminal({
   // Guided sign-in/out is drawn by the plugin; the native terminal stays behind it.
   // Source-only sign-out still needs the CLI's menu, offered behind the manual toggle.
   const nativeLogout = action === 'logout' && !GUIDED_ACCOUNT_CLIS.has(cli) && !login
-  const guided = action !== 'manage' && (action === 'logout' || GUIDED_ACCOUNT_CLIS.has(cli) || !!login || (!!provider && cli !== 'zcode'))
+  const guided = cli !== 'doubao' && action !== 'manage' && (action === 'logout' || GUIDED_ACCOUNT_CLIS.has(cli) || !!login || (!!provider && cli !== 'zcode'))
   const [rawVisible, setRawVisible] = useState(false)
   const rawShown = useRef(false)
   rawShown.current = !guided || rawVisible
@@ -685,7 +686,10 @@ export function AccountTerminal({
       <style>{`.cwn-account-terminal-view:focus-within { outline: none; }`}</style>
       {!guided && (
         <div className="cwn-account-terminal-head">
-          <strong>{t('{cli} 账号终端', { cli: CLI_LABELS[cli] })}</strong>
+          <strong>
+            {cli === 'doubao' && <><BrandIcon cli={cli} size={20} />{' '}</>}
+            {t('{cli} 账号终端', { cli: CLI_LABELS[cli] })}
+          </strong>
           <Button variant="ghost" size="md" onClick={() => void close()} disabled={phase === 'stopping'}>
             {t('关闭终端')}
           </Button>

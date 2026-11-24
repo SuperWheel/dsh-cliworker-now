@@ -320,6 +320,19 @@ async function setup(initiallyOpen = true) {
   }
 }
 
+it.each(['login', 'logout'] as const)('opens the native Doubao terminal directly for %s (simulated)', async action => {
+  const fixture = await setup(false)
+  await fixture.update('doubao', action)
+  expect(fixture.accountStart).toHaveBeenCalledWith('parent', 'doubao', action, expect.any(AbortSignal))
+  expect(fixture.renderer.root.findByProps({ className: 'cwn-account-terminal-view' }).props.hidden).toBe(false)
+  expect(fixture.renderer.root.findByType('img').props.src).toContain('doubao.png')
+  await fixture.start()
+  expect(fixture.accountWrite).not.toHaveBeenCalled()
+  expect(window.open).not.toHaveBeenCalled()
+  await fixture.close()
+  expect(fixture.accountStop).toHaveBeenCalledWith('parent', 'terminal-a')
+})
+
 it('starts an account action only when explicitly mounted and never enters a prompt automatically', async () => {
   const fixture = await setup(false)
   expect(fixture.accountStart).not.toHaveBeenCalled()

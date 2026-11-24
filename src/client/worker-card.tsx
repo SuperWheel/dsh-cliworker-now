@@ -11,6 +11,7 @@ import { displayModelName } from '../shared/model-presentation.ts'
 import { Glyph } from './icons.tsx'
 import { NameCopy } from './name-copy.tsx'
 import { effortLabel, t, type MessageKey, useT } from './i18n.ts'
+import { DOUBAO_CLOUD_TOOLS_NOTICE } from './i18n-messages.ts'
 
 const status: Record<WorkerStatus, MessageKey> = {
   queued: '排队中',
@@ -143,6 +144,7 @@ export function WorkerCard({
           </span>
           <span>{effortLabel(worker.preference.effort)}</span>
         </div>
+        {worker.preference.cli === 'doubao' && <p className="cwn-worker-note">{t(DOUBAO_CLOUD_TOOLS_NOTICE)}</p>}
         <span className="cwn-worker-chevron" aria-hidden="true">
           <Glyph name="chevron" />
         </span>

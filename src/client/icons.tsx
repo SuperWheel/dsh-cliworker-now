@@ -17,6 +17,7 @@ import codebuddy from './assets/codebuddy.png'
 import traecnLight from './assets/traecn-light.png'
 import traecnDark from './assets/traecn-dark.png'
 import workbuddy from './assets/workbuddy.png'
+import doubao from './assets/doubao.png'
 import projectLogo from './assets/cliworker-now-logo.png'
 import { DSH_MARK_PATH, DSH_MARK_VIEWBOX } from './dsh-mark.ts'
 
@@ -47,6 +48,7 @@ const icons: Partial<Record<CliId, string>> = {
   codebuddy,
   workbuddycn: workbuddy,
   workbuddy,
+  doubao,
 }
 
 /** Brands with separate official light/dark artwork (no CSS inversion). */
@@ -69,6 +71,7 @@ const optical: Partial<Record<CliId, { scale: number; x: number; y: number; mono
   traecn: { scale: 0.82, x: 0, y: 0, mono: false },
   workbuddycn: { scale: 1, x: 0, y: 0, mono: false },
   workbuddy: { scale: 1, x: 0, y: 0, mono: false },
+  doubao: { scale: 1, x: 0, y: 0, mono: false },
 }
 
 /** Transparent PNGs, bundled locally without remote asset requests. */

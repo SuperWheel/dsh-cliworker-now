@@ -1,0 +1,63 @@
+{
+  "name": "豆包 CLI",
+  "file": "doubao.png",
+  "runtime_file": "src/client/assets/doubao.png",
+  "downloaded_on": "2026-11-24",
+  "source_page": "file:///Applications/Doubao.app/Contents/Info.plist",
+  "source_context": "官方 macOS 豆包 App 2.32.6（com.bot.pc.doubao）；Info.plist 的 CFBundleIconFile 为 app.icns",
+  "source_url": "file:///Applications/Doubao.app/Contents/Resources/app.icns",
+  "source_bytes_unchanged": false,
+  "generated": false,
+  "size": [
+    256,
+    256
+  ],
+  "mode": "RGBA",
+  "decoded_mode": "RGBA",
+  "corner_alpha": [
+    0,
+    0,
+    0,
+    0
+  ],
+  "alpha_extrema": [
+    0,
+    255
+  ],
+  "transparent_pixels": 20184,
+  "opaque_pixels": 39836,
+  "subject_bbox_alpha128": [
+    25,
+    25,
+    231,
+    231
+  ],
+  "optical_scale": 1,
+  "optical_translate_percent": [
+    0,
+    0
+  ],
+  "dark_filter": "none（彩色图标，明暗主题共用原图）",
+  "sha256": "67e597e5195f3ae11fbc131cf8c50e7ad02e04a88558d9a3e2384b1ba2ad9e6d",
+  "visual_verification": {
+    "tool": "Pillow 合成预览",
+    "scope": "独立图标预览；Desktop 界面待核对",
+    "theme": [
+      "light",
+      "dark"
+    ],
+    "sizes_px": [
+      20,
+      22,
+      24,
+      32,
+      40
+    ],
+    "comparison_clis": [
+      "CodeBuddy Code",
+      "Qoder"
+    ],
+    "preview_file": "preview.png",
+    "preview_sha256": "bc70ed6541ebc44b6504d1f9f40d2567adf78ee10f80b9173662705d5d888f1a"
+  }
+}

@@ -75,9 +75,12 @@
 
 ## 5. 图标、设置页与文案 〔前端｜8h｜前置 2〕
 
-- [ ] 5.1 图标：取 `/Applications/Doubao.app` 官方图标，素材目录、运行图、明暗核对
-- [ ] 5.2 设置页条目与限制说明（先读 `doc/settings-ui-design.md`）
-- [ ] 5.3 i18n 中英文案
+- [x] 5.1 图标：取 `/Applications/Doubao.app` 官方图标，素材目录、运行图、明暗核对
+  - 2026-11-24 Codex（gpt-6.2-sol high）实现，指挥核验：图标取自官方豆包 App 2.32.6 的 `app.icns`（`iconutil` 解出、`sips` 缩到 256×256），运行资源 `src/client/assets/doubao.png` 与 `doc/assets/cli-icons/v6-doubao/doubao.png` 字节一致；`preview.png` 明暗背景 20–40px 对照 CodeBuddy、Qoder，可辨无裁切。Desktop 内目视见 7.2
+- [x] 5.2 设置页条目与限制说明（先读 `doc/settings-ui-design.md`）
+  - 设置页豆包条目：安装状态与最近检查版本、账号状态与原生错误；限制说明（云端工具过程不可见；不支持规划、分支、运行中引导；第一档「仅工作区」越界拒绝不询问；模型与强度无原生回读）；没有「账号终端」，登录、退出直接开原生终端扫码。Worker 卡片显示云端工具说明。改动的 4 个界面测试文件 562 条通过
+- [x] 5.3 i18n 中英文案
+  - 新增文案均有中英文；上一提交的 22 条英文已补齐。`corepack pnpm typecheck` 通过、`corepack pnpm lint` 0 错误且改动文件无新增警告、`build:preview` 通过（Codex 报告，指挥复跑界面测试）
 
 ## 6. 自动化测试 〔测试｜16h｜前置 3,4〕
 

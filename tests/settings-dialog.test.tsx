@@ -1511,6 +1511,55 @@ function accountFixture(changes: Partial<AccountStatus>, selected: CliId = 'anti
   return vi.fn(async (_parent, cli: CliId) => status(cli, cli === selected ? changes : {}))
 }
 
+it('shows the Doubao CLI version, account state and localized capability notes (simulated)', async () => {
+  const snapshot = remote({
+    revision: 1, activity: 'idle', queue: [], results: [],
+    entries: [{ cli: 'doubao', group: 'latest', installed: true, currentVersion: '2.37.2' }],
+  })
+  const t = await setup({
+    accountStatus: accountFixture({
+      state: 'unconfigured',
+      summary: '尚未登录或账号不符合要求 · 模拟原生原因',
+      actions: accountActions.filter(action => action.id !== 'manage'),
+    }, 'doubao'),
+    cliUpdateSnapshot: vi.fn(async () => snapshot),
+    watchCliUpdates: vi.fn(async function* (_session: string, signal: AbortSignal) {
+      if (!signal.aborted) await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }))
+    }),
+  }, undefined, 'doubao')
+  expect(t.button('豆包 CLI 设置').findByType('img').props.src).toContain('doubao.png')
+  expect(visibleText(accountSummary(t.r))).toContain('尚未登录或账号不符合要求 · 模拟原生原因')
+  for (const text of [
+    '已安装 · 最近检查版本 2.37.2',
+    '云端工具（生图、生视频、联网等）的过程不在事件流中，Worker 只显示本地步骤',
+    '不支持规划模式、对话分支和运行中引导',
+    '所选模型与强度没有原生回读',
+    '第一档权限为「仅工作区」，越出沙箱的操作会被豆包拒绝，不会询问',
+  ]) expect(t.text()).toContain(text)
+  expect(t.button('账号终端')).toBeUndefined()
+  await t.click('登录 / 切换账号')
+  expect(terminal.started).toHaveBeenCalledWith('doubao', 'login')
+  await t.click('关闭模拟账号操作')
+  await act(async () => setLanguagePreference('en'))
+  expect(t.text()).toContain('Installed · Last checked version 2.37.2')
+  expect(t.text()).toContain('Signed out or the account is ineligible · 模拟原生原因')
+  expect(t.text()).toContain('The event stream omits cloud tool activity')
+  expect(t.text()).toContain('Plan mode, conversation forks, and steering while running are unavailable.')
+  expect(t.text()).toContain('Doubao CLI does not report back which model and reasoning effort it used.')
+  expect(t.text()).toContain('The first permission level is Workspace only.')
+})
+
+it('shows a Doubao installation diagnostic when the CLI is absent (simulated)', async () => {
+  const summary = '豆包 CLI 未找到，请安装官方版本或配置 doubaoExecutable'
+  const t = await setup({
+    accountStatus: accountFixture({ installed: false, state: 'unconfigured', summary }, 'doubao'),
+  }, undefined, 'doubao')
+  expect(visibleText(accountSummary(t.r))).toContain('未安装')
+  expect(t.text()).toContain(summary)
+  expect(t.button('登录 / 切换账号').props.disabled).toBe(true)
+  expect(t.button('账号终端')).toBeUndefined()
+})
+
 it.each([
   ['zcode', 'ZCode 账号绑定未确认，请重新登录'],
   ['zcode', 'ZCode 登录凭据已保存，账号绑定未确认，请重新登录'],
