@@ -68,13 +68,15 @@
   - 全量 `corepack pnpm test`（2026-11-24）：367 文件通过、1 失败、4 跳过；9058 项通过、1 失败、15 跳过。唯一失败是「持续有真实字节仍受两小时总预算约束」，与本次改动无关（下载代码与该测试文件未改，11-17 在 main 上已记录同一偶发失败），单独连跑 3 次均通过
   - `corepack pnpm exec pmspec validate --all --strict --no-interactive`：37/37 通过
   - `pnpm format:check` 未全部通过：被标记的已改动源码与测试文件在 main 上本就不符合 Prettier（逐个用 `git show main:<文件> | prettier --check` 核对），按仓库规则不整文件重排；改动前合规的 `tests/cli-update-layout.test.ts` 与新增测试已格式化；新规格文件沿用仓库规格的标题空行风格，未格式化
-- [ ] 6.2 （部分完成：MSIX 版 Codex 已在 Windows 实机通过；四个 CLI「未安装」未能实机复现，见下）Windows 实机：OpenCode、Qoder、Qoder CN、TRAE CN 未安装时进入「未安装」；MSIX 版 Codex 进入「由原渠道管理」并显示「随 Codex 应用更新」；缓存记录与界面一致
-  - 2026-11-24 远端 Windows，用户选定隔离 web profile：Desktop 自带 `dsh.cmd --profile web`，临时 HOME/USERPROFILE/DSH_HOME/APPDATA/LOCALAPPDATA/TEMP 放在远端 `%LOCALAPPDATA%\cliworker-now-remote\2026-11-24-v094-cli-update\run`，进程 PATH 去掉 8 条 npm/Qoder/TRAE/OpenCode 目录；未动真实 Desktop、真实安装与账号。证据在 `/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-11-24-v094-cli-update-windows/`（`run1/` 首轮，`out/` 修复后复验；邮箱已脱敏，token 未落盘）
-  - Codex（通过）：在隔离 profile 的「CLI 连接 → Codex → 高级设置」把路径设为 `C:\Program Files\WindowsApps\OpenAI.Codex_26.1117.4957.0_x64__2p2nqsd0c76g0\app\resources\codex.exe`，点「检查更新」后该行进入「由原渠道管理」，显示「0.171.0-alpha.13 · 随 Codex 应用更新」，无箭头、无 WinGet 字样、无「更新」按钮；展开为「此 CLI 随 Codex 应用更新，请在应用内或应用商店更新。」与「官方说明」。缓存 `source: desktop-app`、`group: channel`、`reason: APP_MANAGED`
-  - 首轮（包 `dsh-cliworker-now-50cdaa8.tgz`，sha256 `44f39fd6…`）发现缓存残留上次 npm 比较的 `latestVersion: 0.172.0`，按 3.3 补修；修复包（`dsh-cliworker-now-fix1.tgz`，sha256 `2efa043e…`）装到同一 profile、复查已部署代码含修复后再次「检查更新」，Codex 缓存只剩 `currentVersion: 0.171.0-alpha.13` 与 `APP_MANAGED`，没有目标版本字段
-  - 未安装（未能实机复现）：这台 Windows 上 OpenCode（npm）、Qoder、Qoder CN、TRAE CN 都已安装；插件找不到时会从注册表重读用户 PATH，隔离环境变量挡不住，四项仍被找到（隔离 HOME 下来源识别为 `unknown`，进入「由原渠道管理」，这是隔离造成的，不代表真实环境）。要实机复现需临时改用户 PATH 或改动真实安装，未经用户同意不做；该场景只有 2.3 的模拟覆盖
-  - 附带观察：隔离 profile 下 Claude Code 进入「未安装」（`installed: false`、`NOT_INSTALLED`），无「检查失败」误报；Hermes 读不出版本进「检查失败」，与本次改动无关
-  - 远端 Host 两轮均由 `web-stop.ps1` 停止，子进程无残留、19505 无监听；远端临时目录待本项结论确定后删除
+- [x] 6.2 Windows 实机：OpenCode、Qoder、Qoder CN、TRAE CN 未安装时进入「未安装」；MSIX 版 Codex 进入「由原渠道管理」并显示「随 Codex 应用更新」；缓存记录与界面一致
+  - 2026-11-24 远端 Windows，用户选定隔离 web profile：Desktop 自带 `dsh.cmd --profile web`，临时 HOME/USERPROFILE/DSH_HOME/APPDATA/LOCALAPPDATA/TEMP 放在远端 `%LOCALAPPDATA%\cliworker-now-remote\2026-11-24-v094-cli-update\`，进程 PATH 去掉 npm/Qoder/TRAE/OpenCode 目录；未动真实 Desktop 与账号。证据在 `/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-11-24-v094-cli-update-windows/`（`run1/` 首轮，`run2/` 修复后复验，`run3-absent-recorded/` 沿用旧 profile 的移除 PATH 轮，`out/` 全新 profile 的移除 PATH 轮；邮箱已脱敏，token 未落盘）
+  - 首轮（包 `dsh-cliworker-now-50cdaa8.tgz`，sha256 `44f39fd6…`）：在「CLI 连接 → Codex → 高级设置」把路径设为 `C:\Program Files\WindowsApps\OpenAI.Codex_26.1117.4957.0_x64__2p2nqsd0c76g0\app\resources\codex.exe`，「检查更新」后该行进入「由原渠道管理」，显示「0.171.0-alpha.13 · 随 Codex 应用更新」，无箭头、无 WinGet 字样、无「更新」按钮，展开为「此 CLI 随 Codex 应用更新，请在应用内或应用商店更新。」与「官方说明」；但缓存残留上次 npm 比较的 `latestVersion: 0.172.0`，按 3.3 补修
+  - 修复包（`dsh-cliworker-now-fix1.tgz`，sha256 `2efa043e…`）装到同一 profile、确认已部署代码含修复后再次检查：Codex 缓存只剩 `currentVersion: 0.171.0-alpha.13`、`source: desktop-app`、`group: channel`、`reason: APP_MANAGED`，没有目标版本字段
+  - 隔离环境变量挡不住插件从注册表重读用户 PATH。经用户同意，临时移除 HKCU\Environment\Path（REG_SZ）中 8 个 CLI 目录：原值（2170 字节，sha256 `57062367…`）先备份，脚本退出时自动逐字写回并核对一致。两轮恢复均 `equal: true`、条目数 34；备份与恢复脚本在 `/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/backup/2026-11-24-v094-user-path/`
+  - 沿用旧 profile 的一轮里四项仍被找到：前几轮已记下它们的真实路径，插件按记录直接找到，属正确行为，不作为证据
+  - 全新 profile、PATH 已移除的一轮（修复包）：Qoder、Qoder CN、TRAE CN 进入「未安装」，缓存 `installed: false`、`group: notInstalled`、`reason: NOT_INSTALLED`，连接页同样显示「未安装」；「检查失败」只有 Hermes（读不出版本，与本次无关），播报「检查完成：3 个可更新，7 个由原渠道管理，1 个检查失败」。Codex 未设路径，由插件经 Appx 查询自动选中应用包内 `codex.exe`，进入「由原渠道管理」、`APP_MANAGED`，与 issue #19 报告的情形一致
+  - OpenCode 在这台机器上装有 OpenCode Desktop，插件找到其内置的 `%LOCALAPPDATA%\Programs\@opencodedesktop\resources\opencode-cli.exe`（2.0.26），归「由原渠道管理」（未识别安装方式），属真实安装。OpenCode 确认缺失的情形与另外三项同走 `WindowsCliNotFoundError`，只有 2.3 的模拟覆盖
+  - 远端 Host 每轮都由停止脚本结束，子进程无残留、19505 无监听；核对无进程占用、PATH 备份已恢复后，删除远端临时目录（423 MB），本机测试目录保留作证据
 - [ ] 6.3 （未执行：需在 Desktop 上加载预览包实机查看）macOS 回归：「更新 CLI」页分组与播报正常，npm、Homebrew、自带更新的 CLI 行为不变
 
 ## 跟进
