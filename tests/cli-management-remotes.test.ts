@@ -1,3 +1,4 @@
+import { CLI_IDS } from '../src/shared/types.ts'
 import { hostServiceFixture } from './fixtures/host-service.ts'
 /** Synthetic Gateway/service boundary; no real accounts, network or CLI processes. */
 import { afterEach, expect, it, vi } from 'vitest'
@@ -33,7 +34,7 @@ it('模拟：Agent 工具清单只开放 Worker 操作，不投影任何 CLI 安
 })
 it('snapshot and watch validate the parent and never run discovery', async () => {
   const f = fixture(); const snapshot = JSON.parse(await f.service.cliUpdateSnapshot('parent', f.control))
-  expect(snapshot.entries).toHaveLength(17)
+  expect(snapshot.entries).toHaveLength(CLI_IDS.length)
   const controller = new AbortController(), stream = f.service.watchCliUpdates('parent', controller.signal)
   expect(JSON.parse((await stream.next()).value!)).toMatchObject({ revision: snapshot.revision })
   const next = stream.next(); controller.abort(); expect((await next).done).toBe(true)
@@ -44,8 +45,8 @@ it('模拟：主对话的工作目录已被删除时，更新页快照与检查�
   const f = fixture(), gone = join(f.root, '已删除的项目')
   ;(f.service as any)['host'].parent = vi.fn(async () => ({ session: { header: { cwd: gone } } }))
   const snapshot = JSON.parse(await f.service.cliUpdateSnapshot('parent', f.control))
-  expect(snapshot.entries).toHaveLength(17)
-  expect(JSON.parse(await f.service.checkCliUpdates('parent', 'missing', f.control)).entries).toHaveLength(17)
+  expect(snapshot.entries).toHaveLength(CLI_IDS.length)
+  expect(JSON.parse(await f.service.checkCliUpdates('parent', 'missing', f.control)).entries).toHaveLength(CLI_IDS.length)
 })
 it('模拟：CLI 连接状态只属于本机——没有目录、目录已删、两个不同项目的主对话得到同一份结果，且只探测一次', async () => {
   // 2026-11-17 Windows 实测：会话目录被删后，设置页 17 个 CLI 的状态全部显示失败。
@@ -84,7 +85,7 @@ it('模拟：没有可用项目时设置页快照、订阅与模型清单照常�
     expect(settings).toMatchObject({ project: 'no-project', preferences: {}, catalogReady: { codex: true } })
     expect(settings.connections.entries.find((entry: any) => entry.cli === 'codex').catalog.value.models).toHaveLength(1)
     const watcher = new AbortController(), stream = f.service.watchSettingsConnections('parent', watcher.signal)
-    expect(JSON.parse((await stream.next()).value!).entries).toHaveLength(17)
+    expect(JSON.parse((await stream.next()).value!).entries).toHaveLength(CLI_IDS.length)
     watcher.abort(); await stream.return(undefined)
   }
   expect(catalog).toHaveBeenCalledTimes(1); expect(preference).not.toHaveBeenCalled()

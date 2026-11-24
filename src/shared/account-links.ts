@@ -56,6 +56,7 @@ export const SINGLE_ACCOUNT_CLIS: ReadonlySet<CliId> = new Set<CliId>([
   'traecn',
   'workbuddycn',
   'workbuddy',
+  'doubao',
   'mimo',
   'grok',
 ])

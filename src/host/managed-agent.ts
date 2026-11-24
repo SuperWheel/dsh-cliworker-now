@@ -8,12 +8,14 @@ import type { ProcessBackend } from './process.ts'
 export async function spawnManagedAgent(
   backend: ProcessBackend,
   spec: SubprocessSpawnSpec,
+  // Doubao's detached shared services live outside the run's process group.
+  processGroupOnly = false,
 ): Promise<SubprocessHandle> {
   // Unit-test backends can implement only pipe spawning. The production Host
   // always provides the native terminal primitive.
   // On Windows ordinary spawning owns a native Job. ConPTY does not have that
   // owner in the pinned Host, so a terminal bridge would weaken descendant cleanup.
-  if (process.platform === 'win32' || !backend.spawnTerminal) return backend.spawn(spec)
+  if (processGroupOnly || process.platform === 'win32' || !backend.spawnTerminal) return backend.spawn(spec)
   spec.signal?.throwIfAborted()
   const terminal = await backend.spawnTerminal({
     argv: [process.execPath, fileURLToPath(new URL('./terminal-bridge.mjs', import.meta.url)), ...spec.argv],
@@ -154,6 +156,7 @@ export async function cleanupManagedAgent(
   handle: SubprocessHandle,
   completed: boolean,
   signal: AbortSignal,
+  onForcedCleanup?: () => void,
 ): Promise<boolean> {
   if (completed && !signal.aborted) {
     // The terminal-backed macOS handle owns its mandatory cleanup inside waitForExit.
@@ -167,6 +170,7 @@ export async function cleanupManagedAgent(
       throw error
     } finally { clearTimeout(timer) }
   }
+  onForcedCleanup?.()
   handle.terminate()
   return handle.waitForExit()
 }

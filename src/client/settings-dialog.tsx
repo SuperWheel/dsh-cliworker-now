@@ -44,6 +44,7 @@ import { settingsCacheMetadata, settingsDisplayPool, type SettingsDisplayCache,
   type SettingsCatalog as Catalog, type SettingsAccountEntry as AccountEntry, type SettingsCatalogEntry,
 } from './settings-display-cache.ts'
 import { effortLabel, t, useT } from './i18n.ts'
+import { DOUBAO_CLOUD_TOOLS_NOTICE } from './i18n-messages.ts'
 import { hostText } from './operation-error.ts'
 import type { SettingsCacheMetadata } from '../shared/settings-cache.ts'
 import type { ConnectionCacheInfo } from '../shared/settings-connection.ts'
@@ -121,7 +122,7 @@ function connectionStatus(enabled: boolean | undefined, account?: AccountEntry, 
           : hostText(account?.error || data?.summary) || t('连接失败'),
       }
     case 'unconfigured':
-      return { state, label: data!.installed ? (data!.cli === 'claude' ? hostText(data!.summary) : t('未登录')) : t('未安装') }
+      return { state, label: data!.installed ? (['claude', 'doubao'].includes(data!.cli) ? hostText(data!.summary) : t('未登录')) : t('未安装') }
     case 'connected':
       return { state, label: data!.state === 'configured' ? hostText(data!.summary)?.trim() || t('已配置') : authenticatedLabel(data!) }
     case 'unverified':
@@ -591,6 +592,7 @@ function OpenSettingsDialog({
   }, [accounts, catalogEntries, expiryTick])
 
   const openAccount = page === 'cli' ? accounts[cli] : undefined
+  const doubaoInstallation = cli === 'doubao' ? updates.snapshot?.entries.find(entry => entry.cli === 'doubao') : undefined
   useEffect(() => {
     // Only Hosts without connection snapshots: their cached summary has no handles.
     if (connectionsSupported.current) return
@@ -782,6 +784,7 @@ function OpenSettingsDialog({
             cli={cli}
             enabled={enabled?.[cli]}
             account={accounts[cli]}
+            lastCheckedVersion={doubaoInstallation?.installed ? doubaoInstallation.currentVersion : undefined}
             warmCatalogs={warmCatalogs}
             catalogEntry={catalogEntries[cli]}
             preferenceSaves={preferenceSaves}
@@ -862,7 +865,7 @@ function AccountSummary({
                   ? authenticatedLabel(data)
                   : data?.state === 'unconfigured'
                     ? data.installed
-                      ? data.cli === 'claude'
+                      ? data.cli === 'claude' || data.cli === 'doubao'
                         ? hostText(data.summary)
                         : t('未登录')
                       : t('未安装')
@@ -905,6 +908,7 @@ function CliSettings({
   cli,
   enabled,
   account,
+  lastCheckedVersion,
   warmCatalogs,
   catalogEntry,
   preferenceSaves,
@@ -927,6 +931,7 @@ function CliSettings({
   cli: CliId
   enabled?: boolean
   account?: AccountEntry
+  lastCheckedVersion?: string
   warmCatalogs: boolean
   catalogEntry?: SettingsCatalogEntry
   preferenceSaves: SettingsPreferenceSaves
@@ -1285,7 +1290,17 @@ function CliSettings({
           <BrandIcon cli={cli} size={40} />
           <div>
             <h2>{CLI_LABELS[cli]}</h2>
-            <p className="cwn-cli-subtitle">{isWorkBuddy(cli) ? t(WORKBUDDY_EXPERIMENTAL_NOTICE) : t('管理账号与模型偏好')}</p>
+            {cli === 'doubao' ? (
+              <>
+                <p className="cwn-cli-subtitle">{t(DOUBAO_CLOUD_TOOLS_NOTICE)}</p>
+                <p className="cwn-cli-subtitle">{t('不支持规划模式、对话分支和运行中引导')}</p>
+                <p className="cwn-cli-subtitle">
+                  {t('第一档权限为「{level}」，越出沙箱的操作会被豆包拒绝，不会询问', { level: t('仅工作区') })}
+                </p>
+              </>
+            ) : (
+              <p className="cwn-cli-subtitle">{isWorkBuddy(cli) ? t(WORKBUDDY_EXPERIMENTAL_NOTICE) : t('管理账号与模型偏好')}</p>
+            )}
           </div>
         </div>
         <div className="cwn-cli-toggle">
@@ -1384,11 +1399,20 @@ function CliSettings({
               accountAction('login')
             )}
             {/* ZCode's desktop-bundled CLI has no terminal UI: once the Host says so, the entry is hidden, not disabled. */}
-            {!cleanupBlocked && !isWorkBuddy(cli) &&
+            {!cleanupBlocked && !isWorkBuddy(cli) && cli !== 'doubao' &&
               !(cli === 'zcode' && !!account?.data?.installed && !account.data.actions.some((item) => item.id === 'manage')) &&
               accountAction('manage')}
           </div>
         </div>
+        {cli === 'doubao' && enabled === true && !settingsError && !account?.error && account?.data && (
+          <p className="cwn-settings-notice cwn-setting-description" role="status">
+            {account.data.installed
+              ? (lastCheckedVersion
+                ? t('已安装 · 最近检查版本 {version}', { version: lastCheckedVersion })
+                : t('已安装 · 版本未知'))
+              : account.data.state === 'unconfigured' ? hostText(account.data.summary) : null}
+          </p>
+        )}
         {enabled === true && !settingsError && !account?.error && account?.data?.installationNotice && (
           <p className="cwn-settings-notice cwn-settings-hint" role="status">
             {hostText(account.data.installationNotice)}
@@ -1554,6 +1578,7 @@ function CliSettings({
             <span className="cwn-setting-row-text">
               <span>{t('思考强度')}</span>
               <span className="cwn-setting-description">{t('仅提供当前模型支持的选项')}</span>
+              {cli === 'doubao' && <span className="cwn-setting-description">{t('所选模型与强度没有原生回读')}</span>}
             </span>
             <NativeChoice
               label={t('默认思考强度')}

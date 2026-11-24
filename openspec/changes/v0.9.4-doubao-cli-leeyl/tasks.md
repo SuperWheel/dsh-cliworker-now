@@ -13,68 +13,119 @@
 - [x] 1.4 创建本变更（proposal、specs/doubao-cli、design、tasks）
   - 2026-11-22 `corepack pnpm spec new change --version next --topic doubao-cli …` 生成 `vnext-doubao-cli-leeyl`，正文按上述调研与探测编写
   - 2026-11-22 用户确定目标版本 0.9.4：`pmspec change rename … --version 0.9.4` 改名为 `v0.9.4-doubao-cli-leeyl`；PRD 草稿 `doc/prd/2026-11-22-v0.9.4-doubao-cli-PRD.json`（`prd/validate` 无错误）提交到面板需求 REQ-0141，生成飞书 PRD 并回读确认目标版本 0.9.4、PRD 链接已写入
-- [ ] 1.5 补充探测（实现前必做，结果写回 design 与协议文档）
-  - 停止：SIGINT 与 SIGTERM 下的退出码、事件流终态、共享服务残留、服务端是否停止
-  - `--permission-mode ask_always` 和 `always_allow` 在非终端下遇到需要审批的操作（工作区外写入、网络命令）时的行为与事件形态；据此决定是否提供「询问」档
-  - `--dangerously-bypass-approvals-and-sandbox` 的实际差异（沙箱范围）
-  - `--model`、`--effort` 实际传参；stream-json 中是否有 thinking 块
-  - 直接执行 `app/current/doubao` 与经启动器执行是否等价；`doubao-cli-pc-login/generation` 指纹文件在 2.37.2 是否仍存在
-  - 未登录、额度耗尽、限流时的 stderr 与退出码
+- [x] 1.5 补充探测（实现前必做，结果写回 design 与协议文档）
+  - 2026-11-24 用户「开始做吧」授权实施，macOS 豆包 2.37.2、个人账号，直接执行主程序，非终端；原始事件流在 `/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-11-24-doubao-probe/out/`
+  - 停止：SIGINT 退出码 130、约 0 秒；SIGTERM 退出码 143、约 1 秒；两者终态都是 `result`（`error_during_execution`、`error.code: cancelled`）；`sleep 60` 子进程 2 秒内消失，`doubao --type=service` 15 秒内退出，`done.txt` 未生成（`stop-INT.jsonl`、`stop-TERM.jsonl`）。服务端是否停止无法从客户端观察
+  - ask_always：工作区外写入与 `curl` 联网均被拒绝（后经 7.1 验收更正：`curl` 被拒是因为模型主动申请了越出沙箱，默认沙箱允许联网），工具结果 `is_error: true`（"User rejected sandbox escalation"），终态带 `permission_denials`，目标目录为空（`ask.jsonl`）；工作区内 Write 与 `python3` 运行直接放行（`ask2.jsonl`）→ 第一项定为「仅工作区」，不叫「询问」
+  - always_allow：工作区外写入成功、`curl` 返回 200（`allow.jsonl`）
+  - `--model person-deepseek-v4-1-flash-261017 --effort low`：退出码 0；非法模型、模型不支持的强度均以 `invalid_arguments` 终态拒绝，退出码 2；init 与 stderr 都不回报模型，无原生回读；事件流没有 thinking 块（`model.jsonl`、`badmodel.jsonl`、`badeffort.jsonl`）
+  - 不存在的续聊 ID：`internal_error`「数据不存在（错误码 712017001）」，退出码 1（`badresume.jsonl`）
+  - 启动器 `scripts/run.cjs` 只做更新检查并以相同参数启动主程序，转发 SIGINT/SIGTERM：两者等价；`doubao-cli-pc-login/generation` 在 2.37.2 仍存在
+  - 今天 `model list` 为 14 个模型（新增 Doubao 2.1 Turbo），印证不写死模型 ID
+  - 长命令会进入后台任务，再经 `TaskOutput` 工具等待（`stop-INT.jsonl`）
 - [x] 1.6 `pnpm spec validate v0.9.4-doubao-cli-leeyl --strict` 与 `pnpm spec:check`
   - 2026-11-22 shell 中没有 pnpm，改用 `corepack pnpm spec validate vnext-doubao-cli-leeyl --strict --no-interactive`：通过；等价全量 `corepack pnpm spec validate --all --strict --no-interactive`：38/38 通过
+- [ ] 1.7 未实测的边界：完全权限与自动审批的实际差异；未登录、额度耗尽、限流时的报错形态（未执行：always_allow 已放行越界写入和联网，差异只能看 `--help`；额度耗尽无法人为触发；未登录需退出用户账号，未经授权不做）
 
 ## 2. 注册身份与能力声明 〔后端｜8h｜前置 1〕
 
-- [ ] 2.1 `src/shared/types.ts`：`CLI_IDS`、`CLI_LABELS`（豆包 CLI）、短名 `doubao`
-- [ ] 2.2 `src/shared/worker-permissions.ts`：档位与豆包专属文案；`workerPlanSupported` 返回 false
-- [ ] 2.3 `src/shared/conversation-features.ts`：不支持分支与运行中引导，写明理由；`expectedTransport`
-- [ ] 2.4 `src/shared/account-links.ts`：单账号
-- [ ] 2.5 `src/host/routing.ts`：中英文别名
-- [ ] 2.6 `src/host/index.ts`、`process.ts`：`doubaoExecutable`
-- [ ] 2.7 `src/host/native-worker.ts`、`native-bridge.mjs`：`doubao-stream-v1` 与 runner 映射
-- [ ] 2.8 `cli-native-capabilities.mjs`：原生能力类别
-- [ ] 2.9 `scripts/build.mjs`：运行资源清单
+- [x] 2.1 `src/shared/types.ts`：`CLI_IDS`、`CLI_LABELS`（豆包 CLI）、短名 `doubao`
+  - 已实现，验证见 2.9 下的证据（同一批类型检查与测试）
+- [x] 2.2 `src/shared/worker-permissions.ts`：档位与豆包专属文案；`workerPlanSupported` 返回 false
+  - 已实现，验证见 2.9 下的证据（同一批类型检查与测试）
+- [x] 2.3 `src/shared/conversation-features.ts`：不支持分支与运行中引导，写明理由；`expectedTransport`
+  - 已实现，验证见 2.9 下的证据（同一批类型检查与测试）
+- [x] 2.4 `src/shared/account-links.ts`：单账号
+  - 已实现，验证见 2.9 下的证据（同一批类型检查与测试）
+- [x] 2.5 `src/host/routing.ts`：中英文别名
+  - 已实现，验证见 2.9 下的证据（同一批类型检查与测试）
+- [x] 2.6 `src/host/index.ts`、`process.ts`：`doubaoExecutable`
+  - 已实现，验证见 2.9 下的证据（同一批类型检查与测试）
+- [x] 2.7 `src/host/native-worker.ts`、`native-bridge.mjs`：`doubao-stream-v1` 与 runner 映射
+  - 已实现，验证见 2.9 下的证据（同一批类型检查与测试）
+- [x] 2.8 `cli-native-capabilities.mjs`：原生能力类别
+  - 已实现，验证见 2.9 下的证据（同一批类型检查与测试）
+- [x] 2.9 `scripts/build.mjs`：运行资源清单
+  - 2026-11-24 Codex（gpt-6.2-sol high）实现，指挥核验：`corepack pnpm typecheck` 通过（新 worktree 需先把 `build:preview` 生成的 `typert.remote-client.*` 放进被忽略的 `lib/`）；改动涉及的 16 个测试文件 528 条通过（含新增 `tests/doubao-integration.test.ts`）；`corepack pnpm lint` 0 错误、334 警告与 main 相同
+  - 权限三档：「仅工作区」→ ask_always、「自动审批」→ always_allow、「完全权限」→ 绕过参数；`runsUnderViewOnly` 对豆包返回 false，`workerPlanSupported` 返回 false；`native-doubao.mjs` 此时为占位实现（任务 4 替换）
 
 ## 3. 发现、账号与目录 〔后端｜16h｜前置 2〕
 
-- [ ] 3.1 `adapters.ts`：启动器归一、包名核对（排除社区 `doubao-cli`）、版本不低于 2.37.2、`DOUBAO_CLI_NO_UPDATE_CHECK=1`
-- [ ] 3.2 Windows 发现线索（`%LOCALAPPDATA%\doubao_cli\app`、npm `.cmd` shim）
-- [ ] 3.3 `accounts.ts`：`auth status --verify` 解析，原生终端登录与退出；不解析、不保存用户 ID 和设备 ID
-- [ ] 3.4 账号绑定指纹（只用文件元数据）
-- [ ] 3.5 `model list --json` 目录与强度发布
-- [ ] 3.6 CLI 更新页：原地更新 npm 启动器与主程序
+- [x] 3.1 `adapters.ts`：启动器归一、包名核对（排除社区 `doubao-cli`）、版本不低于 2.37.2、`DOUBAO_CLI_NO_UPDATE_CHECK=1`
+  - 已实现，验证见 3.5 下的证据（同一批类型检查与测试）
+- [x] 3.2 Windows 发现线索（`%LOCALAPPDATA%\doubao_cli\app`、npm `.cmd` shim）
+  - 代码与模拟夹具单测：`%LOCALAPPDATA%\doubao_cli\app\current\doubao.exe` 与 npm `.cmd`；Windows 实机见 7.3（未执行）
+- [x] 3.3 `accounts.ts`：`auth status --verify` 解析，原生终端登录与退出；不解析、不保存用户 ID 和设备 ID
+  - 已实现，验证见 3.5 下的证据（同一批类型检查与测试）
+- [x] 3.4 账号绑定指纹（只用文件元数据）
+  - 已实现，验证见 3.5 下的证据（同一批类型检查与测试）
+- [x] 3.5 `model list --json` 目录与强度发布
+  - 发现：手动路径 → 部署配置 → 自动候选（`/opt/homebrew/bin/doubao` 等与 `<appRoot>/current/doubao`），核对启动器包名、`--version` 格式与不低于 2.37.2；账号只读 stderr 与退出码，成功输出含个人编号，整段丢弃；指纹只取 `generation` 的 mtime、size、inode；目录由 `doubao-catalog.ts` 解析，不写死模型。上述均为模拟夹具单测，真实账号与目录在 7.1 核对
+- [x] 3.6 CLI 更新页：原地更新 npm 启动器与主程序
+  - 原地更新：核对 npm 前缀后经包的 postinstall 更新，回读启动器与主程序版本；无法确认 npm 归属的直接主程序提示手动更新；模拟更新后账号与模型缓存版本不变。真实更新未执行（会改动用户安装，留到 7.1 视情况进行）
 
 ## 4. stream-json runner 与停止 〔后端｜24h｜前置 1,2〕
 
-- [ ] 4.1 `native-doubao.mjs`：argv 生成与校验
-- [ ] 4.2 事件映射：init、tool_use、tool_result、text_delta、assistant 文本、result；终态后再有输出判为错误
-- [ ] 4.3 续聊会话 ID 一致性校验
-- [ ] 4.4 停止与进程范围确认（按 1.5 的实测结果）
-- [ ] 4.5 错误映射：未登录、切换中、参数错误、额度与限流（按实测）
-- [ ] 4.6 云端工具限制说明，不合成步骤
+- [x] 4.1 `native-doubao.mjs`：argv 生成与校验
+  - 2026-11-24 Codex（gpt-6.2-astra high）实现 `src/host/native-doubao.mjs`，指挥审阅并复跑：`tests/native-doubao.test.ts`（24 条模拟）、`tests/native-doubao-stop.test.ts`（6 条进程级模拟）与运行时、停止、其他 runner 关联测试共 11 个文件 152 条通过。argv 按 design：`-C` 在 `-p` 前，强度等于目录默认值时省略，续聊 ID 校验，stdin 关闭
+- [x] 4.2 事件映射：init、tool_use、tool_result、text_delta、assistant 文本、result；终态后再有输出判为错误
+  - 事件映射与终态后输出判错由模拟测试覆盖；真实事件流在 7.1 核对
+- [x] 4.3 续聊会话 ID 一致性校验
+  - 续聊 ID 不一致判失败（模拟测试）
+- [x] 4.4 停止与进程范围确认（按 1.5 的实测结果）
+  - SIGINT 停止；只有 `cancelled` 终态、退出码 130 且本次进程组清空才报告成功，否则「停止未经豆包确认」。豆包改为不经终端桥、在独立进程组运行，共享服务不计入也不终止；runtime 对豆包等待最多 7 秒读取终态。模拟测试覆盖确认与未确认；真实停止在 7.1 复核
+- [x] 4.5 错误映射：未登录、切换中、参数错误、额度与限流（按实测）
+  - `invalid_arguments`、`internal_error` 与未知错误码显示 `errors[]` 原文；无终态的非零退出附截断 stderr（去掉 `[cli-chat]` 行）。额度与限流见 1.7（未实测）
+- [x] 4.6 云端工具限制说明，不合成步骤
+  - 不合成云端工具步骤；`permission_denials` 在终态末尾列出（最多 8 项），`tool_calls_truncated` 时提示
 
 ## 5. 图标、设置页与文案 〔前端｜8h｜前置 2〕
 
-- [ ] 5.1 图标：取 `/Applications/Doubao.app` 官方图标，素材目录、运行图、明暗核对
-- [ ] 5.2 设置页条目与限制说明（先读 `doc/settings-ui-design.md`）
-- [ ] 5.3 i18n 中英文案
+- [x] 5.1 图标：取 `/Applications/Doubao.app` 官方图标，素材目录、运行图、明暗核对
+  - 2026-11-24 Codex（gpt-6.2-sol high）实现，指挥核验：图标取自官方豆包 App 2.32.6 的 `app.icns`（`iconutil` 解出、`sips` 缩到 256×256），运行资源 `src/client/assets/doubao.png` 与 `doc/assets/cli-icons/v6-doubao/doubao.png` 字节一致；`preview.png` 明暗背景 20–40px 对照 CodeBuddy、Qoder，可辨无裁切。Desktop 内目视见 7.2
+- [x] 5.2 设置页条目与限制说明（先读 `doc/settings-ui-design.md`）
+  - 设置页豆包条目：安装状态与最近检查版本、账号状态与原生错误；限制说明（云端工具过程不可见；不支持规划、分支、运行中引导；第一档「仅工作区」越界拒绝不询问；模型与强度无原生回读）；没有「账号终端」，登录、退出直接开原生终端扫码。Worker 卡片显示云端工具说明。改动的 4 个界面测试文件 562 条通过
+- [x] 5.3 i18n 中英文案
+  - 新增文案均有中英文；上一提交的 22 条英文已补齐。`corepack pnpm typecheck` 通过、`corepack pnpm lint` 0 错误且改动文件无新增警告、`build:preview` 通过（Codex 报告，指挥复跑界面测试）
 
 ## 6. 自动化测试 〔测试｜16h｜前置 3,4〕
 
-- [ ] 6.1 runner 单元测试（模拟 CLI，夹具标注模拟）：成功、工具成败、续聊不一致、缺少 init、终态后仍有输出、非零退出、截断
-- [ ] 6.2 发现与版本：启动器归一、社区同名包被拒、旧版本被拒
-- [ ] 6.3 账号与目录解析；权限与规划拒绝；停止确认与未确认
-- [ ] 6.4 关联回归、`pnpm typecheck`、`pnpm lint`、`pnpm build:preview`
+- [x] 6.1 runner 单元测试（模拟 CLI，夹具标注模拟）：成功、工具成败、续聊不一致、缺少 init、终态后仍有输出、非零退出、截断
+  - `tests/native-doubao.test.ts`：工具成对、正文增量与完成文本、前言与工具后分段、完成文本与增量不一致不判失败、每轮前置工作目录说明、被拒工具与 `permission_denials`、`tool_calls_truncated`、行长上限、未知类型与 thinking 只记诊断、续聊 ID 校验与不一致、缺少 init／result、终态后输出、第二个终态、未识别终态、非零退出；夹具拒绝 socket stdin（去掉 `stdin: 'ignore'` 修复时 17 例失败）；审查修复后新增段首换行与缩进、同消息工具与正文、正文不一致另起一段、经 `foldEvents` 显示终态正文与被拒清单、重复消息去重与同 ID 不同内容照常显示等用例（临时退回修复时其中 3 例失败），豆包三个测试文件 61 例通过
+- [x] 6.2 发现与版本：启动器归一、社区同名包被拒、旧版本被拒
+  - `tests/doubao-integration.test.ts`（模拟）：官方 npm 启动器归一到原安装前缀、手动入口优先、社区同名包在版本探测前被拒、2.31.3 提示「请更新到 2.37.2」、Windows 运行时与 npm shim 提示
+- [x] 6.3 账号与目录解析；权限与规划拒绝；停止确认与未确认
+  - `tests/doubao-integration.test.ts`（模拟）：账号 stdout 只排空不投影、stdin 接 `/dev/null`、取消的账号探测等待进程范围退出、目录信封与模型默认值、目录绑定 generation 元数据；三档映射与规划、继承只读、分支、引导的拒绝
+  - `tests/native-doubao-stop.test.ts`（模拟）：confirmed、missing、wrong-exit、ignore、forced-range、unknown-range 六种停止结果，未确认时报「停止未经豆包确认」
+- [x] 6.4 关联回归、`pnpm typecheck`、`pnpm lint`、`pnpm build:preview`
+  - 2026-11-24 worktree 分支 `v0.9.4-doubao-cli`：`corepack pnpm typecheck` 通过；`corepack pnpm lint` 0 错误、334 条警告（与改动前持平）；`corepack pnpm build:preview` 通过（隔离包 `.cache/preview-package`，`lib/native-doubao.mjs` 与源码一致）
+  - 全量 `corepack pnpm test`：375 个文件、9158 例，9142 通过、15 跳过、1 失败。失败的是 `tests/cli-management-download.test.ts`「模拟：持续有真实字节仍受两小时总预算约束」（假计时器下 `Controller is already closed`），本分支没有改动下载代码，单独重跑两次均 18/18 通过，判为全量并发下的计时偶发失败
+  - 审查修复后关联回归（`tests/native-*`、豆包、权限、遥测共 56 个文件）1321 例通过、3 例跳过，`corepack pnpm typecheck` 通过
+  - 豆包三个测试文件 56 例通过（审查修复后 61 例）；`corepack pnpm format:check` 剩余警告均为 main 上本就未按 Prettier 排版的存量文件，本次新增文件和 main 上原本干净的两个文件已格式化
 
 ## 7. 真实验收 〔测试｜8h｜前置 6〕
 
 - [ ] 7.1 macOS 隔离包：派遣、实时过程、续聊、停止、模型与强度、各档位、生图落盘，检查事件、退出码与产物
+  - 2026-11-24 新增 `scripts/smoke-doubao.ts` 与 `pnpm smoke:doubao`。按用例保存 Worker 历史并从磁盘回读；默认执行除生图外的用例。带提示词的用例和隔离包复核留待指挥执行，7.1 保持未勾选。
+  - `corepack pnpm smoke:doubao --catalog-only` 实测账号通过验证、目录 14 个模型、模型轮次 0。回读证据 `.test-data/doubao-smoke/run-4aWd2E/report.json`，运行目录 0700、报告 0600。
+  - `corepack pnpm typecheck`、`corepack pnpm lint`、`corepack pnpm exec prettier --check scripts/smoke-doubao.ts` 与 `corepack pnpm smoke:doubao --help` 均通过。Lint 0 错误、334 条存量警告，新脚本无警告。
+  - 2026-11-24 真实模型冒烟（macOS、豆包 2.37.2、个人账号、免费额度；证据副本在 `/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-11-24-doubao-acceptance/`，目录 0700，已核对不含用户 ID 与设备 ID）。前两轮暴露并修复三处问题：豆包拒绝 socket 形式的 stdin（改接 `/dev/null`）；完成消息去掉开头空行后与增量对不上被判失败（改为诊断）；只传 `-C` 时模型把文件写进豆包自己的会话目录（提示词前加工作目录说明）
+  - 源码运行 `run-9bSvHR`：账号已验证、目录 14 个模型；marker（默认模型、仅工作区）SUCCESS，续聊沿用同一会话 ID SUCCESS；artifact（自动审批）工作区内 `out.txt` 落盘且内容为随机标记；model-effort 选豆包 2.1 Lite（`seed-lite-7b`）、强度 low，回读到实际参数 `--model seed-lite-7b --effort low`，SUCCESS
+  - 同轮 workspace-only 的断言失败：工作区外写入被拒（工具 FAILED、"User rejected sandbox escalation"、目标目录为空），但 `curl` 在默认沙箱内成功。据此更正规格、设计、文案与文档（默认沙箱允许联网），冒烟断言改为只要求越界写入被拒、`curl` 结果记作证据
+  - 源码运行 `run-jrPbtr`：workspace-only 越界写入被拒且目标目录为空，终态「被豆包拒绝的操作」列出 `outside.txt`；auto-outside（自动审批）工作区外 `outside.txt` 落盘、`curl` 成功；stop 状态 interrupted、`remainingPids` 为空、`done.txt` 未生成；image 生成 `image.png`（PNG 256×256，44 KB）SUCCESS。脚本把 `curl` 状态只记到 RUNNING，原因是完成事件不带命令，改为按调用 ID 归并后，`run-r9is8Z` 记到 RUNNING→COMPLETED
+  - 隔离包：`corepack pnpm build:preview` 后在 `.cache/preview-package` 内运行同一脚本，`run-5fMD79` 中 catalog、marker、followup、workspace-only（`curl` RUNNING→COMPLETED）、stop（`remainingPids` 为空）全部通过，模型轮次 4
+  - Codex 只读审查（gpt-6.2-sol high）提出 1 个 P2、3 个 P3，均已修复：正文对不上时完成文本另起一段显示（不再只留流式文本）；段首只去换行、保留缩进；工具调用不关闭同一消息稍后完成的正文块；冒烟要求 `curl` 有终态。改后重建隔离包重跑 `run-uD2gVk`：catalog、marker、followup 通过，workspace-only 断言失败。原因是模型先直接写越界路径，被沙箱以 `Operation not permitted` 拦下，再申请越界又被拒；目标目录为空，行为正确，但旧断言只认第一次调用的 "rejected"。同一记录还暴露：有前言时结论正文显示两遍（该运行目录在下一次 `build:preview` 时随 `.cache` 一并清除，未留副本；分析当时直接读取了其事件历史）
+  - 直接运行豆包抓取原始事件流（`raw-probe/raw2.jsonl`，无前言的 `raw.jsonl` 作对照）：有前言时最终 `assistant` 消息被原样发送两次，`message.id` 与内容都相同；早先 `run-9bSvHR`、`run-jrPbtr`、`run-r9is8Z` 的历史里也有同样的重复段。runner 改为跳过同一 ID、同一内容的重复消息，用 raw2 离线回放后不再重复、没有诊断。冒烟断言改为越界写入的每次尝试都失败、无一成功，只有出现越界申请被拒时才要求终态汇总列出被拒操作
+  - 再次重建隔离包重跑 `run-E9fwCz`：catalog、marker、followup、workspace-only（越界申请被拒、`curl` RUNNING→COMPLETED）、auto-outside（越界写入落盘、`curl` 完成）、stop（`remainingPids` 为空）全部通过，模型轮次 5；四个 Worker 历史中没有重复正文段和诊断，其中 workspace-only 的 Worker 走了「前言→两个工具→结论」结构
+  - 未执行：完全权限档（`--dangerously-bypass-approvals-and-sandbox`）未做真实调用，7.1 保持未勾选
 - [ ] 7.2 Desktop 正式构建后复核（无活动任务时）
 - [ ] 7.3 Windows（未执行：待安排远程环境）
 - [ ] 7.4 Linux（未执行：本项目暂无 Linux 实机验收环境）
 
 ## 8. 文档同步与归档 〔产品｜4h｜前置 7〕
 
-- [ ] 8.1 `doc/protocols/doubao-protocol.md`、README、`doc/usage-details*.md`、`doc/design.md`、AGENTS.md 支持列表
-- [ ] 8.2 接入流程 1.5 节示例与 1.4 节豆包条目更新为 2.37.2 的现状
+- [x] 8.1 `doc/protocols/doubao-protocol.md`、README、`doc/usage-details*.md`、`doc/design.md`、AGENTS.md 支持列表
+  - 2026-11-24 新增 `doc/protocols/doubao-protocol.md`（启动器、argv、stdin 接 `/dev/null`、提示词前置工作目录、事件映射与正文分段、错误、三档权限与默认沙箱联网、SIGINT 停止确认、隐私边界），`doc/protocols/native-protocols.md` 与 `doc/README.md` 加入索引；README 中英文、`doc/usage-details.md` 与英文版、`doc/design.md`、AGENTS.md 支持列表加入豆包 CLI
+- [x] 8.2 接入流程 1.5 节示例与 1.4 节豆包条目更新为 2.37.2 的现状
+  - `doc/knowledge/cli-integration/new-cli-onboarding.md`：首次应用改为「豆包 CLI 当时暂缓」；1.4 节写明 `DOUBAO_CLI_NO_UPDATE_CHECK=1`、npm 启动器指向主程序、2.37.2 个人账号与 `stream-json` 重新取证；1.5 节纯文本阻断条件注明 2.31.3 当时暂缓、2.37.2 已满足
 - [ ] 8.3 附录 B 逐项核对，`pnpm spec:check`，归档

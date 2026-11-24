@@ -1957,6 +1957,8 @@ export class WorkerRuntime {
         })
     if (cliOf(effective) === 'kimi' && (previous?.mode ?? mode) === 'plan' && !nativeAdmission)
       throw new Error('Kimi 非交互模式不支持只读派遣')
+    if (cliOf(effective) === 'doubao' && (previous?.mode ?? mode) === 'plan')
+      throw new Error('豆包 CLI 不支持规划模式')
     // traecn supports confirmed ACP plan; Qoder's refusal does not apply.
     if (['qoder', 'qodercn'].includes(cliOf(effective)) && (previous?.mode ?? mode) === 'plan')
       throw new Error('Qoder 当前 ACP 未公开只读规划模式，无法安全执行规划任务')
@@ -2201,10 +2203,13 @@ export class WorkerRuntime {
       if (task.nativeStop && this.running.has(task)) {
         task.nativeStopRequested = true
         task.approvals?.abort(new UserStoppedError())
-        void Promise.resolve()
-          .then(() => task.nativeStop?.())
-          .catch(() => undefined)
-          .finally(() => task.controller.abort(new UserStoppedError()))
+        const delivered = Promise.resolve().then(() => task.nativeStop?.()).catch(() => undefined)
+        if (worker.transport === 'doubao-stream-v1') {
+          // Mailbox delivery only requests SIGINT. Leave the bridge alive to read cancelled + exit 130.
+          // Allow the child's signal/kill grace and the Host's subsequent range check.
+          const fallback = setTimeout(() => task.controller.abort(new UserStoppedError()), 7000)
+          void task.done.finally(() => clearTimeout(fallback)).catch(() => undefined)
+        } else void delivered.finally(() => task.controller.abort(new UserStoppedError()))
       } else task.controller.abort(new UserStoppedError())
       // Persisting the stopping state is not a prerequisite for cancelling the
       // process. A disk failure still crosses the exact task.done barrier.
@@ -2521,6 +2526,9 @@ export class WorkerRuntime {
     const resumeConversation = worker.conversationId ?? pendingFork?.sourceConversationId
     const expectedConversation = worker.conversationId
     const nativeTransport = usesNativeBridge(worker)
+    const doubao = worker.transport === 'doubao-stream-v1'
+    let doubaoCancelled = false
+    let forcedCleanup = false
     // The native bridge renews its own idle window; other transports are timed on their output here.
     let idleHolds = 0
     const touchIdle =
@@ -2801,6 +2809,9 @@ export class WorkerRuntime {
                 cli: cliOf(worker.preference),
                 project: directory,
                 preference: worker.preference,
+                ...(doubao ? {
+                  defaultEffort: authorized.catalog.models.find(({ id }) => id === worker.preference.model)?.defaultEffort,
+                } : {}),
                 mode: launchMode,
                 ...(access ? { access } : {}),
                 prompt: prompt,
@@ -2869,7 +2880,7 @@ export class WorkerRuntime {
         stdio: { stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' },
         graceMs: this.config.graceMs,
         signal: controller.signal,
-      })
+      }, doubao)
       if (task.queuedFollowupId && !task.priority && !task.delivered) {
         this.storage.append(worker, {
           kind: 'user',
@@ -2914,11 +2925,16 @@ export class WorkerRuntime {
       }
       readers = [capture(handle.stdout, false), capture(handle.stderr, true)]
       await Promise.all(readers)
-      if (!await waitForNaturalAgentExit(handle, controller.signal)) handle.terminate()
+      if (!await waitForNaturalAgentExit(handle, controller.signal)) {
+        forcedCleanup = true
+        handle.terminate()
+      }
       const outcome = await handle.done
       completed = true
       controller.signal.throwIfAborted()
       protocol.end()
+      doubaoCancelled = doubao && outcome.exitCode === 0 && protocol.result?.status === 'ERROR' &&
+        protocol.result.error === '豆包 CLI 已确认取消'
       // A bridge that ended on its own timer stops the turn like the Host timer does.
       const expired =
         protocol instanceof BridgeProtocol && protocol.result?.status === 'ERROR'
@@ -3001,8 +3017,8 @@ export class WorkerRuntime {
       task.steeringController.abort(new Error('当前运行已结束，引导通路已关闭'))
       if (handle) {
         try {
-          if (!(await cleanupManagedAgent(handle, completed, controller.signal))) throw new Error('CLI cleanup did not reach quiescence')
-          quiescent = true
+          quiescent = await cleanupManagedAgent(handle, completed, controller.signal, () => { forcedCleanup = true })
+          if (!quiescent) throw new Error('CLI cleanup did not reach quiescence')
         } catch (error) {
           failure = error
           this.markCleanupBlocked(error)
@@ -3041,9 +3057,19 @@ export class WorkerRuntime {
     let status: Worker['status'] = 'completed'
     let error: string | undefined
     let interruptionReason: Worker['interruptionReason']
+    const doubaoStop = doubao && spawned &&
+      (doubaoCancelled || task.nativeStopRequested || controller.signal.reason instanceof UserStoppedError)
     if (this.blocked) {
       status = 'failed'
-      error = this.blocked
+      error = doubaoStop ? `停止未经豆包确认：${this.blocked}` : this.blocked
+    } else if (doubaoStop && !releaseFailed) {
+      if (doubaoCancelled && quiescent && !forcedCleanup) {
+        status = 'interrupted'
+        interruptionReason = 'user'
+      } else {
+        status = 'failed'
+        error = '停止未经豆包确认'
+      }
     } else if (failureBeforeStop || releaseFailed) {
       status = 'failed'
       error = String(failure)

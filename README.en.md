@@ -8,7 +8,7 @@
 
 [![npm](https://img.shields.io/npm/v/dsh-cliworker-now?logo=npm)](https://www.npmjs.com/package/dsh-cliworker-now)
 [![DSH](https://img.shields.io/badge/DSH-0.2.2--rc.5-4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
-[![CLIs](https://img.shields.io/badge/CLIs-17-FF7A45)](#supported-clis)
+[![CLIs](https://img.shields.io/badge/CLIs-18-FF7A45)](#supported-clis)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D22.19-3C873A?logo=node.js&logoColor=white)](https://nodejs.org)
 [![Platform](https://img.shields.io/badge/Platform-macOS_%7C_Windows-6E56CF)](#install-and-update)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -43,7 +43,7 @@ dsh-cliworker-now is a **multi-CLI agent plugin for DeepSeek Harness**, shown in
 
 <table>
 <tr>
-<td width="50%" valign="top">🧭 <b>One conversation, 17 CLIs</b><br>Say "use Codex to check the login logic" to dispatch; the sidebar groups agents by CLI, with search and status filters</td>
+<td width="50%" valign="top">🧭 <b>One conversation, 18 CLIs</b><br>Say "use Codex to check the login logic" to dispatch; the sidebar groups agents by CLI, with search and status filters</td>
 <td width="50%" valign="top">💬 <b>Child sessions that feel native</b><br>Every agent is a full Harness conversation: live process, usage and context, with queueing, stop and follow-up</td>
 </tr>
 <tr>
@@ -86,10 +86,12 @@ dsh-cliworker-now is a **multi-CLI agent plugin for DeepSeek Harness**, shown in
 | ZCode              | app-server                        | Qoder CN                 | ACP                    |
 | Grok Build         | ACP                               | CodeBuddy Code           | ACP                    |
 | TRAE CN            | ACP                               | WorkBuddy CN · WorkBuddy | ACP · **experimental** |
+| Doubao CLI         | stream-json                       |                          |                        |
 
 - **Aliases**: `agy` → Antigravity, `glm / zhipu / 智谱` → ZCode, `harmes` → Hermes Agent. An unclear name returns candidates and never dispatches.
 - **Calling DSH**: say "use dsh to summarize the README" or "调用 DeepSeek Harness 检查这个目录" (`dsh`, `deepseekharness`, `harness` and their "cli" forms work too) and the task goes to DeepSeek Harness's own native sub-agent (the host's `subagent` tool) with no CLI selection; it appears under the "Deepseek Harness" group in the CLI Worker window. If the current agent preset has no sub-agent tool (e.g. Minimal mode), the main agent asks you to pick a preset that has it (e.g. Standard mode) under Settings → Agent presets and start a new task. When the sub-agent depth has reached DSH's "Maximum recursion depth", the host removes the tool as well, and the main agent asks you to raise that value in the Subagent settings on the Plugins page. In both cases it neither uses another CLI nor does the task itself. "调用 dsh 和 codex 分别审查" dispatches one of each. History from the retired external Harness CLI stays read-only.
 - **Before you start**: install the CLI's native build and finish its own login or API setup. Both WorkBuddy editions use the CLI bundled in their desktop apps and rely on non-public interfaces; TRAE CN uses the official `traecli` only.
+- **Doubao CLI (豆包 CLI)** uses “Workspace only” as its first permission level. Plan mode is unavailable, and the Worker only shows local tool steps.
 - **Verification**: tested versions and what is or is not verified for each CLI are in [adapter coverage and verification](doc/usage-details.en.md#42-adapter-coverage-and-verification). Listing models does not guarantee permission to call them.
 
 ## Capabilities
@@ -246,7 +248,7 @@ pnpm build
 
 - [Feature details and verification boundaries](doc/feature-details.en.md): per-CLI notes, update and download behavior, permission mapping, full FAQ
 - [Usage details](doc/usage-details.en.md): accounts, paths, model rules and full installation notes for each CLI
-- [Design and protocols](doc/design.md) · [Native protocols](doc/protocols/native-protocols.md) · [Native conversation UI](doc/protocols/native-conversation-ui.md) · [WorkBuddy protocol](doc/protocols/workbuddy-protocol.md)
+- [Design and protocols](doc/design.md) · [Native protocols](doc/protocols/native-protocols.md) · [Native conversation UI](doc/protocols/native-conversation-ui.md) · [WorkBuddy protocol](doc/protocols/workbuddy-protocol.md) · [Doubao CLI protocol (Chinese)](doc/protocols/doubao-protocol.md)
 - [Historical verification log](doc/tasks.md) (before 2026-10-28) · [Documentation index](doc/README.md)
 - [Open an issue](https://github.com/SuperWheel/dsh-cliworker-now/issues): include Harness / plugin / CLI versions, steps to reproduce and redacted logs; never upload tokens or private project content.
 

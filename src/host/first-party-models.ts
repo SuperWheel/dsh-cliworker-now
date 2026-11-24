@@ -1,3 +1,4 @@
+import { doubaoEnvironment } from './doubao-installation.ts'
 import {
   readClaudeOwnRoute,
   claudeRouteIdentity,
@@ -139,6 +140,7 @@ export function claudeManagedSettingsPath(
 /** Disable inherited SDK credentials and cross-CLI plugin/session imports in native MiMo. */
 export function firstPartyEnvironment(cli: string): Record<string, string> {
   if (cli === 'kimi') return { KIMI_CODE_NO_AUTO_UPDATE: '1' }
+  if (cli === 'doubao') return doubaoEnvironment()
   if (cli !== 'mimo') return {}
   return {
     // mimocode 0.1.15 otherwise copies ~/.claude/projects transcripts into its DB on every start.

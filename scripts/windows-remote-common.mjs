@@ -26,6 +26,7 @@ export const WINDOWS_TESTS = [
   'tests/agy-account-guide.test.ts',
   'tests/agy-windows-account.test.ts',
   'tests/codebuddy-account.test.ts',
+  'tests/doubao-integration.test.ts',
   'tests/traecn-integration.test.ts',
   'tests/workbuddy-installation.test.ts',
   'tests/workbuddy-desktop-open.test.ts',

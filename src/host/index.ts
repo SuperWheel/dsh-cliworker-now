@@ -58,6 +58,7 @@ export interface Config {
   qoderExecutable?: string
   qodercnExecutable?: string
   codebuddyExecutable?: string
+  doubaoExecutable?: string
   traecnExecutable?: string
   workbuddycnExecutable?: string
   workbuddyExecutable?: string
@@ -134,6 +135,7 @@ export class CliWorkerService extends TypertRemoteService {
     qoderExecutable: z.string().min(1).default('qoder'),
     qodercnExecutable: z.string().min(1).default('qodercn'),
     codebuddyExecutable: z.string().min(1).default('codebuddy'),
+    doubaoExecutable: z.string().min(1).default('doubao'),
     traecnExecutable: z.string().min(1).default('traecli'),
     workbuddycnExecutable: z.string().min(1).default('workbuddycn'),
     workbuddyExecutable: z.string().min(1).default('workbuddy'),

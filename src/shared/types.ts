@@ -29,6 +29,7 @@ export const CLI_IDS = [
   'traecn',
   'workbuddycn',
   'workbuddy',
+  'doubao',
 ] as const
 export type ActiveCliId = (typeof CLI_IDS)[number]
 /** Retired IDs remain readable in existing worker history, never selectable for execution. */
@@ -55,6 +56,7 @@ export const CLI_LABELS: Record<CliId, string> = {
   traecn: 'TRAE CN',
   workbuddycn: 'WorkBuddy CN',
   workbuddy: 'WorkBuddy',
+  doubao: '豆包 CLI',
 }
 /** Short CLI stems used for automatic Worker names; protocol IDs remain unchanged. */
 export const CLI_SHORT_NAMES: Record<CliId, string> = {
@@ -76,6 +78,7 @@ export const CLI_SHORT_NAMES: Record<CliId, string> = {
   traecn: 'traecn',
   workbuddycn: 'workbuddycn',
   workbuddy: 'workbuddy',
+  doubao: 'doubao',
 }
 export const cliOf = (preference: Preference): CliId => preference.cli ?? 'antigravity'
 export const effortLabel = (effort: string) =>
@@ -116,6 +119,9 @@ export interface ModelChoice {
   /** Explicit native cost evidence only; missing/default zero prices are unknown. */
   cost?: 'free' | 'paid' | 'unknown'
   efforts?: Effort[]
+  /** Defaults explicitly advertised by the native CLI. */
+  defaultEffort?: Effort
+  isDefault?: boolean
   /** Exact CLI model IDs for the supported effort variants. */
   variants?: Partial<Record<Effort, string>>
 }

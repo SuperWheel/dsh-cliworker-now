@@ -16,6 +16,7 @@ v0.7.10 新任务开始使用下表原生协议，v0.8.1 另增 Qoder ACP。旧 
 | Hermes      | 私有 gateway Runs HTTP API + SSE | hermes-http-v1   |
 | OpenCode    | serve HTTP + SSE                 | opencode-http-v1 |
 | Qoder       | stdio ACP                        | qoder-acp-v1     |
+| 豆包 CLI    | 逐轮启动，stdout stream-json     | doubao-stream-v1 |
 
 ## Qoder ACP（v0.8.1）
 
@@ -36,6 +37,10 @@ Qoder 使用原生 `acceptEdits`，对应 CLI flag `--permission-mode accept_edi
 2026-10-17 只读核对用户截图中已完成的 Grok 4.6 运行：原始记录包含两个正文 chunk、一份成功终态，公开思考 chunk 为零；回执虽报告 21 reasoning tokens，但没有可读思考。当前本机 Grok 版本为 1.0.62。此核对复用了已有记录，没有发起新的真实模型任务。
 
 对完整成功、身份明确的 Grok 子会话轮次，若官方已装配的全部 assistant 块均无公开思考，在原生轮次操作行前显示“Grok 本轮未提供公开思考内容”。该说明通过公开的 `conversation.chat.turnTail` 列表扩展接入，不制造 reasoning/工具事件，不替换官方过程、工具、正文或输入组件；已有工具仍可正常展开。运行中、加载中、失败、停止、缺失完整轮次或来源身份不明时不提前下结论，其他 CLI 与主对话不显示此说明。
+
+## 豆包 CLI stream-json（v0.9.4）
+
+官方 `doubao` 2.37.2 起通过 `-p --output-format stream-json` 接入。每轮启动一个进程，使用 `system/init` 确认原生会话 ID，并以 `--resume` 续聊。事件、权限、进程范围和实测边界见 [豆包 CLI 原生协议](doubao-protocol.md)。
 
 ## 会话与兼容
 

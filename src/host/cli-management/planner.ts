@@ -38,6 +38,8 @@ export function operationToken(cli: ActiveCliId, identity: InstallationIdentity,
 export function updateProblem(cli: ActiveCliId, identity: InstallationIdentity, platform = process.platform, arch = process.arch): string | undefined {
   if (['winget', 'scoop', 'nix', 'bun', 'pnpm'].includes(identity.source)) return `此安装由 ${identity.source} 管理，请使用原包管理器更新。`
   if (identity.repairNeeded) return identity.notice ?? '托管安装需要修复，请使用重新安装入口。'
+  if (cli === 'doubao' && identity.source === 'npm' && !identity.updateRoot)
+    return '无法确认豆包 CLI 原应用目录，请通过原 npm 安装更新'
   if (identity.source === 'unknown') return '没有识别出安装方式，请核实官方安装入口后重新检查。'
   if (identity.source === 'plugin-runtime') return ZCODE_PLUGIN_RUNTIME_NOTE
   if (identity.source === 'desktop-app' && !isDesktopCli(cli)) return `此 CLI 随 ${CLI_LABELS[cli]} 应用更新，请在应用内或应用商店更新。`
@@ -98,6 +100,12 @@ export function sameInstallation(before: InstallationIdentity, after: Installati
   // A managed ZCode runtime stays in place while its associated app is replaced.
   // The app root must stay the same, but its EXE size/mtime and version may change.
   if ((before.source === 'desktop-app' || after.source === 'desktop-app') && !samePath(before.appPath, after.appPath)) return false
+  if (cli === 'doubao') {
+    return before.source === 'npm' && after.source === 'npm' && !!before.updateRoot &&
+      samePath(before.updateRoot, after.updateRoot) && samePath(before.executable, after.executable) &&
+      samePath(before.prefix, after.prefix) && samePath(before.packageRoot, after.packageRoot) &&
+      samePath(before.fingerprint.realpath, after.fingerprint.realpath)
+  }
   if (cli === 'codebuddy' && (before.source === 'self-update' || after.source === 'self-update')) {
     if (before.source !== after.source || !before.updateRoot || !samePath(before.updateRoot, after.updateRoot) || before.channel !== after.channel) return false
     // Stable links, hard links/copies, and version entities all belong to this root.
@@ -151,6 +159,8 @@ export function assertNpmInstallation(cli: ActiveCliId, identity: InstallationId
   const windows = platform === 'win32', path = windows ? win32 : { join }
   const prefix = identity.prefix, pkg = CLI_SOURCES[cli].npm
   const expected = prefix && pkg ? path.join(prefix, windows ? 'node_modules' : 'lib/node_modules', pkg) : undefined
+  if (cli === 'doubao' && !identity.updateRoot)
+    throw new CliOperationError('PREREQUISITE_MISSING', '无法确认豆包 CLI 原应用目录，请通过原 npm 安装更新')
   if (!expected || !identity.packageRoot || !samePath(expected, identity.packageRoot))
     throw new CliOperationError('PREREQUISITE_MISSING', `检测到已有安装位于 ${identity.packageRoot ?? identity.executable}（npm 管理），包根与原前缀 ${prefix ?? '未知'} 不符，插件不会另装一份；请用 npm 修复，或先卸载后再安装`)
 }

@@ -38,6 +38,7 @@ export const forkSupport: Partial<Record<CliId, { latest: boolean; earlier: bool
 }
 
 export const noForkReason: Partial<Record<CliId, string>> = {
+  doubao: '当前 CLI 不支持会话分支：豆包 CLI 未公开原生分支接口',
   codebuddy: '当前 CLI 不支持会话分支：CodeBuddy ACP 没有 session/fork（实测返回 Method not found），--fork-session 只能在终端续接时使用',
   workbuddycn: '当前 CLI 不支持会话分支：WorkBuddy 内置 CLI 的 ACP 没有实现 session/fork',
   workbuddy: '当前 CLI 不支持会话分支：WorkBuddy 内置 CLI 的 ACP 没有实现 session/fork',
@@ -53,7 +54,7 @@ export function bridgedFeatureSupport(
   const cli = cliOf(worker.preference)
   const plan = workerPlanSupported(worker)
   const expectedTransport: Partial<Record<CliId, string>> = { codex: 'codex-app-v1', claude: 'claude-stream-v1', kimi: 'kimi-acp-v1', mimo: 'mimo-http-v1', zcode: 'zcode-app-v1', pi: 'pi-rpc-v1', opencode: 'opencode-http-v1', qoder: 'qoder-acp-v1', qodercn: 'qodercn-acp-v1',
-    codebuddy: 'codebuddy-acp-v1', traecn: 'traecn-acp-v1', workbuddycn: 'workbuddycn-acp-v1', workbuddy: 'workbuddy-acp-v1',
+    codebuddy: 'codebuddy-acp-v1', traecn: 'traecn-acp-v1', workbuddycn: 'workbuddycn-acp-v1', workbuddy: 'workbuddy-acp-v1', doubao: 'doubao-stream-v1',
   }
   const fork = worker.transport === expectedTransport[cli] ? forkSupport[cli] : undefined
   return {
@@ -65,6 +66,6 @@ export function bridgedFeatureSupport(
       : { supported: false, reason: noForkReason[cli] ?? '当前 CLI 通信协议不支持会话分支，请使用原生会话 Worker' },
     forkEarlier: fork?.earlier
       ? { supported: true }
-      : { supported: false, reason: '当前 CLI 只支持从最新一轮分支' },
+      : { supported: false, reason: cli === 'doubao' ? noForkReason.doubao : '当前 CLI 只支持从最新一轮分支' },
   }
 }

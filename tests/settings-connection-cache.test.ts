@@ -1,3 +1,4 @@
+import { CLI_IDS } from '../src/shared/types.ts'
 /** 模拟：只有内存状态、模拟时钟和受控 Promise，不使用真实账号或 CLI。 */
 import { afterEach, expect, it, vi } from 'vitest'
 import { SettingsConnectionCache, CONNECTION_TTL } from '../src/host/settings-connection-cache.ts'
@@ -75,7 +76,7 @@ it('模拟：并发请求复用一次读取，作废等待旧清理后重查且�
 })
 it('模拟：强制刷新排在正在读取之后，订阅发布变化并在取消后清理', async () => {
   const cache = fixture(), watch = new AbortController(), stream = cache.watch(watch.signal)
-  expect((await stream.next()).value?.entries).toHaveLength(17)
+  expect((await stream.next()).value?.entries).toHaveLength(CLI_IDS.length)
   let finish!: (value: AccountStatus) => void
   const first = cache.read('zcode', 'account', signal(), () => new Promise(resolve => { finish = resolve }))
   await Promise.resolve()

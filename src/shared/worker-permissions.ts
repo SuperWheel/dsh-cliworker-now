@@ -50,7 +50,7 @@ const PI_ASK = { name: '询问', description: '读取直接执行；改文件和
  * that cannot ask is named for its actual behavior or absent, and a CLI with
  * no native auto-approval names its middle level for its native edit mode.
  */
-const LEVELS: Partial<Record<CliId, { ask?: typeof ASK; auto: typeof AUTO }>> = {
+const LEVELS: Partial<Record<CliId, { ask?: typeof ASK; auto: typeof AUTO; full?: typeof FULL }>> = {
   codex: { ask: ASK, auto: AUTO },
   claude: { ask: ASK, auto: AUTO },
   kimi: {
@@ -76,6 +76,17 @@ const LEVELS: Partial<Record<CliId, { ask?: typeof ASK; auto: typeof AUTO }>> = 
   zcode: { ask: ASK, auto: { name: '仅工作区编辑', description: '使用 ZCode 原生编辑模式：文件编辑自动批准，命令等其他操作先问你。' } },
   opencode: { ask: HTTP_ASK, auto: { name: '仅工作区编辑', description: '工作区内的文件编辑自动批准；命令和工作区外的操作先问你。' } },
   hermes: { auto: AUTO },
+  doubao: {
+    ask: {
+      name: '仅工作区',
+      description: '工作区内的改动和命令由豆包直接执行；写入工作区外的文件等需要越出沙箱的操作会被豆包拒绝，不会询问你。豆包默认沙箱内可以联网。',
+    },
+    auto: {
+      name: '自动审批',
+      description: '由豆包 CLI 自行判断并自动放行所有操作，包括写入工作区外的文件和联网；不会询问你。',
+    },
+    full: { name: '完全权限', description: '使用豆包 CLI 原生完全权限，跳过审批和沙箱，允许不受限的文件和网络访问。' },
+  },
   pi: {
     ask: PI_ASK,
     auto: { name: '自动批准编辑', description: '文件编辑自动批准（Pi 不限制编辑目录）；命令先问你。' },
@@ -93,7 +104,7 @@ export function cliLevelOptions(cli: CliId): WorkerLevelOption[] {
   return [
     ...(levels.ask ? [{ value: 'ask' as const, ...levels.ask }] : []),
     { value: 'auto' as const, ...levels.auto },
-    { value: 'full' as const, ...FULL },
+    { value: 'full' as const, ...(levels.full ?? FULL) },
   ]
 }
 /** This CLI's name for a level, as the timeline and menu show it. */
@@ -124,11 +135,11 @@ export function workerPermissionReceipt(cli: CliId, mode: 'plan' | 'accept-edits
 export const askRunsAsPlan = (cli: CliId): boolean => cli === 'antigravity'
 /**
  * Whether a Worker without its own level may run while the parent is 仅可查看.
- * Hermes has no first item, Kimi's auto-approves Git workspace edits, and
- * Antigravity cannot relay a request; those are refused until the user picks a level.
+ * Hermes has no first item. Antigravity cannot relay approval requests. The
+ * first levels of Kimi and Doubao allow workspace edits without a prompt.
  */
 export const runsUnderViewOnly = (cli: CliId): boolean =>
-  !!LEVELS[cli]?.ask && cli !== 'kimi' && cli !== 'antigravity'
+  !!LEVELS[cli]?.ask && cli !== 'kimi' && cli !== 'antigravity' && cli !== 'doubao'
 
 /** The menu always lists every level this CLI offers, whatever the parent's tier. */
 export function workerLevelOptions(worker: Pick<Worker, 'preference'>): WorkerLevelOption[] {
@@ -138,6 +149,6 @@ export function workerLevelOptions(worker: Pick<Worker, 'preference'>): WorkerLe
 /** Whether the CLI has a native plan mode this plugin can launch. */
 export function workerPlanSupported(worker: Pick<Worker, 'preference' | 'transport'>): boolean {
   const cli = cliOf(worker.preference)
-  return cli !== 'hermes' && cli !== 'harness' && cli !== 'qoder' && cli !== 'qodercn' &&
+  return cli !== 'hermes' && cli !== 'harness' && cli !== 'qoder' && cli !== 'qodercn' && cli !== 'doubao' &&
     (cli !== 'kimi' || worker.transport === 'kimi-acp-v1')
 }

@@ -10,7 +10,10 @@ vi.mock('../src/host/adapters.ts', async (original) => ({
   catalogFor: vi.fn(),
   resolveCliExecutable: vi.fn(async () => '/synthetic/qoder'),
 }))
-vi.mock('../src/host/cli-account-binding.ts', () => ({ readCliAccountBinding: vi.fn() }))
+vi.mock('../src/host/cli-account-binding.ts', async (original) => ({
+  ...(await original<object>()),
+  readCliAccountBinding: vi.fn(),
+}))
 // The full Qoder source/transport proof is exercised in qoder-accounts.test.ts.
 vi.mock('../src/host/qoder-accounts.ts', async (original) => ({
   ...(await original<object>()),

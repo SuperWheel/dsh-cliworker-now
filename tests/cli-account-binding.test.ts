@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
+import { doubaoAppRoot } from '../src/host/doubao-installation.ts'
 import { CLI_IDS, type CliId } from '../src/shared/types.ts'
 import { codebuddyAuthDirectory } from '../src/host/codebuddy-account.ts'
 import {
@@ -408,6 +409,7 @@ function own(cli: CliId) {
     write(join(codebuddyAuthDirectory(), 'Tencent-Cloud.coding-copilot.info'), 'SIMULATED-presence-only', true)
     fixture.status = { models: [{ modelId: 'SIMULATED-codebuddy', name: 'Simulated CodeBuddy', _meta: { credits: 'x0.00 credits' } }] }
   }
+  else if (cli === 'doubao') write(join(dirname(doubaoAppRoot()), 'doubao-cli-pc-login', 'generation'), 'SIMULATED-generation', true)
   else if (cli === 'traecn') write(join(fixture.home, '.trae/cli/auth.json'), { auth_mode: 'trae', trae: { user_id: '模拟-trae-user' } })
   else if (cli === 'zcode') zcode()
   else if (cli === 'grok')

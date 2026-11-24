@@ -14,6 +14,7 @@ const modules = {
   qoder: ['native-qoder', 'runNativeQoder'],
   qodercn: ['native-qoder', 'runNativeQoder'],
   codebuddy: ['native-codebuddy', 'runNativeCodebuddy'],
+  doubao: ['native-doubao', 'runNativeDoubao'],
   traecn: ['native-traecn', 'runNativeTraecn'],
   workbuddycn: ['native-workbuddy', 'runNativeWorkBuddy'],
   workbuddy: ['native-workbuddy', 'runNativeWorkBuddy'],
@@ -24,7 +25,7 @@ const modules = {
   hermes: ['native-hermes', 'runNativeHermes'],
 }
 const controller = new AbortController()
-let io, emergency, timers, error, control, guidance, approval
+let io, emergency, timers, error, control, guidance, approval, cli
 const idleCommand = createIdleHolds(() => timers?.hold() ?? (() => {}))
 // Mailbox id `<hold key>:<command>`: one id carries one message only.
 const holdIdle = (message, id) => {
@@ -99,6 +100,7 @@ try {
     !(limit = readTimeLimit(config))
   )
     throw new Error('Invalid native bridge configuration')
+  cli = config.cli
   // Runner waits count down the time left to the Host's deadline, not a fresh total.
   config.deadlineAt = limit.deadlineAt
   config.timeoutMs = Math.max(1, limit.deadlineAt - Date.now())
@@ -139,9 +141,9 @@ try {
   const [module, entry] = modules[config.cli]
   const runner = (await import(`./${module}.mjs`))[config.forkOperation ? entry.replace('runNative', 'forkNative') : entry]
   await runner(config, io)
-  if (controller.signal.aborted) error ??= new Error('任务已停止')
+  if (controller.signal.aborted) error ??= new Error(cli === 'doubao' ? '停止未经豆包确认' : '任务已停止')
 } catch (caught) {
-  error = controller.signal.aborted ? (error ?? new Error('任务已停止')) : caught
+  error ??= controller.signal.aborted && cli !== 'doubao' ? new Error('任务已停止') : caught
 } finally {
   timers?.close()
   clearTimeout(emergency)

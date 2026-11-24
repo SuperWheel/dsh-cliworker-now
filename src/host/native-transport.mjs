@@ -306,7 +306,9 @@ export function createNativeIO(config, emit, signal, onNativeStderr = () => {}, 
       const child = spawnNativeProcess(program, args, {
         cwd: options.cwd ?? config.project,
         env: { ...process.env, ...config.env, ...options.env },
-        stdio: ['pipe', 'pipe', 'pipe'],
+        // Node's stdio pipes are socket pairs on POSIX. A CLI that rejects a socket
+        // stdin (Doubao requires a terminal, FIFO or regular file) gets /dev/null.
+        stdio: [options.stdin === 'ignore' ? 'ignore' : 'pipe', 'pipe', 'pipe'],
         shell: false,
         detached: false,
       })
@@ -355,7 +357,7 @@ export function createNativeIO(config, emit, signal, onNativeStderr = () => {}, 
       child.stderr.on('data', (chunk) => read(chunk, options.onStderr, true))
       child.stdout.on('error', fail)
       child.stderr.on('error', fail)
-      child.stdin.on('error', (error) => {
+      child.stdin?.on('error', (error) => {
         if (error.code !== 'EPIPE') fail(error)
       })
       const owned = {
@@ -364,7 +366,7 @@ export function createNativeIO(config, emit, signal, onNativeStderr = () => {}, 
         // A read-only helper (e.g. a context inspection) is stopped with the run
         // but its exit or protocol state never decides the turn's result.
         auxiliary: options.auxiliary === true,
-        end: () => child.stdin.end(),
+        end: () => child.stdin?.end(),
         stderr: () => stderr,
         ownsPlannedStop: (exit) => stopRequested && exit === outcome && !issue,
         assertHealthy: () => {

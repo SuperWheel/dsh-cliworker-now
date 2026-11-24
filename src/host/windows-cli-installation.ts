@@ -77,6 +77,7 @@ export function windowsCliCandidates(cli: WindowsDiscoverableCli, options: Windo
       join(root, 'hermes-agent', 'venv', 'Scripts', 'hermes.exe'))
   } else if (cli === 'codex') specialized.push(join(npm, 'codex.cmd'))
   else if (cli === 'codebuddy') specialized.push(join(npm, 'codebuddy.cmd'))
+  else if (cli === 'doubao') specialized.push(join(npm, 'doubao.cmd'), join(local, 'doubao_cli', 'app', 'current', 'doubao.exe'))
   // TRAE's official install_v2.ps1 writes this bin and adds it to the user PATH;
   // a Desktop started before the install still has the old PATH.
   else if (cli === 'traecn') specialized.push(join(local, 'Programs', 'TraeCLI', 'bin', 'traecli.cmd'))
@@ -248,6 +249,8 @@ export function presentWindowsCliCandidate(
 
 /** Validate the same entry rules for fixed bins and freshly read PATH. */
 export function validateWindowsCliCandidate(cli: WindowsDiscoverableCli, path: string): string {
+  // Doubao inspects the shim and package after selection, preserving the original path for updates.
+  if (cli === 'doubao') return path
   if (cli === 'codex' && /\.cmd$/i.test(path)) return validateWindowsCodexNpmEntry(path)
   if (cli === 'codebuddy' && /\.cmd$/i.test(path)) return validateWindowsNpmEntry(path, '@tencent-ai/codebuddy-code', 'codebuddy', 'CodeBuddy')
   if (cli === 'qoder' || cli === 'qodercn') {

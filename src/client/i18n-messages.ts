@@ -4,7 +4,37 @@
  * still shows readable Chinese. `{name}` placeholders follow Harness locale
  * interpolation and must match between the two languages.
  */
+export const DOUBAO_CLOUD_TOOLS_NOTICE = '云端工具（生图、生视频、联网等）的过程不在事件流中，Worker 只显示本地步骤'
+
 export const en = {
+  [DOUBAO_CLOUD_TOOLS_NOTICE]: 'The event stream omits cloud tool activity (image generation, video generation, web access, and more). The Worker only shows local steps.',
+  '不支持规划模式、对话分支和运行中引导': 'Plan mode, conversation forks, and steering while running are unavailable.',
+  '所选模型与强度没有原生回读': 'Doubao CLI does not report back which model and reasoning effort it used.',
+  '第一档权限为「{level}」，越出沙箱的操作会被豆包拒绝，不会询问': 'The first permission level is {level}. Doubao denies operations outside the sandbox without prompting.',
+  '已安装 · 最近检查版本 {version}': 'Installed · Last checked version {version}',
+  '已安装 · 版本未知': 'Installed · Version unknown',
+  '仅工作区': 'Workspace only',
+  '工作区内的改动和命令由豆包直接执行；写入工作区外的文件等需要越出沙箱的操作会被豆包拒绝，不会询问你。豆包默认沙箱内可以联网。': "Doubao runs edits and commands inside the workspace directly. It denies operations that require leaving the sandbox, such as writing outside the workspace, without asking. Doubao's default sandbox allows network access.",
+  '由豆包 CLI 自行判断并自动放行所有操作，包括写入工作区外的文件和联网；不会询问你。': 'Doubao CLI decides automatically and allows all operations, including writes outside the workspace and network access, without asking.',
+  '使用豆包 CLI 原生完全权限，跳过审批和沙箱，允许不受限的文件和网络访问。': 'Use Doubao CLI full access. This bypasses approvals and the sandbox and grants unrestricted file and network access.',
+  '当前 CLI 不支持会话分支：豆包 CLI 未公开原生分支接口': 'Doubao CLI does not expose a native conversation fork interface.',
+  '豆包 CLI 需要原生通信协议，请新建任务': 'Doubao CLI requires its native transport. Start a new task.',
+  '豆包 CLI 不支持规划模式': 'Doubao CLI does not support plan mode.',
+  'Harness 当前为仅可查看；豆包 CLI 的「仅工作区」会自动执行工作区内的改动和命令，请选择 Worker 权限档位或切换主对话权限预设': 'Harness is in View only. Doubao CLI Workspace only runs edits and commands inside the workspace automatically. Select a Worker permission level or change the main conversation permission preset.',
+  '豆包 CLI 未找到，请安装官方版本或配置 doubaoExecutable': 'Doubao CLI was not found. Install the official version or configure doubaoExecutable.',
+  '不是官方豆包 CLI，请检查 doubaoExecutable': 'This is not the official Doubao CLI. Check doubaoExecutable.',
+  '豆包 CLI 版本过旧，请更新到 2.37.2 或以上': 'Update Doubao CLI to version 2.37.2 or later.',
+  '豆包 CLI 正在切换账号，请稍后重试': 'Doubao CLI is switching accounts. Try again shortly.',
+  '豆包 CLI 登录状态未知，请在原生终端检查': 'Doubao CLI sign-in status is unknown. Check it in the native terminal.',
+  '尚未登录或账号不符合要求': 'Signed out or the account is ineligible',
+  '尚未登录或账号不符合要求 · {detail}': 'Signed out or the account is ineligible · {detail}',
+  '在豆包 CLI 原生终端按提示扫码登录。': 'Follow the prompts in the Doubao CLI terminal and scan the QR code to sign in.',
+  '按豆包 CLI 原生终端提示退出登录。': 'Follow the prompts in the Doubao CLI terminal to sign out.',
+  '豆包 CLI 原生账号模型目录': 'Doubao CLI native account model catalog',
+  '豆包 CLI 返回的模型目录无法识别，请在终端检查 model list --json': 'Doubao CLI returned an unrecognized model catalog. Check model list --json in the terminal.',
+  '无法确认豆包 CLI 原应用目录，请通过原 npm 安装更新': 'The existing Doubao CLI app directory could not be verified. Update it through its original npm installation.',
+  '豆包 CLI npm 启动器版本与更新目标不一致': 'The Doubao CLI npm launcher version does not match the target.',
+  'npm 全局前缀 · 豆包 CLI 应用数据目录': 'Global npm prefix and Doubao CLI application data directory',
   '粘贴回调网址（如未自动完成）': 'Paste the callback URL (if sign-in did not finish)',
   'TRAE PAT 由原生环境变量或 stdin 提供；无输入时 CLI 会退出，插件不收集或保存令牌。': 'TRAE receives a PAT from its native environment variable or stdin. Without input the CLI exits; the plugin does not collect or save tokens.',
   "登录": "Sign in",

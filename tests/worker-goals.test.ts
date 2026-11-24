@@ -23,7 +23,9 @@ vi.mock('../src/host/cli-account-binding.ts', () => ({
 }))
 vi.mock('../src/host/authorized-catalog.ts', () => ({
   ACCOUNT_CHANGED: '模拟账号已改变',
-  authorizeSelection: async (preference: unknown) => ({ binding: '模拟账号', preference }),
+  authorizeSelection: async (preference: { model: string }) => ({
+    binding: '模拟账号', preference, catalog: { models: [{ id: preference.model, defaultEffort: 'high' }] },
+  }),
 }))
 vi.mock('../src/host/adapters.ts', async original => ({
   ...(await original<object>()),

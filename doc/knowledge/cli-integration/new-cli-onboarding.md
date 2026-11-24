@@ -4,7 +4,7 @@
 
 - **核对基线**：2026-11-07，分支 `feat/general-settings`（提交 `7952682`，v0.8.7 源码）。文中的文件与函数名均已对照该版本源码。
 - **参照例子**：主要以 Qoder 国际版 `qoder` 与中国版 `qodercn` 为参照（两个独立 CLI，共用 ACP 协议）。“同一 CLI、按区域区分账号”的情况以 Kimi 为参照。
-- **首次应用**：v0.8.8 接入 CodeBuddy、WorkBuddy、TRAE CLI 与豆包 CLI，见 [v0.8.8 PRD](../../prd/2026-11-07-v0.8.8-PRD.md)。
+- **首次应用**：v0.8.8 接入 CodeBuddy、WorkBuddy 和 TRAE CLI，豆包 CLI 当时暂缓。见 [v0.8.8 PRD](../../prd/2026-11-07-v0.8.8-PRD.md)。
 - **约束来源**：[AGENTS.md](../../../AGENTS.md) 中的项目规则优先于本文。本文只说明怎样落实，不放宽任何规则。
 
 ## 0、总览
@@ -81,16 +81,17 @@
 
 - 探测只发元数据请求（`--version`、`--help`、ACP `initialize` 与 `session/new`），不发 prompt、不调用模型。
 - 先只看认证文件是否存在来判断登录状态，不读取凭据内容。
-- 关闭自动更新：CodeBuddy 用 `DISABLE_AUTOUPDATER=1`；豆包启动器只在终端交互时询问更新，非交互调用不受影响，也可设 `DOUBAO_CLI_NO_UPDATE_CHECK=1`。
+- 探测时关闭自动更新。CodeBuddy 使用 `DISABLE_AUTOUPDATER=1`，官方豆包 CLI 使用 `DOUBAO_CLI_NO_UPDATE_CHECK=1`。
 - 国内厂商的安装地址可能限制境外 IP（TRAE CLI 安装脚本返回 `denied by region block`）。代理是用户的系统设置，插件和维护者不修改，记录为阻塞，请用户处理。
-- npm 包可能只是启动器，实际程序在用户数据目录（豆包为 `~/Library/Application Support/doubao_cli/app/current/doubao`）；发现、版本与身份核对要指向真正的程序。
+- npm 包可能只提供启动器。`@bytedance/doubao-cli` 的 `scripts/run.cjs` 启动 `<appRoot>/current/doubao`。发现时核对 npm 包名，版本检查指向主程序。
+- 对账号门槛和输出格式重新取证。2026-11-22，官方豆包 CLI 2.37.2 的 `auth status --verify` 在 macOS 验证个人账号成功，`--help` 和后续获授权的对话探测核实了 `--output-format stream-json`。见 [豆包 CLI 原生协议](../../protocols/doubao-protocol.md)。
 - 探测结束后核对没有残留进程。
 
 ### 1.5 立项前的阻断条件
 
 以下任一项不满足时，只登记限制，不进入实现：
 
-- 没有可程序化消费的输出（只有给人看的纯文本），无法区分正文、工具和终态。例：豆包 CLI 2.31.3 只有 `-p` 纯文本输出，v0.8.8 因此不接入。
+- 没有可程序化消费的输出（只有给人看的纯文本），无法区分正文、工具和终态。v0.8.8 探测的豆包 CLI 2.31.3 只输出纯文本，同一个人账号还收到企业账号要求，因此当时暂缓。2026-11-22 在 2.37.2 上复测，个人账号通过验证，`stream-json` 提供会话 ID、正文、工具事件和终态，满足接入所需的输出条件。
 - 拿不到真实会话 ID，无法续聊。
 - 无法确认进程范围退出，停止无法如实报告成功。
 - 需要插件代填密码、绕过验证码或修改系统安全设置才能登录。

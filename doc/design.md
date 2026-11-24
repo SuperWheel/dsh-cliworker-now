@@ -1757,3 +1757,10 @@ OMP 18.20.2 的内嵌 `startup-cwd.ts` 接受 `--cwd`，`tools/bash.ts` 使用�
 agy 的 `run_command` 带必填参数 `WaitMsBeforeAsync`，命令超过该时长就转入后台；ACP 上不发任何更新，工具停在 `in_progress`。插件每轮结束都关闭 agy 进程，后台命令随之中止（2026-11-20 实机：ticks 文件停在转后台前，下一轮 agy 自报该工具 `failed`）。此前 ACP 运行器把它与协议丢失终态一起判为「CLI 工具缺少终态」。
 
 现在 ACP 运行器提供默认关闭的 `backgroundCommand` 钩子，仅 Antigravity ACP 启用。本轮以 `end_turn` 结束、未停止、无其他失败，且未终态的工具全部是这类命令时，整轮判结果待核实，说明命令已转入后台、未完成、随会话中止并列出命令；工具行收尾为失败附同样说明。其他未终态工具、非 `end_turn`、停止仍按原规则判失败。识别只看工具入参，不看模型正文。不让后台命令跑完（不保持进程、不自动跟进），Antigravity stream 后备不在范围内。详见[变更设计](../openspec/archives/v0.9.2-agy-background-command-leeyl/design.md)。
+
+## 2026-11-24：豆包 CLI 接入决策（v0.9.4）
+
+- 采用官方 `@bytedance/doubao-cli` 2.37.2 及以上版本，以 `-p --output-format stream-json` 接入，持久标记为 `doubao-stream-v1`。2026-11-22 在 macOS 验证个人账号可用，并取得真实会话 ID 与结构化事件。程序发现归一到原安装主程序，模型和强度使用原生动态目录。
+- 通道评估排除了 Fullstop000/doubao-cli 的私有接口、dsh-doubao-painter 的桌面 CDP 通道和 ai4j 的火山方舟 API。官方远程派发服务也超出 Worker 的进程生命周期。
+- 第一档「仅工作区」映射 `ask_always`。默认沙箱允许工作区内的改动、命令和联网。工作区外写入被拒绝，豆包自行判断是否申请沙箱升级，所有升级请求均直接拒绝，无逐次询问。2026-11-24 20:30 实测以 `sandbox_permissions: use_default` 联网成功。其余档位对应 `always_allow` 和原生绕过参数。不支持规划模式，云端工具过程在事件流中不可见。
+- runner 每轮在提示词中明确项目工作目录，避免豆包把工作区理解为原生会话目录。收到 `tool_use` 时结束尚未完成的正文块。后续增量与完整消息对齐时忽略前导空白，仍不匹配时记诊断，最终答复取成功终态的 `result.content`。见 [豆包 CLI 原生协议](protocols/doubao-protocol.md)与[变更设计](../openspec/changes/v0.9.4-doubao-cli-leeyl/design.md)。

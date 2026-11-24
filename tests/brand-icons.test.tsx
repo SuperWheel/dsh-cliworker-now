@@ -22,3 +22,7 @@ it('TRAE 浅色用黑线标识、深色用绿色标识，两张都不带底板�
 it('Kimi 仍按明暗各用一张官方图', () => {
   expect(images('kimi').map(img => img.className)).toEqual(['cwn-icon-light', 'cwn-icon-dark'])
 })
+
+it('豆包 CLI 在明暗主题共用官方彩色图', () => {
+  expect(images('doubao')).toEqual([{ src: expect.stringContaining('doubao.png'), className: undefined }])
+})

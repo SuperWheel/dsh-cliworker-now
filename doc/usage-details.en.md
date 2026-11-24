@@ -68,6 +68,7 @@ An integrated adapter does not mean every model, subscription or platform has be
 | Qoder CN           | 1.1.74                        | Its own account and 15-model catalog checked on Windows; Qwen3.8-Flash / low passed generation, file tools, same-session continuation and in-run cancellation; a separate normal new-chat dispatch and native child UI check also passed; other models and the Mac runtime remain untested                             |
 | CodeBuddy Code     | 2.181.0                       | Native ACP added in v0.8.8; macOS live checks (free model `hy4free`) are recorded in the [change tasks](../openspec/archives/add-codebuddy-cli/tasks.md); International site, enterprise domain, iOA and Windows remain unverified                                                                                     |
 | TRAE CN            | 0.213.1                       | Preliminary macOS protocol probes on 2026-11-07: 18-model catalog and glm-5.3-flash file tools, commands, load, cancel and fork; plugin/Desktop and Windows acceptance remain unverified; see integration tasks                                                                                                        |
+| Doubao CLI         | 2.37.2                        | Native macOS probes covered personal sign-in status, the model catalog, events, continuation, permissions, stopping and file artifacts. Read-only plugin checks covered account status and the catalog. Windows and Linux remain unverified.                                                                           |
 
 MiMo refers to [XiaomiMiMo/MiMo-Code](https://github.com/XiaomiMiMo/MiMo-Code). Hermes Agent replaced the old external Harness CLI adapter; DeepSeek Harness remains the plugin's host.
 
@@ -89,7 +90,7 @@ On Windows, background Antigravity model queries and tasks use the official envi
 
 Successful extended-CLI catalog queries remove their private temporary directory and extracted native cache after process exit is confirmed. Failed or unconfirmed cleanup preserves the query files and never deletes native account files.
 
-Probe records: [ZCode](probes/zcode-probe.md) · [Grok](probes/grok-probe.md) · [Pi / OMP](probes/pi-omp-probe.md) · [Hermes](probes/hermes-probe.md) · [OpenCode](probes/opencode-probe.md) · [Qoder](protocols/qoder-protocol.md) · [Qoder CN](protocols/qodercn-protocol.md) · [CodeBuddy](protocols/codebuddy-protocol.md)
+Probe records: [ZCode](probes/zcode-probe.md) · [Grok](probes/grok-probe.md) · [Pi / OMP](probes/pi-omp-probe.md) · [Hermes](probes/hermes-probe.md) · [OpenCode](probes/opencode-probe.md) · [Qoder](protocols/qoder-protocol.md) · [Qoder CN](protocols/qodercn-protocol.md) · [CodeBuddy](protocols/codebuddy-protocol.md) · [Doubao CLI (Chinese)](protocols/doubao-protocol.md)
 
 ### TRAE CN installation and login
 
@@ -164,6 +165,18 @@ Install with npm as described by Tencent: `npm install -g @tencent-ai/codebuddy-
 - Approvals are relayed to DSH. A denial ends CodeBuddy's turn immediately; the plugin shows “ended by an approval denial” rather than “cancelled”, and you can keep chatting.
 - Usage: CodeBuddy bills in credits and its ACP receipt carries no usage. After a turn ends normally the plugin reads the CLI's own native session file, sums the turn's credits and tokens per request, and shows credits like Qoder. If any request lacks a credit figure or sub-agents ran, credits stay unknown; tokens are never shown as credits. Free models show 0 credits.
 - Not supported: native fork (ACP `session/fork` returns Method not found in testing; `--fork-session` only works when resuming in a terminal), in-run steering.
+
+### Doubao CLI installation and sign-in
+
+Run `npm i -g @bytedance/doubao-cli` to install the official `doubao` command. The Worker requires version 2.37.2 or later. If discovery fails, set `doubaoExecutable` in advanced path settings. Update CLIs updates the launcher and main executable in place when it can verify the original npm installation.
+
+- Select Doubao CLI in CLI Worker settings, choose Sign in, and scan the QR code shown in the native terminal. Sign-out also runs in the native terminal. A personal account passed verification on macOS with 2.37.2 on 2026-11-22.
+- The first level, “Workspace only”, allows edits and commands within the workspace. The default sandbox allows network access. Writes outside the workspace are denied. Doubao decides whether to request sandbox escalation for an operation, and each escalation request is denied without prompting. Dispatch is blocked when the main conversation is set to View only and the Worker has no saved level.
+- “Auto-approve” lets Doubao decide, and probes confirmed writes outside the workspace and network access. “Full access” bypasses native approvals and the sandbox after DSH confirmation. The practical difference between Auto-approve and Full access remains unverified.
+- The Worker names the project path at the start of every prompt so Doubao can resolve references to the workspace, current directory and relative paths.
+- Models and reasoning efforts come from the current account's `model list --json` catalog. The plugin passes your selection, and the native events provide no confirmation of the model or effort actually used.
+- Plan mode, conversation forks and in-run steering are unavailable. The Worker shows local tool steps from the event stream. Cloud image generation, video generation and web tool activity are invisible there.
+- Windows, Linux, quota exhaustion, rate limiting and the actual signed-out error format remain unverified. See the [Doubao CLI protocol and verification notes (Chinese)](protocols/doubao-protocol.md).
 
 ### Claude Code with CC Switch
 

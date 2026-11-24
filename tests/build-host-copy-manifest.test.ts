@@ -48,7 +48,7 @@ it('discovers new filenames with supported extensions without changing the copy 
     ])
 })
 
-it.each(['account-models.mjs', 'native-transport.mjs', 'windows-account-owner.ps1'])(
+it.each(['account-models.mjs', 'native-transport.mjs', 'native-doubao.mjs', 'windows-account-owner.ps1'])(
   'fails when a required Host resource is missing: %s',
   (name) => {
     expect(() => buildHostCopyManifest(hostFiles.filter(file => file !== name)))

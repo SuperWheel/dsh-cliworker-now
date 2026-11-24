@@ -27,7 +27,7 @@ afterEach(async () => { for (const s of services.splice(0)) await s.close(); for
 
 describe('source identities', () => {
   it('describes exactly 17 active CLIs and leaves unverified installers manual', () => {
-    expect(Object.keys(CLI_SOURCES)).toEqual([...CLI_IDS]); expect(CLI_IDS).toHaveLength(17)
+    expect(Object.keys(CLI_SOURCES)).toEqual([...CLI_IDS]); expect(CLI_IDS).toHaveLength(18)
     for (const cli of ['antigravity', 'zcode', 'hermes', 'workbuddy', 'workbuddycn'] as const) expect(CLI_SOURCES[cli].install).toBe('manual')
     expect(CLI_SOURCES.antigravity.update).toEqual(["update"])
   })
@@ -274,7 +274,7 @@ async function checked(service: CliManagementService, scope: 'all' | 'missing' =
 }
 describe('Host page service and lifecycle', () => {
   it('snapshot is read-only and all 17 rows exist before probes', async () => {
-    const f = serviceFixture(); const initial = f.service.snapshot(); expect(initial.entries).toHaveLength(17); expect(initial.activity).toBe('idle')
+    const f = serviceFixture(); const initial = f.service.snapshot(); expect(initial.entries).toHaveLength(CLI_IDS.length); expect(initial.activity).toBe('idle')
     expect(f.identify).not.toHaveBeenCalled(); expect(f.b.spawn).not.toHaveBeenCalled(); expect(f.query).not.toHaveBeenCalled()
     initial.entries[0]!.group = 'failed'; expect(f.service.snapshot().entries[0]!.group).toBe('checking')
     await f.service.close()
