@@ -85,6 +85,12 @@
   - 观察（未查，与本次改动无关的代码路径）：检查完成后页头按钮仍显示「正在检查」并禁用，Windows 隔离环境同样出现
   - Host 正常退出、19515 无监听、无残留进程；隔离 DSH_HOME（174 MB）与测试包副本已删除
 
+## 归档
+
+- 2026-11-24 `pmspec archive --yes`：新增 1 条、修改 3 条需求并入 `openspec/specs/cli-update/spec.md`。合并后「「更新 CLI」设置页入口与分区」「安装来源识别与更新计划」正文超过 500 字，`validate --all --strict` 报错；拆出「「由原渠道管理」行与检查播报」「外部包管理器安装的版本比较」两条（原「播报分别统计」「WinGet 安装」场景随之移入，补「展开由原渠道管理的行」场景），主规格与本归档的增量规格同步修改，内容不变。之后 `pmspec validate --all --strict` 36/36 通过
+- 测试目录：删除 Windows 测试目录里两个可由提交重建的 tgz（哈希已记在 6.2），其余脚本、截图与记录留在 `cliworker-now-test/test/2026-11-24-v094-cli-update-windows/` 与 `…-macos/` 作证据；PATH 备份副本留在 `cliworker-now-test/backup/2026-11-24-v094-user-path/`
+- 面板：交付物链接改指归档路径须等推送到 GitHub 后再同步
+
 ## 跟进
 
 - 随 v0.9.4 发布后，在 issue #18、#19 回复修复版本与验证结果，经用户同意后关闭

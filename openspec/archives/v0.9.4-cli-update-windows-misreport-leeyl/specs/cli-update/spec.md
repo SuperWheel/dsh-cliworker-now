@@ -23,6 +23,24 @@ Windows 探测器确认默认路径、PATH 刷新结果与该 CLI 的所有后�
 - **WHEN** 检测到 Hermes 安装目录，但找不到可用 CLI 入口
 - **THEN** 进入「检查失败」，提示完成安装或配置已有入口
 
+### Requirement: 「由原渠道管理」行与检查播报
+「由原渠道管理」的行 SHALL 显示本地版本和原渠道说明，展开后给出原渠道说明与官方说明链接，MUST NOT 使用「需要更新」字样，MUST NOT 显示目标版本箭头或「更新」按钮。检查完成播报 SHALL 分别统计「可更新」「需要手动更新」「由原渠道管理」「检查失败」，「由原渠道管理」与「需要手动更新」MUST NOT 计入导航徽标。
+
+#### Scenario: 展开由原渠道管理的行
+- **WHEN** 用户点「由原渠道管理」分区中某行的「查看方法」
+- **THEN** 行内展开原渠道说明与「官方说明」链接，行上没有目标版本箭头和「更新」按钮
+
+#### Scenario: 播报分别统计
+- **WHEN** 检查完成时有 1 个可更新、1 个由原渠道管理、0 个需要手动更新
+- **THEN** 播报为「检查完成：1 个可更新，1 个由原渠道管理」，导航徽标为 1
+
+### Requirement: 外部包管理器安装的版本比较
+WinGet、Scoop、Nix 安装 SHALL 进入「由原渠道管理」，只给原管理器说明，MUST NOT 查询这些管理器或上游的版本源来宣称需要更新。Bun、pnpm 全局安装 SHALL 查询该 CLI 的 npm 发布源并比较版本，有更高兼容版本时进入「需要手动更新」，否则进入「已是最新」；查询失败按现有规则进入「检查失败」。
+
+#### Scenario: WinGet 安装
+- **WHEN** Grok Build 的真实路径位于 `%LOCALAPPDATA%\Microsoft\WinGet\` 下
+- **THEN** 识别为 WinGet，进入「由原渠道管理」，行内为「<本地版本> · 由 WinGet 管理」，展开后显示原管理器说明与官方说明链接，没有「更新」按钮
+
 ## MODIFIED Requirements
 
 ### Requirement: 手动更新原因与桌面应用版本
@@ -63,7 +81,7 @@ Windows 探测器确认默认路径、PATH 刷新结果与该 CLI 的所有后�
 - **THEN** 进入「需要手动更新」，提示先修复原安装
 
 ### Requirement: 「更新 CLI」设置页入口与分区
-设置窗口 SHALL 在左侧导航「智能体设置」之后、「CLI 连接」之前提供「更新 CLI」入口，图标为原生 `IconDownloadOutlineRegular`。有可更新的 CLI 时，入口右侧 SHALL 显示数量徽标，数量来自缓存，不必先进入该页；徽标 SHALL 只统计「可更新」，MUST NOT 统计「需要手动更新」与「由原渠道管理」；有更新或安装进行中时，徽标 SHALL 换成转圈；数量为 0 时 MUST NOT 显示徽标。页面 SHALL 依次显示「检查中」「检查失败」「可更新」「需要手动更新」「由原渠道管理」「已是最新」「未安装」「下载设置」分区，没有内容的分区 MUST NOT 显示。「由原渠道管理」的行 SHALL 显示本地版本和原渠道说明，展开后给出原渠道说明与官方说明链接，MUST NOT 使用「需要更新」字样，MUST NOT 显示目标版本箭头或「更新」按钮。检查完成播报 SHALL 分别统计「可更新」「需要手动更新」「由原渠道管理」「检查失败」。每个分区标题行最右侧 SHALL 有同一个折叠按钮，「未安装」默认收起，其余默认展开，收起状态按分区记在本机。页头 SHALL 只有标题、副标题、「检查更新」和页内唯一的 primary 按钮「全部更新」，MUST NOT 显示状态行。分组标题与播报 SHALL 进入中英文字典。
+设置窗口 SHALL 在左侧导航「智能体设置」之后、「CLI 连接」之前提供「更新 CLI」入口，图标为原生 `IconDownloadOutlineRegular`。有可更新的 CLI 时，入口右侧 SHALL 显示数量徽标，数量来自缓存，不必先进入该页；徽标 SHALL 只统计「可更新」，MUST NOT 统计「需要手动更新」与「由原渠道管理」；有更新或安装进行中时，徽标 SHALL 换成转圈；数量为 0 时 MUST NOT 显示徽标。页面 SHALL 依次显示「检查中」「检查失败」「可更新」「需要手动更新」「由原渠道管理」「已是最新」「未安装」「下载设置」分区，没有内容的分区 MUST NOT 显示。每个分区标题行最右侧 SHALL 有同一个折叠按钮，「未安装」默认收起，其余默认展开，收起状态按分区记在本机。页头 SHALL 只有标题、副标题、「检查更新」和页内唯一的 primary 按钮「全部更新」，MUST NOT 显示状态行。分组标题与播报 SHALL 进入中英文字典。
 
 #### Scenario: 导航徽标来自缓存
 - **WHEN** DSH 启动后预加载已得出 3 个可更新的 CLI，用户打开设置窗口但停留在通用页
@@ -77,20 +95,12 @@ Windows 探测器确认默认路径、PATH 刷新结果与该 CLI 的所有后�
 - **WHEN** 用户收起「已是最新」后关闭设置窗口再打开
 - **THEN** 「已是最新」仍为收起，标题里的数量随检查结果更新
 
-#### Scenario: 播报分别统计
-- **WHEN** 检查完成时有 1 个可更新、1 个由原渠道管理、0 个需要手动更新
-- **THEN** 播报为「检查完成：1 个可更新，1 个由原渠道管理」，导航徽标为 1
-
 ### Requirement: 安装来源识别与更新计划
-Host SHALL 解析可执行文件的符号链接，按真实路径识别安装来源：Homebrew（路径属于 Cellar 或 Caskroom，且 brew 元数据对应该 CLI 的包）、npm 全局包（路径含 `node_modules/<包名>/`，包名在该 CLI 的白名单内）、CLI 自带更新命令、官方独立安装器与桌面应用。Windows 应用包目录（路径含 `/WindowsApps/`）与 macOS `.app/Contents/` 下的入口 SHALL 识别为桌面应用内置 CLI；只有 `Microsoft/WinGet/` 下的入口 SHALL 识别为 WinGet。WinGet、Scoop、Nix 安装 SHALL 进入「由原渠道管理」，只给原管理器说明，MUST NOT 查询这些管理器或上游的版本源来宣称需要更新。Bun、pnpm 全局安装 SHALL 查询该 CLI 的 npm 发布源并比较版本，有更高兼容版本时进入「需要手动更新」，否则进入「已是最新」；查询失败按现有规则进入「检查失败」。识别不出时 SHALL 写「没有识别出安装方式」。npm 更新 MUST 在原前缀下进行，MUST NOT 换包管理器。计划 SHALL 记录指纹（CLI、动作、平台、当前版本、可执行文件路径与文件状态、方法、目标版本及锁版能力）；开始执行前 Host SHALL 重新生成计划，指纹不一致时 MUST 拒绝，并提示「CLI 或安装方式已变化，请重新检查」。
+Host SHALL 解析可执行文件的符号链接，按真实路径识别安装来源：Homebrew（路径属于 Cellar 或 Caskroom，且 brew 元数据对应该 CLI 的包）、npm 全局包（路径含 `node_modules/<包名>/`，包名在该 CLI 的白名单内）、CLI 自带更新命令、官方独立安装器与桌面应用。Windows 应用包目录（路径含 `/WindowsApps/`）与 macOS `.app/Contents/` 下的入口 SHALL 识别为桌面应用内置 CLI；只有 `Microsoft/WinGet/` 下的入口 SHALL 识别为 WinGet。识别不出时 SHALL 写「没有识别出安装方式」。npm 更新 MUST 在原前缀下进行，MUST NOT 换包管理器。计划 SHALL 记录指纹（CLI、动作、平台、当前版本、可执行文件路径与文件状态、方法、目标版本及锁版能力）；开始执行前 Host SHALL 重新生成计划，指纹不一致时 MUST 拒绝，并提示「CLI 或安装方式已变化，请重新检查」。
 
 #### Scenario: npm 全局安装
 - **WHEN** Codex 的真实路径为 `<前缀>/lib/node_modules/@openai/codex/bin/codex.js`
 - **THEN** Host 下载 `@openai/codex@<目标版本>` 主包并按官方 sha512 校验，在同一 `--prefix` 下安装已校验的本地 tgz；Node/npm 安装独立于包前缀解析，命令以参数数组执行
-
-#### Scenario: WinGet 安装
-- **WHEN** Grok Build 的真实路径位于 `%LOCALAPPDATA%\Microsoft\WinGet\` 下
-- **THEN** 识别为 WinGet，进入「由原渠道管理」，行内为「<本地版本> · 由 WinGet 管理」，展开后显示原管理器说明与官方说明链接，没有「更新」按钮
 
 #### Scenario: Windows 应用包入口
 - **WHEN** 入口真实路径位于 `C:\Program Files\WindowsApps\` 下
