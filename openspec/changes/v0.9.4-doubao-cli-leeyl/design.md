@@ -61,7 +61,7 @@
 | --- | --- | --- |
 | 仅工作区（第一项） | `--permission-mode ask_always` | 实测（非终端）：工作区内写文件、运行本地命令直接放行；写工作区外被豆包拒绝；联网取决于豆包是否为该命令申请越出沙箱：11-24 上午探测中模型主动申请越界后 `curl` 被拒，晚间验收中模型以默认沙箱权限（`sandbox_permissions: use_default`）执行 `curl` 成功，说明默认沙箱允许联网。被拒时工具结果 `is_error: true`、正文以 "User rejected sandbox escalation" 开头，终态 `result.permission_denials` 列出被拒的工具与审批提示原文。不会询问用户 |
 | 自动审批 | `--permission-mode always_allow` | 实测：工作区外写入、`curl` 联网都直接放行，由豆包自行判断 |
-| 完全权限 | `--dangerously-bypass-approvals-and-sandbox` | 原生「不受限网络与文件访问」，需 DSH 完全权限确认；与 always_allow 的差异未单独实测，以 `--help` 为准 |
+| 完全权限 | `--dangerously-bypass-approvals-and-sandbox` | 原生「不受限网络与文件访问」，需 DSH 完全权限确认；11-24 实测工作区外写入与 `curl` 直接执行、不申请越界；与 always_allow 在结果上都放行，未观察到更细差异 |
 
 2.37.2 没有审批转交通道（没有输入流、没有审批工具参数），做不出逐次询问。按 `worker-permission-levels`，第一项如实命名为「仅工作区」而不是「询问」；主对话为仅可查看、Worker 又没有保存档位时拒绝派遣。被拒的越界操作在 Worker 中照实显示为失败的工具步骤，并在本轮末尾汇总 `permission_denials`。
 

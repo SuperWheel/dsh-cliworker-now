@@ -25,7 +25,7 @@
   - 长命令会进入后台任务，再经 `TaskOutput` 工具等待（`stop-INT.jsonl`）
 - [x] 1.6 `pnpm spec validate v0.9.4-doubao-cli-leeyl --strict` 与 `pnpm spec:check`
   - 2026-11-22 shell 中没有 pnpm，改用 `corepack pnpm spec validate vnext-doubao-cli-leeyl --strict --no-interactive`：通过；等价全量 `corepack pnpm spec validate --all --strict --no-interactive`：38/38 通过
-- [ ] 1.7 未实测的边界：完全权限与自动审批的实际差异；未登录、额度耗尽、限流时的报错形态（未执行：always_allow 已放行越界写入和联网，差异只能看 `--help`；额度耗尽无法人为触发；未登录需退出用户账号，未经授权不做）
+- [ ] 1.7 未实测的边界：未登录、额度耗尽、限流时的报错形态（未执行：额度耗尽与限流无法人为触发；未登录需退出用户账号，未经授权不做）。完全权限与自动审批的对比已在 7.1 实测
 
 ## 2. 注册身份与能力声明 〔后端｜8h｜前置 1〕
 
@@ -105,7 +105,7 @@
 
 ## 7. 真实验收 〔测试｜8h｜前置 6〕
 
-- [ ] 7.1 macOS 隔离包：派遣、实时过程、续聊、停止、模型与强度、各档位、生图落盘，检查事件、退出码与产物
+- [x] 7.1 macOS 隔离包：派遣、实时过程、续聊、停止、模型与强度、各档位、生图落盘，检查事件、退出码与产物
   - 2026-11-24 新增 `scripts/smoke-doubao.ts` 与 `pnpm smoke:doubao`。按用例保存 Worker 历史并从磁盘回读；默认执行除生图外的用例。带提示词的用例和隔离包复核留待指挥执行，7.1 保持未勾选。
   - `corepack pnpm smoke:doubao --catalog-only` 实测账号通过验证、目录 14 个模型、模型轮次 0。回读证据 `.test-data/doubao-smoke/run-4aWd2E/report.json`（worktree 移除前已复制到 `cliworker-now-test/test/2026-11-24-doubao-acceptance/source-run-4aWd2E/`），运行目录 0700、报告 0600。
   - `corepack pnpm typecheck`、`corepack pnpm lint`、`corepack pnpm exec prettier --check scripts/smoke-doubao.ts` 与 `corepack pnpm smoke:doubao --help` 均通过。Lint 0 错误、334 条存量警告，新脚本无警告。
@@ -117,7 +117,8 @@
   - Codex 只读审查（gpt-6.2-sol high）提出 1 个 P2、3 个 P3，均已修复：正文对不上时完成文本另起一段显示（不再只留流式文本）；段首只去换行、保留缩进；工具调用不关闭同一消息稍后完成的正文块；冒烟要求 `curl` 有终态。改后重建隔离包重跑 `run-uD2gVk`：catalog、marker、followup 通过，workspace-only 断言失败。原因是模型先直接写越界路径，被沙箱以 `Operation not permitted` 拦下，再申请越界又被拒；目标目录为空，行为正确，但旧断言只认第一次调用的 "rejected"。同一记录还暴露：有前言时结论正文显示两遍（该运行目录在下一次 `build:preview` 时随 `.cache` 一并清除，未留副本；分析当时直接读取了其事件历史）
   - 直接运行豆包抓取原始事件流（`raw-probe/raw2.jsonl`，无前言的 `raw.jsonl` 作对照）：有前言时最终 `assistant` 消息被原样发送两次，`message.id` 与内容都相同；早先 `run-9bSvHR`、`run-jrPbtr`、`run-r9is8Z` 的历史里也有同样的重复段。runner 改为跳过同一 ID、同一内容的重复消息，用 raw2 离线回放后不再重复、没有诊断。冒烟断言改为越界写入的每次尝试都失败、无一成功，只有出现越界申请被拒时才要求终态汇总列出被拒操作
   - 再次重建隔离包重跑 `run-E9fwCz`：catalog、marker、followup、workspace-only（越界申请被拒、`curl` RUNNING→COMPLETED）、auto-outside（越界写入落盘、`curl` 完成）、stop（`remainingPids` 为空）全部通过，模型轮次 5；四个 Worker 历史中没有重复正文段和诊断，其中 workspace-only 的 Worker 走了「前言→两个工具→结论」结构
-  - 未执行：完全权限档（`--dangerously-bypass-approvals-and-sandbox`）未做真实调用，7.1 保持未勾选
+  - 完全权限档：用户要求补测，`scripts/smoke-doubao.ts` 新增需显式指定的 `full-outside` 用例（同 auto-outside，档位为完全权限，并要求在进程参数中看到 `--dangerously-bypass-approvals-and-sandbox`）。`corepack pnpm smoke:doubao --case full-outside` 的 `run-kBPeWr` 通过：状态提示「本轮权限：完全权限」，进程参数含该开关，工作区外 `outside.txt` 落盘且内容为随机标记，`curl` RUNNING→COMPLETED，SUCCESS；证据副本 `cliworker-now-test/test/2026-11-24-doubao-acceptance/source-run-kBPeWr/`
+  - 与自动审批对比：完全权限下模型直接执行越界写入，没有申请越界；自动审批下同类写入有时先申请越界（`sandbox_permissions: require_escalated`）再被自动放行，有时直接执行成功。两档最终都放行越界写入和联网，这几次运行看不出更细的差异
 - [x] 7.2 Desktop 正式构建后复核（无活动任务时）
   - 2026-11-24 用户「合并并复核」：分支 `v0.9.4-doubao-cli` 以 `a777438` 合入 main（无冲突）；合并后的 main 上 `corepack pnpm typecheck` 通过，关联测试（native、豆包、权限、CLI 管理、设置页，99 个文件）3083 例通过、3 例跳过，`build:preview` 通过；确认没有运行中的 Worker、Host 无子进程后执行 `corepack pnpm build`，退出并重启 Desktop，用内置浏览器连 Host Web UI 复核
   - 设置页：「豆包 CLI」条目有图标、已启用、已登录，三条限制说明齐全；默认模型下拉共 14 个模型；「更新 CLI」页识别为「2.37.2 · npm 全局安装」且已是最新，检查后设置页显示「最近检查版本 2.37.2」（首次检查完成前显示「版本未知」）；Worker 输入框的档位菜单有仅工作区、自动审批、完全权限三档

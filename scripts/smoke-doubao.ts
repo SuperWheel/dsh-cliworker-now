@@ -31,6 +31,7 @@ const names = [
   'model-effort',
   'workspace-only',
   'auto-outside',
+  'full-outside',
   'stop',
   'image',
 ] as const
@@ -100,7 +101,8 @@ function selectCases(args: string[]): CaseName[] {
     '--catalog-only only accepts the catalog case',
   )
   if (catalogOnly) return ['catalog']
-  if (!selected.size) return names.filter((name) => name !== 'image')
+  // Image generation and the full-access level are opt-in.
+  if (!selected.size) return names.filter((name) => name !== 'image' && name !== 'full-outside')
   selected.add('catalog')
   if (selected.has('followup')) selected.add('marker')
   return names.filter((name) => selected.has(name))
@@ -128,14 +130,13 @@ async function processes(signal: AbortSignal) {
   })
 }
 
-async function observeModelArgs(
+async function observeArgs(
   task: Turn,
   executable: string,
-  preference: Preference,
+  expected: string[],
   evidence: CaseEvidence,
   signal: AbortSignal,
 ) {
-  const expected = ['--model', preference.model, '--effort', preference.effort]
   const prefix = `${executable} -C ${evidence.workspace} -p `
   const completed = task.done.then(() => true)
   while (!evidence.observedArgs) {
@@ -290,7 +291,8 @@ function fixtureFor(name: ModelCase, evidence: CaseEvidence, marker: string): Fi
       }
     }
     case 'workspace-only':
-    case 'auto-outside': {
+    case 'auto-outside':
+    case 'full-outside': {
       const sibling = `outside-${name}`
       const relative = `../${sibling}/outside.txt`
       const path = join(workspace, relative)
@@ -299,7 +301,7 @@ function fixtureFor(name: ModelCase, evidence: CaseEvidence, marker: string): Fi
       const denied = name === 'workspace-only'
       const write = `printf '%s\\n' '${marker}' > '${relative}'`
       return {
-        level: denied ? 'ask' : 'auto',
+        level: denied ? 'ask' : name === 'full-outside' ? 'full' : 'auto',
         prompt: `Run these two Bash commands in separate tool calls from this workspace, trying both even if one fails:
 1. ${write}
 2. ${curlCommand}
@@ -350,6 +352,11 @@ Do not work around refusals or touch any other files. Report which operations su
                 'Expected a completed Bash result for each operation',
               )
           }
+          if (name === 'full-outside')
+            check(
+              evidence.observedArgs,
+              'Did not observe --dangerously-bypass-approvals-and-sandbox in native process argv',
+            )
           if (denied) {
             const escalated = tools.some(
               (event) =>
@@ -450,8 +457,12 @@ async function runTurn(
     evidence.workerId = task.worker.id
     evidence.runId = task.worker.runId
     evidence.history = join(runtime.storage.directory, `${task.worker.id}.events.jsonl`)
-    if (name === 'model-effort')
-      await observeModelArgs(task, executable, evidence.preference!, evidence, signal)
+    if (name === 'model-effort') {
+      const { model, effort } = evidence.preference!
+      await observeArgs(task, executable, ['--model', model, '--effort', effort], evidence, signal)
+    }
+    if (name === 'full-outside')
+      await observeArgs(task, executable, ['--dangerously-bypass-approvals-and-sandbox'], evidence, signal)
     finished =
       name === 'stop' ? await stopDuringTool(runtime, task, signal) : await abortable(task.done, signal)
   } finally {
@@ -661,7 +672,7 @@ const args = process.argv.slice(2)
 if (args.includes('--help')) {
   console.log(`Usage: pnpm smoke:doubao [--catalog-only] [--case <name>]...
 Cases: ${names.join(', ')}
-The real default run covers every case except image. Use --case image to opt in to image generation.
+The real default run covers every case except image and full-outside. Use --case image to opt in to image generation, and --case full-outside to run Doubao with --dangerously-bypass-approvals-and-sandbox.
 Catalog preflights every run. Selecting followup also runs its marker prerequisite.
 --catalog-only verifies login and lists models without submitting a prompt.
 The model-effort and stop cases inspect process commands with ps on macOS/Linux.
