@@ -13,15 +13,19 @@
 - [x] 1.4 创建本变更（proposal、specs/doubao-cli、design、tasks）
   - 2026-11-22 `corepack pnpm spec new change --version next --topic doubao-cli …` 生成 `vnext-doubao-cli-leeyl`，正文按上述调研与探测编写
   - 2026-11-22 用户确定目标版本 0.9.4：`pmspec change rename … --version 0.9.4` 改名为 `v0.9.4-doubao-cli-leeyl`；PRD 草稿 `doc/prd/2026-11-22-v0.9.4-doubao-cli-PRD.json`（`prd/validate` 无错误）提交到面板需求 REQ-0141，生成飞书 PRD 并回读确认目标版本 0.9.4、PRD 链接已写入
-- [ ] 1.5 补充探测（实现前必做，结果写回 design 与协议文档）
-  - 停止：SIGINT 与 SIGTERM 下的退出码、事件流终态、共享服务残留、服务端是否停止
-  - `--permission-mode ask_always` 和 `always_allow` 在非终端下遇到需要审批的操作（工作区外写入、网络命令）时的行为与事件形态；据此决定是否提供「询问」档
-  - `--dangerously-bypass-approvals-and-sandbox` 的实际差异（沙箱范围）
-  - `--model`、`--effort` 实际传参；stream-json 中是否有 thinking 块
-  - 直接执行 `app/current/doubao` 与经启动器执行是否等价；`doubao-cli-pc-login/generation` 指纹文件在 2.37.2 是否仍存在
-  - 未登录、额度耗尽、限流时的 stderr 与退出码
+- [x] 1.5 补充探测（实现前必做，结果写回 design 与协议文档）
+  - 2026-11-24 用户「开始做吧」授权实施，macOS 豆包 2.37.2、个人账号，直接执行主程序，非终端；原始事件流在 `/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-11-24-doubao-probe/out/`
+  - 停止：SIGINT 退出码 130、约 0 秒；SIGTERM 退出码 143、约 1 秒；两者终态都是 `result`（`error_during_execution`、`error.code: cancelled`）；`sleep 60` 子进程 2 秒内消失，`doubao --type=service` 15 秒内退出，`done.txt` 未生成（`stop-INT.jsonl`、`stop-TERM.jsonl`）。服务端是否停止无法从客户端观察
+  - ask_always：工作区外写入与 `curl` 联网均被拒绝，工具结果 `is_error: true`（"User rejected sandbox escalation"），终态带 `permission_denials`，目标目录为空（`ask.jsonl`）；工作区内 Write 与 `python3` 运行直接放行（`ask2.jsonl`）→ 第一项定为「仅工作区」，不叫「询问」
+  - always_allow：工作区外写入成功、`curl` 返回 200（`allow.jsonl`）
+  - `--model person-deepseek-v4-1-flash-261017 --effort low`：退出码 0；非法模型、模型不支持的强度均以 `invalid_arguments` 终态拒绝，退出码 2；init 与 stderr 都不回报模型，无原生回读；事件流没有 thinking 块（`model.jsonl`、`badmodel.jsonl`、`badeffort.jsonl`）
+  - 不存在的续聊 ID：`internal_error`「数据不存在（错误码 712017001）」，退出码 1（`badresume.jsonl`）
+  - 启动器 `scripts/run.cjs` 只做更新检查并以相同参数启动主程序，转发 SIGINT/SIGTERM：两者等价；`doubao-cli-pc-login/generation` 在 2.37.2 仍存在
+  - 今天 `model list` 为 14 个模型（新增 Doubao 2.1 Turbo），印证不写死模型 ID
+  - 长命令会进入后台任务，再经 `TaskOutput` 工具等待（`stop-INT.jsonl`）
 - [x] 1.6 `pnpm spec validate v0.9.4-doubao-cli-leeyl --strict` 与 `pnpm spec:check`
   - 2026-11-22 shell 中没有 pnpm，改用 `corepack pnpm spec validate vnext-doubao-cli-leeyl --strict --no-interactive`：通过；等价全量 `corepack pnpm spec validate --all --strict --no-interactive`：38/38 通过
+- [ ] 1.7 未实测的边界：完全权限与自动审批的实际差异；未登录、额度耗尽、限流时的报错形态（未执行：always_allow 已放行越界写入和联网，差异只能看 `--help`；额度耗尽无法人为触发；未登录需退出用户账号，未经授权不做）
 
 ## 2. 注册身份与能力声明 〔后端｜8h｜前置 1〕
 
