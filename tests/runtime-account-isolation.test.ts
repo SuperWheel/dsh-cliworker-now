@@ -20,7 +20,10 @@ vi.mock('../src/host/adapters.ts', async (original) => {
       args[0] === 'workbuddycn' || args[0] === 'workbuddy' ? Promise.resolve('/SIMULATED/workbuddy-entry') : actual.resolveCliExecutable(...args),
   }
 })
-vi.mock('../src/host/cli-account-binding.ts', () => ({ readCliAccountBinding: vi.fn() }))
+vi.mock('../src/host/cli-account-binding.ts', async (original) => ({
+  ...(await original<object>()),
+  readCliAccountBinding: vi.fn(),
+}))
 const claudeRouteFixture = vi.hoisted(() => ({ selected: undefined as any }))
 vi.mock('../src/host/claude-own-route.ts', async (original) => ({
   ...(await original<typeof import('../src/host/claude-own-route.ts')>()),

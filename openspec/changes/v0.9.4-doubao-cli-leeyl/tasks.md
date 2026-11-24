@@ -29,24 +29,29 @@
 
 ## 2. 注册身份与能力声明 〔后端｜8h｜前置 1〕
 
-- [ ] 2.1 `src/shared/types.ts`：`CLI_IDS`、`CLI_LABELS`（豆包 CLI）、短名 `doubao`
-- [ ] 2.2 `src/shared/worker-permissions.ts`：档位与豆包专属文案；`workerPlanSupported` 返回 false
-- [ ] 2.3 `src/shared/conversation-features.ts`：不支持分支与运行中引导，写明理由；`expectedTransport`
-- [ ] 2.4 `src/shared/account-links.ts`：单账号
-- [ ] 2.5 `src/host/routing.ts`：中英文别名
-- [ ] 2.6 `src/host/index.ts`、`process.ts`：`doubaoExecutable`
-- [ ] 2.7 `src/host/native-worker.ts`、`native-bridge.mjs`：`doubao-stream-v1` 与 runner 映射
-- [ ] 2.8 `cli-native-capabilities.mjs`：原生能力类别
-- [ ] 2.9 `scripts/build.mjs`：运行资源清单
+- [x] 2.1 `src/shared/types.ts`：`CLI_IDS`、`CLI_LABELS`（豆包 CLI）、短名 `doubao`
+- [x] 2.2 `src/shared/worker-permissions.ts`：档位与豆包专属文案；`workerPlanSupported` 返回 false
+- [x] 2.3 `src/shared/conversation-features.ts`：不支持分支与运行中引导，写明理由；`expectedTransport`
+- [x] 2.4 `src/shared/account-links.ts`：单账号
+- [x] 2.5 `src/host/routing.ts`：中英文别名
+- [x] 2.6 `src/host/index.ts`、`process.ts`：`doubaoExecutable`
+- [x] 2.7 `src/host/native-worker.ts`、`native-bridge.mjs`：`doubao-stream-v1` 与 runner 映射
+- [x] 2.8 `cli-native-capabilities.mjs`：原生能力类别
+- [x] 2.9 `scripts/build.mjs`：运行资源清单
+  - 2026-11-24 Codex（gpt-6.2-sol high）实现，指挥核验：`corepack pnpm typecheck` 通过（新 worktree 需先把 `build:preview` 生成的 `typert.remote-client.*` 放进被忽略的 `lib/`）；改动涉及的 16 个测试文件 528 条通过（含新增 `tests/doubao-integration.test.ts`）；`corepack pnpm lint` 0 错误、334 警告与 main 相同
+  - 权限三档：「仅工作区」→ ask_always、「自动审批」→ always_allow、「完全权限」→ 绕过参数；`runsUnderViewOnly` 对豆包返回 false，`workerPlanSupported` 返回 false；`native-doubao.mjs` 此时为占位实现（任务 4 替换）
 
 ## 3. 发现、账号与目录 〔后端｜16h｜前置 2〕
 
-- [ ] 3.1 `adapters.ts`：启动器归一、包名核对（排除社区 `doubao-cli`）、版本不低于 2.37.2、`DOUBAO_CLI_NO_UPDATE_CHECK=1`
-- [ ] 3.2 Windows 发现线索（`%LOCALAPPDATA%\doubao_cli\app`、npm `.cmd` shim）
-- [ ] 3.3 `accounts.ts`：`auth status --verify` 解析，原生终端登录与退出；不解析、不保存用户 ID 和设备 ID
-- [ ] 3.4 账号绑定指纹（只用文件元数据）
-- [ ] 3.5 `model list --json` 目录与强度发布
-- [ ] 3.6 CLI 更新页：原地更新 npm 启动器与主程序
+- [x] 3.1 `adapters.ts`：启动器归一、包名核对（排除社区 `doubao-cli`）、版本不低于 2.37.2、`DOUBAO_CLI_NO_UPDATE_CHECK=1`
+- [x] 3.2 Windows 发现线索（`%LOCALAPPDATA%\doubao_cli\app`、npm `.cmd` shim）
+  - 代码与模拟夹具单测：`%LOCALAPPDATA%\doubao_cli\app\current\doubao.exe` 与 npm `.cmd`；Windows 实机见 7.3（未执行）
+- [x] 3.3 `accounts.ts`：`auth status --verify` 解析，原生终端登录与退出；不解析、不保存用户 ID 和设备 ID
+- [x] 3.4 账号绑定指纹（只用文件元数据）
+- [x] 3.5 `model list --json` 目录与强度发布
+  - 发现：手动路径 → 部署配置 → 自动候选（`/opt/homebrew/bin/doubao` 等与 `<appRoot>/current/doubao`），核对启动器包名、`--version` 格式与不低于 2.37.2；账号只读 stderr 与退出码，成功输出含个人编号，整段丢弃；指纹只取 `generation` 的 mtime、size、inode；目录由 `doubao-catalog.ts` 解析，不写死模型。上述均为模拟夹具单测，真实账号与目录在 7.1 核对
+- [x] 3.6 CLI 更新页：原地更新 npm 启动器与主程序
+  - 原地更新：核对 npm 前缀后经包的 postinstall 更新，回读启动器与主程序版本；无法确认 npm 归属的直接主程序提示手动更新；模拟更新后账号与模型缓存版本不变。真实更新未执行（会改动用户安装，留到 7.1 视情况进行）
 
 ## 4. stream-json runner 与停止 〔后端｜24h｜前置 1,2〕
 

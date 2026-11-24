@@ -35,6 +35,8 @@ const schema = z
                 id: text,
                 label: text,
                 efforts: z.array(z.enum(EFFORTS)).max(EFFORTS.length).optional(),
+                defaultEffort: z.enum(EFFORTS).optional(),
+                isDefault: z.boolean().optional(),
                 variants: z.partialRecord(z.enum(EFFORTS), text).optional(),
                 cost: z.enum(['free', 'paid', 'unknown']).optional(),
               })

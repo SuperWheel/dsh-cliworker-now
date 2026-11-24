@@ -1,4 +1,5 @@
 import { spawnProbe } from '../probe-process.ts'
+import { doubaoEnvironment, inspectDoubaoEntry, parseDoubaoVersion, supportedDoubaoVersion } from '../doubao-installation.ts'
 import { codebuddyEnvironment } from '../codebuddy-account.ts'
 import { isMusl, qoderPlatform, selectQoderFile } from './artifacts/platform.ts'
 import { StringDecoder } from 'node:string_decoder'
@@ -49,6 +50,7 @@ export function compareVersions(a: string, b: string): number {
 export const updateAvailable = (current: string, next: string) => (validVersion(current) || validAppVersion(current)) && (validVersion(next) || validAppVersion(next)) && !(!semver.exec(current)?.[4] && semver.exec(next)?.[4]) && compareVersions(next, current) > 0
 export function compatible(cli: ActiveCliId, version: string): boolean {
   if (!validUpdateVersion(cli, version)) return false
+  if (cli === 'doubao') return parseDoubaoVersion(`doubao ${version}`) !== undefined && supportedDoubaoVersion(version)
   return CLI_SOURCES[cli].compatibility === 'opencode-v1' ? version.startsWith('1.') : true
 }
 export function latestCompatible(cli: ActiveCliId, versions: string[], current?: string): string | undefined {
@@ -119,6 +121,12 @@ export async function currentVersion(cli: ActiveCliId, identity: InstallationIde
       ? await zcodeBundledVersion(identity.executable, backend, config, signal, background, timeoutMs) : undefined
     if (bundled) return bundled
     if (validAppVersion(identity.fingerprint.appVersion)) return identity.fingerprint.appVersion
+  }
+  if (cli === 'doubao') {
+    if (background) return
+    const entry = inspectDoubaoEntry(identity.executable)
+    const raw = await captureReadOnly(backend, config, [entry.executable, '--version'], signal, false, doubaoEnvironment(), timeoutMs)
+    return parseDoubaoVersion(raw)
   }
   if (validVersion(identity.manifestVersion) && !(verifyNpm && identity.source === 'npm')) return identity.manifestVersion
   const spec = CLI_SOURCES[cli]

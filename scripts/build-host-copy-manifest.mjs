@@ -20,6 +20,7 @@ const unbundledHelpers = new Set([
 
 // These sidecars are loaded at runtime, so TypeScript cannot report their absence.
 const requiredSidecars = [
+  'native-doubao.mjs',
   'hermes-native-entry.py',
   'hermes-nous-refresh.py',
   'hermes-observer.py',

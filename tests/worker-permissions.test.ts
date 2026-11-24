@@ -618,6 +618,21 @@ it('模拟：TRAE 仅可查看下未选档派遣按询问档运行，三档与�
   expect(f.backend.spawn).not.toHaveBeenCalled()
 })
 
+it('Doubao refuses inherited read-only and admits a saved Workspace only level (simulated)', async () => {
+  const f = await fixture('doubao')
+  setSandboxMode(f.parent.session, 'read-only')
+  expect(() => f.service['host'].assertAccessSupported(f.parent, 'doubao', undefined)).toThrow('「仅工作区」会自动执行')
+  expect(await f.read()).toMatchObject({
+    options: [{ name: '仅工作区' }, { name: '自动审批' }, { name: '完全权限' }],
+    plan: { supported: false },
+  })
+  const saved = await f.save('ask')
+  expect(saved.level).toBe('ask')
+  expect(() => f.service['host'].assertAccessSupported(f.parent, 'doubao', saved.level)).not.toThrow()
+  expect(f.service['host'].childPermission(f.parent, saved).sandbox).toBe('read-only')
+  expect(f.backend.spawn).not.toHaveBeenCalled()
+})
+
 describe('模拟：派遣回执写明本轮实际档位（不改变档位规则）', () => {
   it('a Worker without its own level reports the parent preset, never an inferred 询问', () => {
     const receipt = workerPermissionReceipt('codebuddy', 'accept-edits', undefined, { sandbox: 'workspace-write', planMode: false })

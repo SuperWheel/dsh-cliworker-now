@@ -1957,6 +1957,8 @@ export class WorkerRuntime {
         })
     if (cliOf(effective) === 'kimi' && (previous?.mode ?? mode) === 'plan' && !nativeAdmission)
       throw new Error('Kimi 非交互模式不支持只读派遣')
+    if (cliOf(effective) === 'doubao' && (previous?.mode ?? mode) === 'plan')
+      throw new Error('豆包 CLI 不支持规划模式')
     // traecn supports confirmed ACP plan; Qoder's refusal does not apply.
     if (['qoder', 'qodercn'].includes(cliOf(effective)) && (previous?.mode ?? mode) === 'plan')
       throw new Error('Qoder 当前 ACP 未公开只读规划模式，无法安全执行规划任务')

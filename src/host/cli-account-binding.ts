@@ -36,6 +36,7 @@ import { readZCodeBindingMaterial, zcodeAuthDirectory } from './zcode-adapter.ts
 import { ProcessCleanupUnconfirmedError, type ProcessBackend, type RuntimeConfig } from './process.ts'
 import { ensureHermesNousFresh, HermesRenewalError } from './hermes-renewal.ts'
 import { readQoderAccountBindingMaterial, QoderAccountError } from './qoder-accounts.ts'
+import { doubaoAppRoot } from './doubao-installation.ts'
 import { readTraecnKeyringAuth, traeCliHome } from './traecn-accounts.ts'
 
 const object = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -467,6 +468,14 @@ async function material(
   selectedClaudeRoute?: ClaudeOwnRoute,
 ): Promise<BindingMaterial> {
   const home = homedir()
+  if (cli === 'doubao') {
+    const marker = join(dirname(doubaoAppRoot()), 'doubao-cli-pc-login', 'generation')
+    const info = await lstat(marker, { bigint: true })
+    if (!info.isFile()) throw new CliAccountBindingError(cli)
+    // The generation marker's bytes and neighboring account directories are private.
+    return { sourceIds: ['native:doubao-generation'], entries: [{ provider: 'doubao',
+      principal: [info.mtimeNs, info.size, info.ino].map(String) }] }
+  }
   if (cli === 'codebuddy') {
     const executable = await resolveCliExecutable(cli, backend, config, signal)
     return readCodebuddyAccountBindingMaterial(backend, config, executable, signal, { project })

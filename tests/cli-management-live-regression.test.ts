@@ -56,6 +56,16 @@ const outputs: Partial<Record<ActiveCliId, string>> = {
 const backgroundCommands = new Set<ActiveCliId>(['antigravity', 'claude', 'kimi', 'mimo', 'grok', 'omp', 'pi', 'opencode', 'codebuddy', 'traecn'])
 it.each(CLI_IDS)('模拟：%s 前后台版本命令策略、实际入口、Kimi 环境变量', async cli => {
   const f = fixture(cli), identity = nativeIdentity(cli)
+  if (cli === 'doubao') {
+    identity.executable = join(f.root, process.platform === 'win32' ? 'doubao.exe' : 'doubao')
+    writeFileSync(identity.executable, 'SIMULATED native entry', { mode: 0o700 })
+    vi.mocked(f.backend.spawn).mockImplementation(() => exited('doubao 2.37.2\n'))
+    await expect(currentVersion(cli, identity, f.backend, f.config, control())).resolves.toBe('2.37.2')
+    expect(f.backend.spawn).toHaveBeenCalledWith(expect.objectContaining({ argv: [identity.executable, '--version'], env: expect.objectContaining({ DOUBAO_CLI_NO_UPDATE_CHECK: '1' }) }))
+    await expect(currentVersion(cli, identity, f.backend, f.config, control(), true)).resolves.toBeUndefined()
+    expect(f.backend.spawn).toHaveBeenCalledTimes(1)
+    return
+  }
   vi.mocked(f.backend.spawn).mockImplementation(() => exited(`\x1b[32m${outputs[cli] ?? '模拟不应执行'}\x1b[0m`))
   const foreground = await currentVersion(cli, identity, f.backend, f.config, control())
   expect(foreground).toBe(outputs[cli] ? firstVersion(outputs[cli]!) : undefined)

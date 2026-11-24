@@ -7,6 +7,7 @@ import { t, uiLanguage } from './i18n.ts'
  * other details stay verbatim.
  */
 const hostPatterns: [RegExp, MessageKey, ...string[]][] = [
+  [/^尚未登录或账号不符合要求 · (.+)$/u, '尚未登录或账号不符合要求 · {detail}', 'detail'],
   [/^此 CLI 随 (.+) 应用更新，请在应用内或应用商店更新。$/u, '此 CLI 随 {cli} 应用更新，请在应用内或应用商店更新。', 'cli'],
   [/^npm 安装需要修复：平台组件 (.+) 未安装或版本不符；npm 可能下载超时或失败，请重新安装$/u, 'npm 安装需要修复：平台组件 {name} 未安装或版本不符；npm 可能下载超时或失败，请重新安装', 'name'],
   [/^npm 安装需要修复：平台组件 (.+) 的声明缺失$/u, 'npm 安装需要修复：平台组件 {name} 的声明缺失', 'name'],

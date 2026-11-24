@@ -16,6 +16,7 @@ import { codebuddyAuthDirectory, readCodebuddyLoginState } from '../src/host/cod
 import { inspectOpenCodeProfile } from '../src/host/opencode-native.ts'
 import { zcodeGrokAccountStatus } from '../src/host/zcode-grok-accounts.ts'
 import { DEFAULT_CONFIG, type RuntimeConfig } from '../src/host/process.ts'
+import { doubaoAppRoot } from '../src/host/doubao-installation.ts'
 import { CLI_IDS, type CliId } from '../src/shared/types.ts'
 
 // Real platform filesystem, synthetic accounts only. No CLI, network, model
@@ -103,7 +104,7 @@ afterEach(async () => {
 })
 
 async function configured(cli: CliId): Promise<boolean> {
-  if (cli === 'traecn') {
+  if (cli === 'traecn' || cli === 'doubao') {
     // 模拟主体文件：这里只核对来源绑定；原生 login status 另有模拟进程测试。
     try { await readCliAccountBinding(cli, { resolveExecutable: vi.fn(), spawn: vi.fn() }, config, project, signal()); return true } catch { return false }
   }
@@ -179,7 +180,10 @@ async function configured(cli: CliId): Promise<boolean> {
 async function ownAccount(cli: CliId, identity = 'own'): Promise<string> {
   const key = `synthetic-${cli}-${identity}`
   let path: string
-  if (cli === 'codebuddy') {
+  if (cli === 'doubao') {
+    path = join(dirname(doubaoAppRoot()), 'doubao-cli-pc-login', 'generation')
+    await write(path, 'SIMULATED-generation', true)
+  } else if (cli === 'codebuddy') {
     path = join(codebuddyAuthDirectory(process.platform, process.env, root), 'Tencent-Cloud.coding-copilot.info')
     await write(path, 'SIMULATED-presence-only', true)
   } else if (cli === 'antigravity') {

@@ -14,6 +14,7 @@ const modules = {
   qoder: ['native-qoder', 'runNativeQoder'],
   qodercn: ['native-qoder', 'runNativeQoder'],
   codebuddy: ['native-codebuddy', 'runNativeCodebuddy'],
+  doubao: ['native-doubao', 'runNativeDoubao'],
   traecn: ['native-traecn', 'runNativeTraecn'],
   workbuddycn: ['native-workbuddy', 'runNativeWorkBuddy'],
   workbuddy: ['native-workbuddy', 'runNativeWorkBuddy'],

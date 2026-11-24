@@ -84,6 +84,7 @@ export interface RuntimeConfig {
   qoderExecutable?: string
   qodercnExecutable?: string
   codebuddyExecutable?: string
+  doubaoExecutable?: string
   traecnExecutable?: string
   workbuddycnExecutable?: string
   workbuddyExecutable?: string

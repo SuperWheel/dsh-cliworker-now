@@ -1,4 +1,3 @@
-// traecn is intentionally absent from native steering: the advertised feature has not been verified.
 import type { CliId, Worker } from './types.ts'
 
 export const RUNNING_MESSAGE_MODES = ['steer', 'interrupt', 'queue'] as const
@@ -8,7 +7,7 @@ export const RUNNING_MESSAGE_LABELS: Record<RunningMessageMode, string> = {
   interrupt: '插队',
   queue: '排队',
 }
-/** Only protocols with an implemented, acknowledged native steering channel. */
+/** Only protocols with an acknowledged native steering channel. Doubao stream-json has no input channel. */
 export const NATIVE_STEERING_TRANSPORTS: Partial<Record<CliId, string>> = {
   codex: 'codex-app-v1',
   hermes: 'hermes-http-v1',

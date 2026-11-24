@@ -1,3 +1,4 @@
+import { DOUBAO_PACKAGE } from '../doubao-installation.ts'
 import type { ActiveCliId } from '../../shared/types.ts'
 import type { CliInstallOffer } from '../../shared/cli-management.ts'
 import { homedir } from 'node:os'
@@ -42,6 +43,9 @@ export const CLI_SOURCES: Record<ActiveCliId, CliSource> = {
   traecn: { ...base, update: ['update'], defaultLocation: '~/.local/bin/traecli → ~/.local/share/traecli/current · Windows: 待验收', prerequisites: [{ name: '网络', required: 'trae.cn 可直连' }], guideUrl: 'https://docs.trae.cn/cli_command-line-parameters', scriptUrl: 'https://trae.cn/trae-cli/install_v2.sh' },
   workbuddycn: { ...base, version: 'workbuddy', defaultLocation: '/Applications/WorkBuddy.app · Windows: 待核实', prerequisites: [{ name: '系统', required: 'macOS ≥ 12 / Windows ≥ 10' }], guideUrl: 'https://www.workbuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Installation-Mac-Guide', experimental: true },
   workbuddy: { ...base, version: 'workbuddy', defaultLocation: '/Applications/WorkBuddy AI.app · Windows x64: %ProgramFiles%\\WorkBuddyAI（向导可选其他目录）', prerequisites: [{ name: '系统', required: 'macOS ≥ 12 / Windows ≥ 10' }], guideUrl: 'https://www.workbuddy.ai/docs/workbuddy/From-Beginner-to-Expert-Guide/Installation-Mac-Guide', experimental: true },
+  doubao: { ...base, backgroundSafe: false, npm: DOUBAO_PACKAGE, update: ['update'],
+    defaultLocation: 'npm 全局前缀 · 豆包 CLI 应用数据目录', prerequisites: [{ name: 'Node.js（npm）', required: '≥ 18' }],
+    guideUrl: 'https://www.npmjs.com/package/@bytedance/doubao-cli' },
 }
 /** Anonymous GET endpoints audited in .cache/cli-update-research/feeds.md §3.
  * Templates substitute only Host platform/CPU enums, never Client input. */

@@ -121,7 +121,7 @@ function connectionStatus(enabled: boolean | undefined, account?: AccountEntry, 
           : hostText(account?.error || data?.summary) || t('连接失败'),
       }
     case 'unconfigured':
-      return { state, label: data!.installed ? (data!.cli === 'claude' ? hostText(data!.summary) : t('未登录')) : t('未安装') }
+      return { state, label: data!.installed ? (['claude', 'doubao'].includes(data!.cli) ? hostText(data!.summary) : t('未登录')) : t('未安装') }
     case 'connected':
       return { state, label: data!.state === 'configured' ? hostText(data!.summary)?.trim() || t('已配置') : authenticatedLabel(data!) }
     case 'unverified':

@@ -1,3 +1,4 @@
+import { CLI_IDS } from '../src/shared/types.ts'
 import { hostServiceFixture } from './fixtures/host-service.ts'
 /** 模拟：真实 Host/Runtime 入口，替身账号与进程，不执行 CLI。 */
 import { afterEach, expect, it, vi } from 'vitest'
@@ -84,7 +85,7 @@ it('模拟：Remote 签名与 JSON 返回、取消及 install 缺少存储；请
   const choose = vi.spyOn(f.management, 'chooseDirectory').mockResolvedValue({ path: '' })
   expect(JSON.parse(await f.service.chooseInstallDirectory('parent', 'workbuddy', control()))).toEqual({ path: '' }); expect(choose).toHaveBeenCalledWith('workbuddy', expect.any(AbortSignal))
   const all = vi.spyOn(f.management, 'updateAll').mockReturnValue(f.management.snapshot())
-  expect(JSON.parse(await f.service.updateAllClis('parent', 'all', control())).entries).toHaveLength(17); expect(all).toHaveBeenCalledWith('all')
+  expect(JSON.parse(await f.service.updateAllClis('parent', 'all', control())).entries).toHaveLength(CLI_IDS.length); expect(all).toHaveBeenCalledWith('all')
 })
 it('模拟：清理隔离 marker 跨 Runtime 重启保留', async () => {
   const f = fixture()

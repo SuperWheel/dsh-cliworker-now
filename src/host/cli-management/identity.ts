@@ -2,6 +2,7 @@ import { access, lstat, readFile, realpath, stat } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, isAbsolute, win32 } from 'node:path'
+import { DOUBAO_PACKAGE, inspectDoubaoEntry } from '../doubao-installation.ts'
 import { createHash } from 'node:crypto'
 import type { ActiveCliId } from '../../shared/types.ts'
 import type { CliInstallSource } from '../../shared/cli-management.ts'
@@ -156,6 +157,21 @@ export async function identifyInstallation(cli: ActiveCliId, backend: ProcessBac
     throw error
   }
   signal.throwIfAborted()
+  if (cli === 'doubao') {
+    const entry = inspectDoubaoEntry(executable)
+    const runtime = await realpath(entry.executable)
+    const native = await stat(runtime, { bigint: true })
+    const target = entry.launcher?.target ?? runtime
+    const info = await stat(target)
+    const owner = classifyInstallation(cli, target, entry.launcher && DOUBAO_PACKAGE, homedir(), executable)
+    // Keep the launcher identity, but evict stale version observations if either layer changes.
+    const metadataToken = createHash('sha256').update(JSON.stringify(
+      [runtime, native.ino, native.size, native.mtimeNs].map(String),
+    )).digest('hex')
+    return { executable, ...owner, packageRoot: entry.launcher?.root, manifestVersion: entry.launcher?.version,
+      updateRoot: entry.launcher ? await realpath(entry.appRoot) : undefined,
+      fingerprint: { realpath: target, size: info.size, mtimeMs: info.mtimeMs, metadataToken, manifestVersion: entry.launcher?.version } }
+  }
   let target = await realpath(executable), desktopRoot: string | undefined
   if (cli === 'hermes') {
     // Same fixed exec-shim grammar as hermes-installation.ts; inspect, never run.

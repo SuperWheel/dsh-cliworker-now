@@ -193,7 +193,7 @@ it.each(['default', 'env'] as const)('模拟审查 6：目录 Remote 保护账�
 })
 
 it('模拟：17 CLI 安装方法严格按平台与来源证据选择', () => {
-  expect(CLI_IDS.map(cli => installationSource(cli, 'darwin').method)).toEqual(['manual', 'npm', 'manual', 'script', 'manual', 'desktop', 'manual', 'manual', 'npm', 'manual', 'manual', 'manual', 'manual', 'npm', 'script', 'desktop', 'desktop'])
+  expect(CLI_IDS.map(cli => installationSource(cli, 'darwin').method)).toEqual(['manual', 'npm', 'manual', 'script', 'manual', 'desktop', 'manual', 'manual', 'npm', 'manual', 'manual', 'manual', 'manual', 'npm', 'script', 'desktop', 'desktop', 'manual'])
   expect(installationSource('mimo', 'win32').method).toBe('npm'); expect(installationSource('opencode', 'win32').method).toBe('npm')
   expect(installationSource('qoder', 'win32').script?.url).toBe('https://qoder.com/install.ps1')
   for (const cli of ['zcode', 'workbuddycn'] as const) expect(installationSource(cli, 'win32').reason).toContain('尚未核实')

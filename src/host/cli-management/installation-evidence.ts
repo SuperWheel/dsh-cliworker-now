@@ -1,5 +1,6 @@
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
+import { doubaoAppRoot, doubaoCurrentEntry } from '../doubao-installation.ts'
 import { workbuddyVariant } from '../workbuddy-variant.ts'
 import type { ActiveCliId } from '../../shared/types.ts'
 
@@ -7,9 +8,10 @@ import type { ActiveCliId } from '../../shared/types.ts'
  * Keep independent of first-install offers. Layout evidence: identity.ts, artifacts/native.ts,
  * windows-cli-installation.ts, codebuddy-native-layout.ts and desktop sources. */
 export function knownInstallationPaths(cli: ActiveCliId, platform = process.platform, home = homedir(), env = process.env): string[] {
+  if (cli === 'doubao') return [doubaoCurrentEntry(doubaoAppRoot(env, home, platform), platform)]
   const h = (p: string) => join(home, p)
   const local = env.LOCALAPPDATA || h('AppData/Local'), data = env.XDG_DATA_HOME || h('.local/share')
-  const unix: Record<ActiveCliId, string[]> = {
+  const unix: Record<Exclude<ActiveCliId, 'doubao'>, string[]> = {
     antigravity: [h('.local/bin/agy')],
     codex: [h('.codex/packages/standalone'), ...(env.CODEX_HOME ? [join(env.CODEX_HOME, 'packages/standalone')] : []), h('.local/bin/codex'), ...(env.CODEX_INSTALL_DIR ? [join(env.CODEX_INSTALL_DIR, 'codex')] : [])],
     claude: [h('.local/share/claude/versions'), join(data, 'claude/versions'), h('.local/bin/claude'), h('.local/bin/claude.exe')],

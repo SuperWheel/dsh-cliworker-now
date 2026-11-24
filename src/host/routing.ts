@@ -27,6 +27,7 @@ export const CLI_ALIASES: Record<ActiveCliId, readonly string[]> = {
     '国际版qoder',
     '国际版 qoder',
   ],
+  doubao: ['豆包', '豆包 cli', 'doubao', 'doubao cli', 'doubao-cli'],
   traecn: ['traecn', 'trae', 'traecli', 'trae cli', 'trae-cli', 'TRAE CLI CN', 'TRAE CN', 'trae 国内版', 'trae 中国版', '字节 trae'],
   qodercn: [
     'qodercn',

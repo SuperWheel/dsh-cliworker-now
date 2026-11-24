@@ -1,8 +1,8 @@
 import { withCodebuddyCatalogSnapshot } from './codebuddy-account.ts'
 import { isWorkBuddyCli } from './workbuddy-variant.ts'
 import { withWorkBuddyMetadataSnapshot } from './workbuddy-metadata.ts'
-import { catalogFor, resolveCliExecutable, validatePreference, type Catalog } from './adapters.ts'
-import { readCliAccountBinding } from './cli-account-binding.ts'
+import { catalogFor, discoverDoubaoCatalog, readDoubaoAccount, resolveCliExecutable, validatePreference, type Catalog } from './adapters.ts'
+import { CliAccountBindingError, readCliAccountBinding } from './cli-account-binding.ts'
 import { withWindowsAgyAccountSnapshot } from './agy-windows-account.ts'
 import { withQoderCatalogSnapshot } from './qoder-accounts.ts'
 import { resolveModel } from '../shared/models.ts'
@@ -39,6 +39,23 @@ async function authorizedCatalogOnce(
   signal: AbortSignal,
   expected?: string,
 ): Promise<{ catalog: Catalog; binding: string }> {
+  if (cli === 'doubao') {
+    const executable = await resolveCliExecutable(cli, backend, config, signal)
+    const readBinding = () => readCliAccountBinding(cli, backend, config, project, signal).catch(error => {
+      signal.throwIfAborted()
+      if (!(error instanceof CliAccountBindingError)) throw error
+      return undefined
+    })
+    const binding = await readBinding()
+    if (expected && binding !== expected) throw new Error(ACCOUNT_CHANGED)
+    const status = await readDoubaoAccount(backend, config, executable, project, signal)
+    if (status.state !== 'authenticated') throw new Error(status.summary)
+    if (!binding) throw new CliAccountBindingError(cli)
+    const catalog = await discoverDoubaoCatalog(backend, config, executable, project, signal)
+    if (binding !== await readBinding()) throw new Error(ACCOUNT_CHANGED)
+    if (!catalog.models.length) throw new Error('暂无可确认的可用模型，请登录或刷新')
+    return { catalog, binding }
+  }
   // traecn uses the normal before/after auth.json binding checks; no Qoder SDK snapshot.
   const discover = async () => {
     const binding = await readCliAccountBinding(cli, backend, config, project, signal)

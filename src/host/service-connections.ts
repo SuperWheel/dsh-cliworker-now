@@ -1,3 +1,4 @@
+import { DoubaoInstallationError } from './doubao-installation.ts'
 import { SettingsConnectionCache } from './settings-connection-cache.ts'
 import { BACKGROUND_ACCOUNT_CLIS, BACKGROUND_CATALOG_CLIS } from './cli-management/sources.ts'
 import { backgroundConnectionConfig } from './settings-connection-background.ts'
@@ -217,7 +218,7 @@ export async function probeExecutablePath(
     return {
       ...this.executablePathSnapshot(cli),
       error:
-        error instanceof WindowsCliInstallationError
+        error instanceof WindowsCliInstallationError || error instanceof DoubaoInstallationError
           ? error.message
           : 'CLI 路径不可用，请确认填写的是 CLI 文件的完整路径，再刷新重试',
     }

@@ -1,4 +1,17 @@
-import { spawnProbe } from './probe-process.ts'
+import {
+  DOUBAO_NOT_FOUND,
+  DOUBAO_OLD_VERSION,
+  DOUBAO_WRONG_ENTRY,
+  DoubaoInstallationError,
+  doubaoCurrentEntry,
+  doubaoEnvironment,
+  inspectDoubaoEntry,
+  parseDoubaoVersion,
+  supportedDoubaoVersion,
+} from './doubao-installation.ts'
+import { parseDoubaoCatalog } from './doubao-catalog.ts'
+import type { AccountStatus } from '../shared/accounts.ts'
+import { abortable, spawnProbe } from './probe-process.ts'
 import { discoverCodebuddyModels } from './codebuddy-account.ts'
 import { StringDecoder } from 'node:string_decoder'
 import { isWorkBuddyCli, workbuddyVariant } from './workbuddy-variant.ts'
@@ -60,6 +73,7 @@ import { catalogNoticeOf } from './catalog-notice.ts'
 import type { NativeAccess } from './native-approval-policy.ts'
 import {
   agyArguments,
+  machineDirectory,
   METADATA_EXIT_GRACE_MS,
   ProcessCleanupUnconfirmedError,
   type ProcessBackend,
@@ -107,7 +121,7 @@ export const executableFor = (cli: CliId, config: RuntimeConfig): string => {
   if (cli === 'traecn') return 'traecli'
   if (process.platform === 'win32')
     return presentWindowsCliCandidate(cli) ?? windowsCliCommands(cli)[0]!
-  if (cli === 'codebuddy') return 'codebuddy'
+  if (cli === 'codebuddy' || cli === 'doubao') return cli
   if (cli === 'antigravity') return config.executable
   if (cli === 'zcode') return zcodeDefaultEntry()
   if (cli === 'grok') return join(homedir(), '.grok/bin/grok')
@@ -132,6 +146,21 @@ export async function captureCatalogMetadata(
   env?: Record<string, string>,
   allowedExitCodes: readonly number[] = [0],
 ) {
+  const { output, exitCode } = await captureCliMetadata(backend, config, argv, cwd, signal, env)
+  if (exitCode === null || !allowedExitCodes.includes(exitCode))
+    throw Object.assign(new Error('CLI 模型查询失败，请在终端检查该 CLI 配置'), { exitCode })
+  return output
+}
+
+async function captureCliMetadata(
+  backend: ProcessBackend,
+  config: RuntimeConfig,
+  argv: string[],
+  cwd: string,
+  signal: AbortSignal,
+  env?: Record<string, string>,
+  channel: 'stdout' | 'stderr' = 'stdout',
+) {
   signal.throwIfAborted()
   const control = AbortSignal.any([signal, AbortSignal.timeout(15000)])
   const process = await spawnProbe(backend, {
@@ -145,44 +174,82 @@ export async function captureCatalogMetadata(
   void process.done.catch(() => undefined)
   let output = '',
     bytes = 0
-  const read = async (stream: typeof process.stdout, keep: boolean) => {
+  const read = async (stream: typeof process.stdout, keep: boolean, measure = true) => {
     if (!stream) return
     // A multi-byte UTF-8 character may be split across chunks.
     const decoder = new StringDecoder('utf8')
     for await (const chunk of stream) {
-      bytes += Buffer.byteLength(chunk)
+      if (measure) bytes += Buffer.byteLength(chunk)
       if (bytes > config.maxRunBytes) throw new Error('CLI discovery output too large')
       if (keep) output += decoder.write(chunk)
     }
     if (keep) output += decoder.end()
   }
-  const readers = [read(process.stdout, true), read(process.stderr, false)]
+  const readers = [read(process.stderr, channel === 'stderr')]
+  // In the stderr-only probe, drain stdout without decoding or retaining it.
+  readers.push(read(process.stdout, channel === 'stdout', channel === 'stdout'))
   let finished = false
   try {
-    await Promise.all(readers)
-    const outcome = await process.done
+    const [outcome] = await abortable(Promise.all([process.done, ...readers]), control)
     finished = true
     control.throwIfAborted()
-    if (outcome.exitCode === null || !allowedExitCodes.includes(outcome.exitCode))
-      throw Object.assign(new Error('CLI 模型查询失败，请在终端检查该 CLI 配置'), { exitCode: outcome.exitCode })
-    return output
+    return { output, exitCode: outcome.exitCode }
   } finally {
-    let exited = false
     try {
-      // A query that ran to completion normally empties its own range; terminate only what outlives it.
-      if (finished && !control.aborted) exited = await process.waitForExit(AbortSignal.timeout(METADATA_EXIT_GRACE_MS))
+      let exited = false
+      // A completed query gets a brief natural-exit window. Cleanup has its own deadline.
+      if (finished && !control.aborted) {
+        const natural = AbortSignal.timeout(METADATA_EXIT_GRACE_MS)
+        try { exited = await abortable(process.waitForExit(natural), natural) }
+        catch (error) { if (!natural.aborted || error !== natural.reason) throw error }
+      }
+      const cleanup = AbortSignal.timeout(config.graceMs + METADATA_EXIT_GRACE_MS)
       if (!exited) {
         process.terminate()
-        exited = await process.waitForExit()
+        exited = await abortable(process.waitForExit(), cleanup)
       }
+      if (!exited) throw new ProcessCleanupUnconfirmedError()
+      await abortable(Promise.allSettled([...readers, process.done]), cleanup)
     } catch (error) {
+      if (error instanceof ProcessCleanupUnconfirmedError) throw error
       throw new ProcessCleanupUnconfirmedError({ cause: error })
     }
-    if (!exited) throw new ProcessCleanupUnconfirmedError()
-    await Promise.allSettled([...readers, process.done])
   }
 }
 const capture = captureCatalogMetadata
+
+export function classifyDoubaoAccount(exitCode: number | null, stderr: string): Pick<AccountStatus, 'state' | 'summary' | 'verification'> {
+  if (exitCode === 0) return { state: 'authenticated', summary: '已登录', verification: 'cli' }
+  for (const line of stderr.split(/\r?\n/)) {
+    const error = /^(login_required|conflict)(?:\s*[:：]\s*(.*))?$/.exec(line.trim())
+    if (error?.[1] === 'login_required') {
+      const detail = error[2]?.slice(0, 1024)
+      return {
+        state: 'unconfigured',
+        summary: detail ? `尚未登录或账号不符合要求 · ${detail}` : '尚未登录或账号不符合要求',
+        verification: 'cli',
+      }
+    }
+    if (error?.[1] === 'conflict') return { state: 'unknown', summary: '豆包 CLI 正在切换账号，请稍后重试', verification: 'cli' }
+  }
+  return { state: 'unknown', summary: '豆包 CLI 登录状态未知，请在原生终端检查' }
+}
+
+export async function readDoubaoAccount(
+  backend: ProcessBackend, config: RuntimeConfig, executable: string, cwd: string, signal: AbortSignal,
+) {
+  // Successful stdout carries personal IDs. Drain it as raw bytes.
+  const { output, exitCode } = await captureCliMetadata(backend, { ...config, maxRunBytes: 64 * 1024 },
+    [executable, 'auth', 'status', '--verify'], cwd, AbortSignal.any([signal, AbortSignal.timeout(10_000)]), doubaoEnvironment(), 'stderr')
+  return classifyDoubaoAccount(exitCode, output)
+}
+export async function discoverDoubaoCatalog(
+  backend: ProcessBackend, config: RuntimeConfig, executable: string, cwd: string, signal: AbortSignal,
+): Promise<Catalog> {
+  const raw = await capture(backend, config, [executable, 'model', 'list', '--json'], cwd, signal, doubaoEnvironment())
+  return { cli: 'doubao', models: parseDoubaoCatalog(raw), notice: '豆包 CLI 原生账号模型目录' }
+}
+
 export async function catalogFor(
   cli: CliId,
   backend: ProcessBackend,
@@ -192,6 +259,11 @@ export async function catalogFor(
 ): Promise<Catalog> {
   const executable = await resolveCliExecutable(cli, backend, config, signal)
   signal.throwIfAborted()
+  if (cli === 'doubao') {
+    const status = await readDoubaoAccount(backend, config, executable, cwd, signal)
+    if (status.state !== 'authenticated') throw new Error(status.summary)
+    return discoverDoubaoCatalog(backend, config, executable, cwd, signal)
+  }
   if (cli === 'codebuddy') return { cli, models: await discoverCodebuddyModels(backend, config, executable, signal, { project: cwd }),
     notice: 'CodeBuddy 原生账号模型目录；调用权限以实际请求为准' }
   if (cli === 'traecn') return { cli, models: await discoverTraecnModels(backend, config, executable, cwd, signal),
@@ -327,6 +399,12 @@ export function validatePreference(preference: Preference, catalog: Catalog): vo
   if (cliOf(preference) !== catalog.cli) throw new Error('CLI 配置不匹配')
   resolveModel(preference, catalog.models)
 }
+export function doubaoPermissionArguments(mode: TaskMode, access?: NativeAccess): string[] {
+  if (mode === 'plan') throw new Error('豆包 CLI 不支持规划模式')
+  if (access === 'read-only') return ['--permission-mode', 'ask_always']
+  return access === 'danger-full-access' ? ['--dangerously-bypass-approvals-and-sandbox'] : ['--permission-mode', 'always_allow']
+}
+
 export function workerArguments(
   executable: string,
   project: string,
@@ -340,6 +418,11 @@ export function workerArguments(
   access?: NativeAccess,
 ): string[] {
   const cli = cliOf(preference)
+  if (cli === 'doubao') {
+    if (!nativeTransport) throw new Error('豆包 CLI 需要原生通信协议，请新建任务')
+    // The bridge supplies the prompt, chosen model and resume arguments.
+    return [executable, ...doubaoPermissionArguments(mode, access)]
+  }
   const task = `任务：\n${prompt}`
   if (cli === 'traecn') {
     if (!nativeTransport) throw new Error('TRAE CN 必须通过原生 ACP 桥运行')
@@ -633,6 +716,18 @@ async function resolveUncachedCliExecutable(
             }
           }
         }
+        if (cli === 'doubao' && !explicit &&
+          (error instanceof SubprocessExecutableNotFoundError || ['ENOENT', 'ENOTDIR'].includes(error.code))) {
+          const candidates = [
+            ...(process.platform === 'darwin' ? ['/opt/homebrew/bin/doubao', '/usr/local/bin/doubao'] : []),
+            doubaoCurrentEntry(),
+          ]
+          for (const path of candidates) {
+            signal.throwIfAborted()
+            if (entryPresent(path)) return backend.resolveExecutable(path)
+          }
+          if (process.platform !== 'win32') throw new DoubaoInstallationError(DOUBAO_NOT_FOUND, false, 'not-installed')
+        }
         // Only an absent default PATH entry can use the legacy private install.
         if (cli === 'traecn' && process.platform !== 'win32' && !explicit &&
           (error instanceof SubprocessExecutableNotFoundError || ['ENOENT', 'ENOTDIR'].includes(error.code)))
@@ -681,7 +776,9 @@ async function resolveUncachedCliExecutable(
       if (refreshed) {
         const entry = validateWindowsCliCandidate(cli as Exclude<CliId, 'harness'>, refreshed)
         resolved = /\.[cm]?js$/i.test(entry) ? entry : await pathLookup(() => backend.resolveExecutable(entry))
-      } else if (refreshPath && cli === 'traecn')
+      } else if (refreshPath && cli === 'doubao')
+        throw new DoubaoInstallationError(DOUBAO_NOT_FOUND, false, 'not-installed')
+      else if (refreshPath && cli === 'traecn')
         throw new WindowsCliNotFoundError('traecn')
       else if (refreshPath && cli === 'hermes' && hasWindowsHermesInstallDirectory())
         throw new WindowsCliInstallationError('检测到 Hermes 安装目录，但未找到可用 CLI 入口，请完成安装或配置已有入口')
@@ -749,6 +846,17 @@ async function resolveUncachedCliExecutable(
   if (cli === 'pi' && management) {
     inspectPiInstallation(resolved, { allowUnsupported: true })
     return resolved
+  }
+  if (cli === 'doubao') {
+    const entry = inspectDoubaoEntry(resolved)
+    // Management retains the selected launcher to prove the original npm prefix.
+    if (management) return resolved
+    const raw = await capture(backend, config, [entry.executable, '--version'],
+      machineDirectory(config.stateDirectory), signal, doubaoEnvironment())
+    const version = parseDoubaoVersion(raw)
+    if (!version) throw new DoubaoInstallationError(DOUBAO_WRONG_ENTRY, false)
+    if (!supportedDoubaoVersion(version)) throw new DoubaoInstallationError(DOUBAO_OLD_VERSION, true)
+    return entry.executable
   }
   if (cli === 'traecn') return verifyTraecnExecutable(resolved, backend, config, signal)
   if (cli === 'pi' || cli === 'omp')

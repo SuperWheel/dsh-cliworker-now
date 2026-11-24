@@ -32,6 +32,7 @@ export const NATIVE_TRANSPORTS = {
   traecn: 'traecn-acp-v1',
   workbuddycn: 'workbuddycn-acp-v1',
   workbuddy: 'workbuddy-acp-v1',
+  doubao: 'doubao-stream-v1',
 } as const
 export function transportFor(cli: CliId): string {
   if (cli === 'harness') throw new Error('Harness CLI 已移除')
@@ -39,6 +40,8 @@ export function transportFor(cli: CliId): string {
 }
 export function usesNativeBridge(worker: Pick<Worker, 'transport' | 'preference'>): boolean {
   const cli = worker.preference.cli ?? 'antigravity'
+  if (cli === 'doubao' && worker.transport !== NATIVE_TRANSPORTS.doubao)
+    throw new Error('豆包 CLI 需要原生通信协议，请新建任务')
   if (!worker.transport || worker.transport === 'legacy') return false
   if (worker.transport !== transportFor(cli)) throw new Error('此任务使用未知通信协议，请核对插件版本')
   return cli !== 'pi' && cli !== 'omp'

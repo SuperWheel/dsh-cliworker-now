@@ -306,6 +306,10 @@ export function initialize(host: ServiceContext, ctx: Context, config: Config) {
       host.runtime.setAccessSnapshot((worker) => {
         const parent = host.ctx.agents.get(worker.parentSessionId as Agent['id'])
         if (!parent) return undefined
+        if (cliOf(worker.preference) === 'doubao') {
+          host.assertExecution(parent, true)
+          host.assertAccessSupported(parent, 'doubao', worker.level)
+        }
         const state = host.permissionState(parent)
         const access = runAccess(worker.mode, worker.level, state)
         if (worker.mode === 'plan' || state.planMode) return { access, label: '规划模式' }

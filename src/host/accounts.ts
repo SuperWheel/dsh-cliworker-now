@@ -2,7 +2,7 @@ import { piInstallationIntegrityMessage } from './pi-installation.mjs'
 import { deletePiOmpNativeConfigProvider } from './custom-provider-native.ts'
 import { deletePiOmpManagedProvider } from './custom-provider-managed.ts'
 import { ompCatalogDefinesProvider } from './omp-custom-provider.ts'
-import { spawnProbe } from './probe-process.ts'
+import { abortable, spawnProbe } from './probe-process.ts'
 import { codebuddyEnvironment, readCodebuddyAccount } from './codebuddy-account.ts'
 import { isWorkBuddyCli } from './workbuddy-variant.ts'
 import { WorkBuddyDesktopAccounts, desktopActions, workbuddyDesktopFailure } from './workbuddy-desktop.ts'
@@ -38,7 +38,8 @@ import type { SubprocessTerminalHandle } from '@deepseek-ai/dsh-subprocess'
 import { randomUUID } from 'node:crypto'
 import { StringDecoder } from 'node:string_decoder'
 import { stripVTControlCharacters } from 'node:util'
-import { captureCatalogMetadata, configuredCliExecutable, executableFor, resolveCliExecutable } from './adapters.ts'
+import { DoubaoInstallationError } from './doubao-installation.ts'
+import { captureCatalogMetadata, classifyDoubaoAccount, readDoubaoAccount, configuredCliExecutable, executableFor, resolveCliExecutable } from './adapters.ts'
 import {
   cleanupCauseText,
   METADATA_EXIT_GRACE_MS,
@@ -139,6 +140,9 @@ const validateCli = (cli: CliId) => {
   if (!(CLI_IDS as readonly string[]).includes(cli)) throw new Error('不支持的 CLI')
 }
 const instructionFor = (cli: CliId, action: AccountAction): string => {
+  if (cli === 'doubao') return action === 'login'
+    ? '在豆包 CLI 原生终端按提示扫码登录。'
+    : '按豆包 CLI 原生终端提示退出登录。'
   if (cli === 'codebuddy') return action === 'login'
     ? '在 CodeBuddy 原生终端输入 /login，选择中国站或国际站等站点完成登录。'
     : action === 'logout' ? '在 CodeBuddy 原生终端输入 /logout 退出。'
@@ -188,7 +192,7 @@ const actionsFor = (cli: CliId, config: RuntimeConfig): AccountStatus['actions']
       { id: 'manage', label: '账号终端', description: '打开原生终端管理账号。' },
     ]
 
-  return ACTIONS.map((id) => ({
+  return ACTIONS.filter(id => cli !== 'doubao' || id !== 'manage').map((id) => ({
     id,
     label:
       id === 'login'
@@ -204,6 +208,7 @@ const actionsFor = (cli: CliId, config: RuntimeConfig): AccountStatus['actions']
 
 /** Only commands verified against the installed CLIs. Never send a prompt/slash command. */
 const argumentsFor = (cli: CliId, action: AccountAction): string[] => {
+  if (cli === 'doubao') return action === 'manage' ? [] : [action]
   if (cli === 'codebuddy') return []
   if (cli === 'traecn') return action === 'logout' ? traecnAccountArguments(action) : [] // Provider-specific login is built below.
   if ((cli === 'qoder' || cli === 'qodercn')) return action === 'login' ? ['login'] : []
@@ -273,15 +278,6 @@ function summarize(cli: CliId, raw: string, exitCode: number | null): AccountIde
   }
   if (exitCode !== 0) return { state: 'unavailable', summary: 'CLI 账号状态查询失败，请在账号终端检查' }
   return { state: 'unknown', summary: '登录状态未知，请打开账号终端' }
-}
-
-function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  signal.throwIfAborted()
-  return new Promise<T>((resolve, reject) => {
-    const cancel = () => reject(signal.reason)
-    signal.addEventListener('abort', cancel, { once: true })
-    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', cancel))
-  })
 }
 
 interface ParentScope {
@@ -581,6 +577,8 @@ export class AccountManager {
       const executable = background ? path! : await resolveCliExecutable(cli, this.backend, this.config, control)
       installed = true
       control.throwIfAborted()
+      if (cli === 'doubao') return { cli, installed, ...await readDoubaoAccount(this.backend, this.config, executable, cwd, control),
+        actions: this.backend.spawnTerminal ? actionsFor(cli, this.config) : [] }
       if (cli === 'codebuddy') return { cli, installed, ...(await readCodebuddyAccount({ signal: control, executable, project: cwd })),
         actions: this.backend.spawnTerminal ? actionsFor(cli, this.config) : [] }
       if (cli === 'traecn') return { cli, installed,
@@ -792,6 +790,10 @@ export class AccountManager {
         return missing ? { cli, installed: false, state: 'unconfigured', summary: '未检测到 WorkBuddy 桌面端', actions: [] }
           : workbuddyDesktopFailure(cli, error)
       }
+      if (error instanceof DoubaoInstallationError)
+        return { cli, installed: error.installed, state: error.reason === 'not-installed' ? 'unconfigured' : 'unavailable', summary: error.message, actions: [] }
+      if (cli === 'doubao' && installed)
+        return { cli, installed, ...classifyDoubaoAccount(null, ''), actions: this.backend.spawnTerminal ? actionsFor(cli, this.config) : [] }
       if (error instanceof WindowsCliNotFoundError)
         return { cli, installed: false, state: 'unconfigured', summary: error.message, actions: [] }
       if (error instanceof WindowsCliInstallationError)
@@ -954,6 +956,7 @@ export class AccountManager {
     validateCli(cli)
     if (isWorkBuddyCli(cli)) throw new Error('请在 WorkBuddy 桌面端登录或退出')
     if (!ACTIONS.includes(action)) throw new Error('不支持的账号操作')
+    if (cli === 'doubao' && action === 'manage') throw new Error('不支持的账号操作')
     if (cli === 'traecn') traecnAccountArguments(action, provider)
     if (
       source !== undefined &&

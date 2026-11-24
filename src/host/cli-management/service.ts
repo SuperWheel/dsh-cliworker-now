@@ -1,3 +1,4 @@
+import { doubaoEnvironment } from '../doubao-installation.ts'
 import { withUpdateCleanup, finishUpdateCleanup, quarantineUpdateCleanup, removeUpdateTemporary, trackUpdateTemporary, afterUpdateCleanup } from './update-cleanup.ts'
 import { registerNativeResidueCleanup, cleanHermesResidues, hermesProcessState, hermesDirectoryProcesses, cleanNpmResidues, npmPrefixIdle } from './update-residue.ts'
 import { readHermesIncomplete, hermesCompletedReceipt, type HermesIncomplete } from './hermes-incomplete.ts'
@@ -557,8 +558,13 @@ export class CliManagementService {
           const installer = plan.method === 'desktop' && process.platform === 'win32'
           const image = installer && isDesktopCli(cli) ? WINDOWS_APP_IMAGES[cli] : undefined
           if (piGuard) piAttempted = true
-          const result = await executeCliOperation(this.deps.backend, this.deps.config, op.command, control, value => { op.outputTail = outputTail(op.outputTail + value); this.changed() }, installer ? DESKTOP_INSTALLER_TIMEOUT_MS : undefined,
-            local?.env ? { ...local.env, ...piGuard?.env } : (plan.method === 'self-update' || plan.method === 'official-script' ? { ...NATIVE_UPDATES[cli]?.env, ...(cli === 'codex' ? codexInstallerEnv() : {}), ...boundOfficialEnv(cli, plan.identity), ...piGuard?.env } : undefined), evidence, undefined, undefined,
+          const env = cli === 'doubao'
+            ? { ...doubaoEnvironment(), DOUBAO_CLI_INSTALL_OPERATION: 'update' }
+            : local?.env ? { ...local.env, ...piGuard?.env }
+            : plan.method === 'self-update' || plan.method === 'official-script'
+              ? { ...NATIVE_UPDATES[cli]?.env, ...(cli === 'codex' ? codexInstallerEnv() : {}), ...boundOfficialEnv(cli, plan.identity), ...piGuard?.env }
+              : undefined
+          const result = await executeCliOperation(this.deps.backend, this.deps.config, op.command, control, value => { op.outputTail = outputTail(op.outputTail + value); this.changed() }, installer ? DESKTOP_INSTALLER_TIMEOUT_MS : undefined, env, evidence, undefined, undefined,
             installer && { runningApps: image ? appSignal => listRunningApps(this.deps.backend, this.deps.config, image, appSignal) : undefined })
           stoppedDesktopApps.push(...result.stoppedApps)
         }
@@ -802,7 +808,8 @@ export class CliManagementService {
         if (pathStore && pathRevision !== undefined) {
           if (pathStore.revision(cli) !== pathRevision) throw new CliOperationError('PLAN_EXPIRED', '更新期间路径设置已变化，未覆盖新设置')
           const record = pathStore.read(cli)
-          if (record?.mode !== 'manual' && record?.path !== after.executable && !pathStore.remember(cli, after.executable, pathRevision)) throw new CliOperationError('PLAN_EXPIRED', '更新期间路径设置已变化')
+          // Doubao's confirmed prefix and app root stay bound to the original selection.
+          if (cli !== 'doubao' && record?.mode !== 'manual' && record?.path !== after.executable && !pathStore.remember(cli, after.executable, pathRevision)) throw new CliOperationError('PLAN_EXPIRED', '更新期间路径设置已变化')
         }
         this.cache.invalidateVersion(cli)
         this.identities.set(cli, after)
@@ -982,6 +989,8 @@ export class CliManagementService {
     control.throwIfAborted()
     if (!after || !sameInstallation(plan.identity, after, cli)) throw new CliOperationError('IDENTITY_CHANGED', '原安装入口缺失或实际路径、安装归属已变化')
     if (after.repairNeeded) throw new CliOperationError('INTEGRITY_MISMATCH', after.notice ?? '原安装需要修复')
+    if (cli === 'doubao' && after.manifestVersion !== plan.targetVersion)
+      throw new CliOperationError('VERSION_MISMATCH', '豆包 CLI npm 启动器版本与更新目标不一致')
     if (cli === 'pi') await checkPiInstallationIntegrity(after.executable, { allowUnsupported: true, fresh: true, signal: control })
     if (plan.method === 'npm') {
       const host = npmDownload?.host ?? await (this.deps.npmRuntimeHost ?? resolveNpmHost)(this.deps.backend, this.deps.config, control)

@@ -220,6 +220,7 @@ const tables = {
   kimi: mode => ['file-read', ...write(mode), 'search', 'shell', 'web', 'skills'],
   qoder: mode => ['file-read', ...write(mode), 'search', 'shell', 'web', 'skills'],
   qodercn: mode => ['file-read', ...write(mode), 'search', 'shell', 'web', 'skills'],
+  doubao: mode => ['file-read', ...write(mode), 'search', 'shell'],
   codebuddy: mode => ['file-read', ...write(mode), 'search', 'shell', 'web', 'skills'],
   traecn: mode => ['file-read', ...write(mode), 'search', 'shell', 'web', 'skills'],
   workbuddycn: mode => ['file-read', ...write(mode), 'search', 'shell', 'web', 'skills'],

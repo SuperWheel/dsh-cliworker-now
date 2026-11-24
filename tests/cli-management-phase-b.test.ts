@@ -80,6 +80,41 @@ describe('模拟：受控更新计划与服务', () => {
     expect(f.service.start('codex', 'update', token, '', 'req').operation?.id).toBe(result.id); expect(f.backend.spawn).toHaveBeenCalledTimes(1)
     expect(() => f.service.start('codex', 'update', token + 'a', '', 'req')).toThrow('requestId')
   })
+  it('updates the existing Doubao npm prefix and preserves account/model cache revisions (simulated)', async () => {
+    const f = fixture(['doubao'])
+    const store = new CliExecutablePathStore(f.root)
+    Object.assign(f.config, { cliExecutablePaths: store })
+    const installation = (version: string) => ({
+      ...syntheticIdentity('doubao', version),
+      updateRoot: join(f.root, 'simulated-app'),
+    })
+    f.identities.set('doubao', installation('2.31.3'))
+    f.metadataFetch.mockImplementation(async url => new Response(JSON.stringify(
+      String(url).endsWith('/dist-tags') ? { latest: '2.38.0' } : {
+        name: '@bytedance/doubao-cli', version: '2.38.0',
+        dist: { integrity: sri('模拟'), tarball: new URL('/simulated.tgz', String(url)).href },
+      },
+    )))
+    const revision = store.revision('doubao'), account = f.service.cache.accountRevision('doubao')
+    const row = (await checked(f.service)).entries.find(entry => entry.cli === 'doubao')!
+    expect(row).toMatchObject({ group: 'updatable', currentVersion: '2.31.3', latestCompatibleVersion: '2.38.0' })
+    const child = childFixture()
+    vi.mocked(f.backend.spawn).mockReturnValue(child.child as ReturnType<typeof f.backend.spawn>)
+    f.service.start('doubao', 'update', row.planToken!, '', 'simulated-doubao-npm')
+    await until(() => vi.mocked(f.backend.spawn).mock.calls.length === 1)
+    expect(f.backend.spawn).toHaveBeenCalledWith(expect.objectContaining({
+      argv: expect.arrayContaining(['--global', '--prefix', installation('2.31.3').prefix]),
+      env: { DOUBAO_CLI_NO_UPDATE_CHECK: '1', DOUBAO_CLI_INSTALL_OPERATION: 'update' },
+    }))
+    f.identities.set('doubao', installation('2.38.0'))
+    child.finish()
+    await until(() => child.child.waitForExit.mock.calls.length === 1)
+    child.exit(true)
+    expect((await finished(f.service)).results[0]).toMatchObject({ phase: 'succeeded', afterVersion: '2.38.0' })
+    expect(store.revision('doubao')).toBe(revision)
+    expect(f.service.cache.accountRevision('doubao')).toBe(account)
+    expect(f.invalidateModels).not.toHaveBeenCalled()
+  })
   it.each(['fingerprint', 'registry', 'version', 'target'] as const)('开始前 %s 变化拒绝启动', async change => {
     const f = fixture(); await checked(f.service); const token = f.service.snapshot().entries.find(e => e.cli === 'codex')!.planToken!
     if (change === 'fingerprint') f.identities.get('codex')!.fingerprint.mtimeMs++

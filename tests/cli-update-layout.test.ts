@@ -78,7 +78,7 @@ it('首次无缓存：读完本地版本重排一次，查完最新版本再重�
   expect(layout.regroups).toBe(1)
   expect(layout.groups.notInstalled).toEqual(['kimi'])
   expect(layout.groups.failed).toEqual(['hermes'])
-  expect(layout.groups.checking).toHaveLength(15)
+  expect(layout.groups.checking).toHaveLength(CLI_IDS.length - 2)
 
   // Step 2 results are written in place: Codex is updatable but stays in 「检查中」.
   layout = advanceLayout(
@@ -126,7 +126,7 @@ it('首次两步若在同一快照间完成，只重排一次', () => {
   let layout = initialLayout(snapshot(all({ group: 'checking', stage: 'local' }), { activity: 'checking' }))
   layout = advanceLayout(layout, snapshot(all({ group: 'latest' }), { activity: 'checking' }), none)
   expect(layout.regroups).toBe(1)
-  expect(layout.groups.latest).toHaveLength(17)
+  expect(layout.groups.latest).toHaveLength(CLI_IDS.length)
 })
 
 it('全部有缓存：直接按缓存分区显示，零重排，后续空闲快照不移动行', () => {
@@ -328,7 +328,7 @@ it('空闲时新快照直接归类（例如操作结束后的快照）', () => {
   )
   layout = advanceLayout(layout, snapshot(all({ group: 'latest' })), none)
   expect(layout.groups.notInstalled).toEqual([])
-  expect(layout.groups.latest).toHaveLength(17)
+  expect(layout.groups.latest).toHaveLength(CLI_IDS.length)
   expect(layout.regroups).toBe(0)
 })
 
