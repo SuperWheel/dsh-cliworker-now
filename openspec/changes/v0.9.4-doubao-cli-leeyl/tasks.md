@@ -157,12 +157,16 @@
 - [x] 9.3 测试与冒烟：runner 单测覆盖允许、拒绝、无人应答、等待时停止、重做轮不再询问、Windows 参数；冒烟新增询问用例（自动应答允许与拒绝）
   - `ask-allow`、`ask-deny` 随所有平台默认用例运行；Windows 改为删除夹具目录，macOS/Linux 设 `DOUBAO_SMOKE_ASK_DELETE=1` 可跑同一删除变体。使用 `WorkerRuntime.setApprovalHandler` 应答；仅在冒烟 bridge 预加载 Node 进程观察器，记录实际子进程的权限参数与恢复 ID。macOS 使用模拟可执行文件单独跑通脚本：允许 1 次审批、2 个进程、同会话、目标文件内容正确；拒绝 1 次审批、1 个进程、文件不存在、结果含清单；两个 Worker 均为 completed。
   - 本 worktree 验证：`corepack pnpm exec vitest run tests/native-doubao.test.ts` 41 条通过；连同停止、目录集成、设置页、权限、i18n、审批转交与 bridge 时限共 8 个测试文件 499 条通过。`corepack pnpm build:preview` 通过；将隔离包的 Typert 声明复制到本 worktree 被忽略的 `lib/` 后，`corepack pnpm typecheck` 通过。`corepack pnpm lint` 为 0 错误、334 条既有警告，逐文件比对未新增。`corepack pnpm smoke:doubao --help`、OpenSpec 严格校验通过。23 个改动文件的 Prettier 检查有 10 个存量不通过，文件名单与修改前一致，其余 13 个通过。
-- [ ] 9.4 真实验收：macOS 越界写入与危险操作的允许/拒绝；Windows 危险操作的允许/拒绝；Desktop 提问卡片与子会话审批面板各一次
+- [x] 9.4 真实验收：macOS 越界写入与危险操作的允许/拒绝；Windows 危险操作的允许/拒绝；Desktop 提问卡片与子会话审批面板各一次
   - 2026-11-24 macOS（豆包 2.37.2）真实冒烟，越界写入：`ask-allow`、`ask-deny` 通过（`cliworker-now-test/test/2026-11-24-doubao-acceptance/ask-level/run-rOHzvX`）。允许时首轮 `ask_always`、第二个进程 `--resume <同一会话> --permission-mode always_allow`，工作区外文件内容正确；拒绝时只有 1 个进程、文件不存在、结果附被拒清单。
   - 同日 macOS 危险操作（`DOUBAO_SMOKE_ASK_DELETE=1`，`rm -rf junk`）：`ask-allow`、`ask-deny` 通过（同目录 `run-aA8klK`、`mac-ask-delete.log`）。允许后同会话重做删除，拒绝后 `junk` 保留。豆包对同一危险操作有时给出两条不带调用 ID 的拒绝说明（一条带工具名、一条不带），无法可靠合并，此时审批摘要计为 2 项。
   - 首次真实冒烟发现越界写入被拒时，同一操作的被拒命令与豆包拒绝说明各列一行、计为 2 项；已改为分「被拒命令」「豆包的拒绝说明」两组列出，项数取两组较大者，带调用 ID 的说明并入对应命令，补单测。
   - 同日 Windows（豆包 2.38.1，装在 D 盘）经插件运行时真实冒烟：`marker`、`ask-allow`、`ask-deny`、`stop` 通过（`cliworker-now-test/test/2026-11-24-doubao-windows/doubao-smoke-ask/run-htZymf`、`win-smoke-ask.log`）。首轮 `ask_risky` 拒绝删除 `junk`，允许后同会话 `always_allow` 重做删除，拒绝后目录保留；停止仍按 7.3 记为「停止未经豆包确认」。
   - Codex（gpt-6.2-sol high）审查提出 4 项并已修复：获批重做被停止时保留首轮正文与清单、仅终态给出的重做答复另起一段、同一命令多个调用 ID 合并计数、审批帧与结果帧按 `maxLineBytes` 裁剪清单。修复后 9 个关联测试文件 504 条通过、lint 0 错误；macOS 越界写入 `ask-allow`、`ask-deny` 重跑通过，审批摘要计为 1 项（`ask-level/run-oEYd0w`、`mac-ask-fixed.log`）。
-  - Desktop 提问卡片与子会话审批面板待验收；Linux 实机见 7.4。
+  - 2026-11-25 Desktop（main `e74240f` 正式构建，工作区 `ws`）：新派遣的豆包 Worker 跟随主对话「工作区内修改」以 `always_allow` 运行，不触发询问；在 Worker 框把档位改为「询问」后，主 Agent 续派删除 `junk2`：进程为 `--resume <同一会话> --permission-mode ask_always`，主页面出现提问卡片「doubao-1（豆包 CLI）请求授权…1 项操作被拒」，选「允许一次」后同会话 `always_allow` 重做、目录已删、无残留进程。Worker 框续聊写工作区外文件：子会话出现「等待审批」面板，选「拒绝」后文件未写入、结果附被拒清单、Worker 完成。证据：`cliworker-now-test/test/2026-11-24-doubao-acceptance/ask-level/desktop/`。
+  - 同次发现：「询问」档 Worker 框续聊 4 次中 3 次在排队后约 16 秒报 `TimeoutError`，豆包任务进程尚未启动；同期豆包原生日志 3 次均为启动前目录探测（`auth status --verify` 后紧接 `model list --json`）的新前端被上一探测留下的服务进程拒绝（`not a trusted mojo endpoint`），直到 15 秒探测超时。「自动审批」续聊 1 次、主 Agent 续派 1 次正常。Codex 只读排查认为探测参数与档位无关，属于连续探测与豆包共享服务进程的竞态，是否只在「询问」档出现未确认；见 9.6。
+  - Linux 实机见 7.4。
 - [x] 9.5 文档：`doc/protocols/doubao-protocol.md`、README、`doc/usage-details*.md` 的第一档说明改为「询问」
   - 中英文 README、使用细节、协议第 4 节及设计说明已更新。早期探测和验收段落保留当时的档位名。
+- [ ] 9.6 Worker 框续聊启动前探测偶发超时：查明豆包连续探测被共享服务拒绝的条件，修复（如等待上一探测的服务进程退出、探测失败重试一次、减少重复探测）并补回归测试与 Desktop 复测
+  - 2026-11-25 发现，详见 9.4 证据；待用户确认修复方案。
