@@ -48,6 +48,7 @@
 | Qoder CN       | 1.1.74                       | Windows 自身账号及 15 项动态模型目录已核验；Qwen3.8-Flash / low 的生成、文件工具、同会话续聊与运行中取消通过；另在正常新对话中实际派遣并完成原生子会话界面检查，其他模型和 Mac 运行时未实测            |
 | CodeBuddy Code | 2.181.0                      | v0.8.8 新增原生 ACP；macOS 真实验收（免费模型 `hy4free`）见 [变更任务](../openspec/archives/add-codebuddy-cli/tasks.md)；国际站、企业域、iOA 与 Windows 未验收                                         |
 | TRAE CN        | 0.213.1                      | 2026-11-07 macOS 前置协议探测：18 项模型目录及 glm-5.3-flash 读写、命令、恢复、取消和分支；插件/Desktop 与 Windows 未验收，见本次接入任务                                                              |
+| 豆包 CLI       | 2.37.2                       | macOS 原生 CLI 已探测个人账号、模型目录、事件流、续聊、权限、停止和文件产物。插件真实账号及目录已有只读记录，Windows 与 Linux 实机待验证。                                                             |
 
 v0.7.10 的新任务改用各 CLI 原生双向协议：Codex app-server、Claude/Antigravity stream-json 输入输出、Kimi/Grok ACP、ZCode app-server、OpenCode/MiMo HTTP+SSE、Hermes Runs API；Pi/OMP 保持原生 RPC。旧任务仍按创建时的通路恢复会话，不静默改换模型或协议。上表保留历史执行证据，新通路的实际验证范围见 [原生通信说明](protocols/native-protocols.md) 与 [验收记录](tasks.md)。
 
@@ -69,7 +70,7 @@ Windows 的 Antigravity 后台模型查询及任务使用官方环境开关关�
 
 成功且进程退出已确认的扩展 CLI 模型查询会自动删除本次临时目录和原生解压缓存；失败或清理未确认时保留现场，不删除原始账号文件。
 
-专项记录：[ZCode](probes/zcode-probe.md) · [Grok](probes/grok-probe.md) · [Pi / OMP](probes/pi-omp-probe.md) · [Hermes](probes/hermes-probe.md) · [OpenCode](probes/opencode-probe.md) · [Qoder](protocols/qoder-protocol.md) · [Qoder CN](protocols/qodercn-protocol.md) · [CodeBuddy](protocols/codebuddy-protocol.md)
+专项记录：[ZCode](probes/zcode-probe.md) · [Grok](probes/grok-probe.md) · [Pi / OMP](probes/pi-omp-probe.md) · [Hermes](probes/hermes-probe.md) · [OpenCode](probes/opencode-probe.md) · [Qoder](protocols/qoder-protocol.md) · [Qoder CN](protocols/qodercn-protocol.md) · [CodeBuddy](protocols/codebuddy-protocol.md) · [豆包 CLI](protocols/doubao-protocol.md)
 
 ### TRAE CN 安装与登录
 
@@ -147,6 +148,18 @@ Qoder 设置中的单次目录加载会合并账号与模型查询，减少重�
 - 用量：CodeBuddy 按积分计费，ACP 回执不含用量。插件在本轮正常结束后读取 CLI 自己写的原生会话文件，按请求去重汇总本轮积分与 token，像 Qoder 一样显示积分；任一请求缺积分数据或本轮有子 Agent 时积分显示为未知，不把 token 当积分。免费模型显示 0 积分。
 - 上下文分类：ACP 只给总量。每轮结束、Worker 进程退出后，插件另起一个不保存会话的 CodeBuddy 进程，载入同一会话执行原生 `/context`（不调用模型），读出系统提示词、工具定义（系统工具与 MCP 工具）、对话消息，数值是 CodeBuddy 自己的估算、按 0.1K 取整。这一步约 1 秒，不写回会话，失败时三行保持 `—`，不影响本轮结果。
 - 不支持：原生分支（实测 ACP `session/fork` 返回 Method not found；`--fork-session` 只能在终端续接时使用）、运行中引导。
+
+### 豆包 CLI 安装与登录
+
+运行 `npm i -g @bytedance/doubao-cli` 安装官方 `doubao` 命令，版本须为 2.37.2 或以上。无法自动发现时，可在高级路径设置中填写 `doubaoExecutable`。「更新 CLI」在可核实的原 npm 安装上更新启动器和主程序。
+
+- 在「CLI Worker 设置」选择「豆包 CLI」，点击「登录」，按打开的原生终端提示扫码。退出登录也在原生终端完成。2026-11-22 已在 macOS 2.37.2 验证个人账号可用。
+- 第一档「仅工作区」允许工作区内的改动和命令，默认沙箱允许联网。工作区外写入会被拒绝。是否为某项操作申请沙箱升级由豆包决定，所有升级请求都直接拒绝，无逐次询问。主对话为「仅可查看」且 Worker 没有保存档位时，派遣被拒。
+- 「自动审批」由豆包决定是否放行，实测可写入工作区外并联网。「完全权限」经 DSH 确认后绕过原生审批和沙箱。两档的实际行为差异待验证。
+- Worker 每轮在提示词开头明确指定项目路径，用于说明工作区、当前目录和相对路径的含义。
+- 模型与强度来自当前账号的 `model list --json`。插件按选择传参，原生事件不返回实际使用的模型或强度。
+- 不支持规划模式、会话分支或运行中引导。Worker 只显示事件流中的本地工具步骤，云端生图、生视频和联网过程不可见。
+- Windows、Linux、额度耗尽、限流及未登录的实际报错形态待验证。事件字段和实测范围见 [豆包 CLI 原生协议](protocols/doubao-protocol.md)。
 
 ### Claude Code 与 CC Switch
 

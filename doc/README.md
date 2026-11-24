@@ -44,7 +44,7 @@
 
 ## 4. CLI 专项调查
 
-[Qoder](protocols/qoder-protocol.md) · [Hermes](probes/hermes-probe.md) · [Pi／OMP](probes/pi-omp-probe.md) · [OpenCode](probes/opencode-probe.md) · [ZCode](probes/zcode-probe.md) · [Grok](probes/grok-probe.md)
+[Qoder](protocols/qoder-protocol.md) · [Hermes](probes/hermes-probe.md) · [Pi／OMP](probes/pi-omp-probe.md) · [OpenCode](probes/opencode-probe.md) · [ZCode](probes/zcode-probe.md) · [Grok](probes/grok-probe.md) · [豆包 CLI](protocols/doubao-protocol.md)
 
 早期探针记录写于对应 CLI 接入之前，只作历史参考；当前行为以源码和有效规格为准。
 

@@ -8,7 +8,7 @@
 
 [![npm](https://img.shields.io/npm/v/dsh-cliworker-now?logo=npm)](https://www.npmjs.com/package/dsh-cliworker-now)
 [![DSH](https://img.shields.io/badge/DSH-0.2.2--rc.5-4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
-[![CLIs](https://img.shields.io/badge/CLI-17_%E7%A7%8D-FF7A45)](#支持的-cli)
+[![CLIs](https://img.shields.io/badge/CLI-18_%E7%A7%8D-FF7A45)](#支持的-cli)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D22.19-3C873A?logo=node.js&logoColor=white)](https://nodejs.org)
 [![Platform](https://img.shields.io/badge/Platform-macOS_%7C_Windows-6E56CF)](#安装与更新)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -43,7 +43,7 @@ dsh-cliworker-now 是 DeepSeek Harness 的**多 CLI 智能体插件**，安装�
 
 <table>
 <tr>
-<td width="50%" valign="top">🧭 <b>一个主对话，指挥 17 种 CLI</b><br>说一句「用 Codex 检查登录逻辑」就能派遣；侧栏按 CLI 分组，可搜索、按状态筛选</td>
+<td width="50%" valign="top">🧭 <b>一个主对话，指挥 18 种 CLI</b><br>说一句「用 Codex 检查登录逻辑」就能派遣；侧栏按 CLI 分组，可搜索、按状态筛选</td>
 <td width="50%" valign="top">💬 <b>原生体验的子会话</b><br>每个智能体都是完整的 Harness 对话：实时过程、用量与上下文，可排队、停止、续聊</td>
 </tr>
 <tr>
@@ -86,10 +86,12 @@ dsh-cliworker-now 是 DeepSeek Harness 的**多 CLI 智能体插件**，安装�
 | ZCode          | app-server                   | Qoder CN                 | ACP              |
 | Grok Build     | ACP                          | CodeBuddy Code           | ACP              |
 | TRAE CN        | ACP                          | WorkBuddy CN · WorkBuddy | ACP · **试验性** |
+| 豆包 CLI       | stream-json                  |                          |                  |
 
 - **简称**：`agy` → Antigravity，`glm / zhipu / 智谱` → ZCode，`harmes` → Hermes Agent。名称不明确时只给出候选，不会自动派遣。
 - **调用 DSH**：说「调用 dsh 帮我总结 README」「用 DeepSeek Harness 检查这个目录」（`dsh`、`deepseekharness`、`harness` 及加 cli 的说法同样可以），任务交给 DeepSeek Harness 自己的原生子 Agent（宿主 `subagent` 工具），不走 CLI 选型；它出现在 CLI Worker 窗口的「Deepseek Harness」分组。当前 Agent 预设不含子智能体委派工具（如「极简模式」）时，主 Agent 会提示你在「设置 → Agent 预设」改用含该工具的预设（如「标准模式」）后新开任务；子智能体层级已达到 DSH「最大递归深度」时，宿主同样会去掉该工具，主 Agent 会提示你在插件页的子智能体设置中调高该值。两种情况都不会改用其他 CLI，也不会由主 Agent 自行代做。「调用 dsh 和 codex 分别审查」会各派一个。旧版外部 Harness CLI 的历史任务仍只读。
 - **前提**：先安装对应 CLI 的原生版本并完成它自己的登录或 API 配置。WorkBuddy 两版使用各自桌面应用内置的 CLI，依赖非公开接口；TRAE CN 只使用官方 `traecli`。
+- **豆包 CLI** 的第一档权限为「仅工作区」。不支持规划模式，Worker 不显示云端工具步骤。
 - **验证边界**：每个 CLI 的实测版本、已通过与未验证的部分见 [支持范围与验证边界](doc/usage-details.md#42-支持范围与验证边界)。能列出模型不代表一定有调用权限。
 
 ## 功能一览
@@ -246,7 +248,7 @@ pnpm build
 
 - [功能细节与验证边界](doc/feature-details.md)：各 CLI 补充说明、更新与下载机制、权限映射、完整常见问题
 - [使用细节与 CLI 说明](doc/usage-details.md)：各 CLI 的账号、路径、模型规则及完整安装说明
-- [设计与协议](doc/design.md) · [原生通信说明](doc/protocols/native-protocols.md) · [原生界面说明](doc/protocols/native-conversation-ui.md) · [WorkBuddy 协议](doc/protocols/workbuddy-protocol.md)
+- [设计与协议](doc/design.md) · [原生通信说明](doc/protocols/native-protocols.md) · [原生界面说明](doc/protocols/native-conversation-ui.md) · [WorkBuddy 协议](doc/protocols/workbuddy-protocol.md) · [豆包 CLI 协议](doc/protocols/doubao-protocol.md)
 - [历史验证记录](doc/tasks.md)（2026-10-28 之前） · [文档索引](doc/README.md)
 - [提交 Issue](https://github.com/SuperWheel/dsh-cliworker-now/issues)：请附 Harness / 插件 / CLI 版本、复现步骤和脱敏日志，不要上传令牌或私人项目内容。
 

@@ -1,0 +1,88 @@
+# 豆包 CLI 原生协议与权限
+
+前置探测使用 macOS 上的官方 `@bytedance/doubao-cli` 2.37.2。2026-11-22 实测个人账号通过验证，2026-11-24 补测权限、错误和停止。原生 CLI 探测、插件模拟测试和真实 Worker 验收的证据见 [接入设计](../../openspec/changes/v0.9.4-doubao-cli-leeyl/design.md)与[任务清单](../../openspec/changes/v0.9.4-doubao-cli-leeyl/tasks.md)。
+
+## 1. 身份、安装与发现
+
+| 项目           | 接入规则                                                                                                                                                         |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CLI 与会话协议 | 一个「豆包 CLI」入口，CLI ID 与短名均为 `doubao`，Worker transport 为 `doubao-stream-v1`                                                                         |
+| 官方 npm 包    | `@bytedance/doubao-cli` 提供 `doubao` 命令，入口为 `scripts/run.cjs`。启动器检查更新，以相同参数启动主程序，并在 POSIX 上转发 SIGINT 和 SIGTERM                  |
+| 实际程序       | `<appRoot>/current/doubao`，Windows 为 `<appRoot>\current\doubao.exe`                                                                                            |
+| 查找顺序       | 手动路径 → 部署配置 `doubaoExecutable` → 自动发现记录及候选。默认查 PATH 上的 `doubao`，缺失时检查平台候选及 `<appRoot>/current`；Windows 可识别 npm `.cmd` shim |
+| 身份与版本     | npm 启动器须匹配官方包名及入口，归一到同一安装的主程序。排除社区同名 npm 包。主程序 `--version` 须返回 `doubao <x.y.z>`，最低版本为 2.37.2                       |
+
+`<appRoot>` 在 macOS 为 `~/Library/Application Support/doubao_cli/app`，Windows 为 `%LOCALAPPDATA%\doubao_cli\app`（变量未设时用 `~/AppData/Local/doubao_cli/app`），Linux 为 `$XDG_DATA_HOME/doubao_cli/app`（变量未设时用 `~/.local/share/doubao_cli/app`）。Windows、Linux 路径为实现规则，实机待验证。
+
+插件直接运行主程序。版本探测、账号、目录和 Worker 子进程设置 `DOUBAO_CLI_NO_UPDATE_CHECK=1`，继承宿主代理环境。「更新 CLI」在已核对的原 npm 前缀更新启动器，通过包的 `postinstall` 更新原应用目录中的主程序，再回读两者版本。无法核实 npm 归属时提示手动通过原安装更新。原安装及账号和模型缓存保留情况已有模拟验证，插件真实更新待验证。
+
+## 2. 启动参数与续聊
+
+每轮启动一个进程。参数以数组传入，提示词占一个 argv 元素。
+
+```text
+<bin> -C <cwd> [--resume <id>] -p <prompt> --model <id> [--effort <e>] <permission-args> --output-format stream-json
+```
+
+`-C` 放在 `-p` 前。`<permission-args>` 取第 4 节中对应档位的参数。「默认」和等于目录默认值的强度省略 `--effort`。续聊仅接受 `doubao-stream-v1` 会话，ID 匹配 `^[A-Za-z0-9_-]{1,128}$`，新进程的 `system/init.session_id` 须与请求的 ID 一致。macOS 原生探测已核对同 ID 和上下文延续。
+
+真实验收中，豆包曾把「当前工作区」理解为 `<dataDir>/agent_mode/…/workspace/.sessions/…` 下的原生会话目录，并在那里写入了文件。runner 在每轮提示词前加下列文字，再用一个空行与原提示词分隔。`"<project>"` 表示 JSON 编码后的 Worker 项目路径。
+
+```text
+当前 Worker 项目工作目录："<project>"。本任务所说的工作区、当前目录和相对路径都指这个目录，读写文件与运行命令都在这里进行。
+```
+
+POSIX 上 `io.spawn` 使用 `stdin: 'ignore'`，由 Node 把 stdin 接到 `/dev/null`。Node 的 POSIX `stdio: 'pipe'` 使用 socket pair。豆包 2.37.2 会以 `stdin must be a terminal, pipe or regular file` 拒绝 socket stdin，即使启动后立即关闭写端。`stdin: 'ignore'` 是当前验收中的修正。
+
+## 3. 回合事件与错误
+
+stdout 按行读取 JSON。下表列出插件使用的字段。
+
+| 原生事件                                                  | Worker 处理                                                                                                                         |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `system` / `init`                                         | 记录并核对 `session_id`。缺少 init 或续聊 ID 不一致时报错                                                                           |
+| `assistant.message.content[]` / `tool_use`                | 用调用 `id`、`name` 和 `input` 显示正在运行的工具。长命令可能先由 Bash 转为后台任务，后续 `TaskOutput` 调用按独立工具步骤显示       |
+| `user.message.content[]` / `tool_result`                  | 按 `tool_use_id` 匹配调用，显示返回的文本。`is_error: true` 为失败，包括文本以 `User rejected sandbox escalation` 开头的沙箱拒绝    |
+| `stream_event` / `content_block_delta` / `text_delta`     | 追加正文增量                                                                                                                        |
+| `assistant.message.content[]` / `text`                    | 用完整文本完成正文块，并补充能与已显示增量对齐的后续文本                                                                            |
+| `result` / `success`                                      | `is_error: false`、退出码为 0 且 `result.type` 为 `text` 时，使用 `result.content` 作为最终答复                                     |
+| `result` / `error_during_execution`                       | `is_error: true` 时读取 `error.code`，`cancelled` 走停止确认。其余错误优先展示 `errors[]`，缺失时取 `error.message` 或 `error.code` |
+| 成功终态中的 `permission_denials`、`tool_calls_truncated` | 追加被拒工具清单，最多列出 8 项。`tool_calls_truncated: true` 时提示原生工具记录已截断                                              |
+
+豆包可能在工具调用前流式发送一段说明，尚未发出对应的完整正文就发送 `tool_use`。runner 在 `tool_use` 处结束仍打开的正文块，同一条消息稍后会完成的正文块除外；工具后的增量进入新的正文块。工具后增量开头可能含完整消息省略的空行，runner 在每段开头去掉换行（保留缩进空格），增量、完整文本和 `result.content` 使用同一规则，时间线才能把终态正文与被拒清单接到最后一段之后。完整文本与已显示的增量仍对不上时，runner 记录诊断「豆包完成消息与正文增量不一致，以完成消息为准」，结束流式段并把完整文本另起一段显示，本轮不判失败，最终答复仍取成功终态的 `result.content`。2026-11-24 抓取的原始事件流显示，工具调用前有前言时，豆包会把最终正文的 `assistant` 消息原样再发一次（`message.id` 与内容都相同）；runner 跳过同一 ID、同一内容的重复消息，ID 相同但内容不同时照常处理。
+
+- 非法模型或不支持的强度返回 `invalid_arguments`，原生探测退出码为 2。恢复不存在的会话返回 `internal_error`，原生探测退出码为 1，报「数据不存在（错误码 712017001）」。错误终态缺少 init 时，runner 报「缺少 system/init」并附原生错误详情。
+- 非零退出且缺少 `result` 时附有界 stderr，过滤 `[cli-chat]` 诊断行。已识别的对话输出若出现在终态之后，按协议错误处理。未知事件及非 JSON 诊断行仅作诊断。
+- 默认 Auto 与显式设置低强度的探测均未收到 thinking 块。Worker 只显示原生发出的正文和工具。
+- 生图探测中，事件流只记录读取技能及下载图片等本地步骤。云端工具调用过程（生图、生视频、联网等）在 Worker 中不可见。`result` 未提供 token 或额度数据，用量保持「未公开」。
+
+## 4. 权限
+
+| Worker 档位        | 原生参数                                     | 2.37.2 macOS 探测或原生说明                                                                        |
+| ------------------ | -------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| 仅工作区（第一档） | `--permission-mode ask_always`               | 默认沙箱允许工作区内写入、本地命令和联网。工作区外写入及豆包申请沙箱升级的操作会被拒绝，无逐次询问 |
+| 自动审批           | `--permission-mode always_allow`             | 豆包自行审批。实测工作区外写入成功，联网命令返回 HTTP 200                                          |
+| 完全权限           | `--dangerously-bypass-approvals-and-sandbox` | 原生帮助说明会绕过审批和沙箱，启用须经 DSH 完全权限确认。与自动审批的实际行为差异未验证            |
+
+2026-11-24 20:30 验收中，`curl -sI https://example.com` 以 `sandbox_permissions: use_default` 在默认沙箱内联网成功。早前探测中的联网命令因豆包主动申请沙箱升级而被拒。是否申请升级由豆包决定。工作区外写入被拒时，工具结果的 `is_error` 为 `true`，文本以 `User rejected sandbox escalation` 开头，终态的 `permission_denials` 列出该操作，实测目标目录为空。
+
+2.37.2 的非交互模式没有审批转交通道。`ask_risky` 未映射到 Worker 档位，前置探测中曾同时放行编辑和联网。主对话为「仅可查看」且 Worker 未保存档位时，派遣被拒。豆包 CLI 不支持规划模式、会话分支及运行中引导。
+
+## 5. 停止与进程范围
+
+2026-11-24 在原生 CLI 等待长命令期间发送信号，SIGINT 退出 130，SIGTERM 退出 143，两者均返回 `result` / `error_during_execution`，`error.code` 为 `cancelled`。长命令的子进程在 2 秒内退出，预定产物未生成。独立的 `doubao --type=service` 在 15 秒内自行退出。
+
+POSIX 上，Worker 使用仅进程组的启动方式，直接启动进程而无需终端桥。插件发送 SIGINT，只有收到 `cancelled` 终态、CLI 退出码为 130 且确认本次进程组已退出时，才报告停止成功。强制结束、超时或清理无法确认时，报告「停止未经豆包确认」。共享服务由豆包自行管理，插件清理范围仅包含本次进程组。服务端生成是否停止无法从客户端观察。
+
+## 6. 账号与动态模型目录
+
+- 设置页的登录和退出在原生终端分别运行 `doubao login` 和 `doubao logout`。登录由用户按终端提示扫码。
+- `auth status --verify` 有 10 秒超时。插件仅依据退出码和 stderr 判定，退出码 0 表示已登录。退出码非 0 或缺失时，`login_required` 前缀映射为未登录或账号不符合要求，附有界原生错误详情。`conflict` 映射为正在切换账号，其他结果显示状态未知。未登录的实际报错形态待验证。含个人标识的 stdout 直接丢弃，用户 ID 和设备 ID 不解析、不展示、不保存。
+- 绑定指纹只取 `<appRoot>/../doubao-cli-pc-login/generation` 的修改时间、大小和 inode。插件不读该文件内容，也不枚举相邻账号目录。
+- 核验账号后执行 `model list --json`，从 `result.models` 读取 `id`、`name`、`efforts`、`default_effort` 与 `is_default`，按当前账号发布模型与强度。查询失败时不发布目录。真实目录查询不发送提示词，模型 ID 与强度按动态目录校验。原生会话事件没有模型或强度回读，Worker 无法确认实际使用值。
+
+## 7. 验证边界
+
+- macOS 2.37.2 已有原生个人账号、模型目录、事件流、同会话恢复、权限探测、进程退出与实际文件产物的记录。插件的真实账号和目录已有只读验收记录，真实 Worker 轮次、Desktop 和原地更新的进度以[任务清单](../../openspec/changes/v0.9.4-doubao-cli-leeyl/tasks.md)为准。
+- Windows、Linux 实机、额度耗尽、限流、未登录的实际报错形态，以及完全权限与自动审批的实际差异均待验证。Windows 路径与 npm shim 有模拟覆盖。
+- 真实验收检查原生事件、退出码和实际产物。CLI 回复中的完成说明不能代替这些证据。
