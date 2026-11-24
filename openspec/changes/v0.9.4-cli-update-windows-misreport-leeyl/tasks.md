@@ -77,7 +77,13 @@
   - 全新 profile、PATH 已移除的一轮（修复包）：Qoder、Qoder CN、TRAE CN 进入「未安装」，缓存 `installed: false`、`group: notInstalled`、`reason: NOT_INSTALLED`，连接页同样显示「未安装」；「检查失败」只有 Hermes（读不出版本，与本次无关），播报「检查完成：3 个可更新，7 个由原渠道管理，1 个检查失败」。Codex 未设路径，由插件经 Appx 查询自动选中应用包内 `codex.exe`，进入「由原渠道管理」、`APP_MANAGED`，与 issue #19 报告的情形一致
   - OpenCode 在这台机器上装有 OpenCode Desktop，插件找到其内置的 `%LOCALAPPDATA%\Programs\@opencodedesktop\resources\opencode-cli.exe`（2.0.26），归「由原渠道管理」（未识别安装方式），属真实安装。OpenCode 确认缺失的情形与另外三项同走 `WindowsCliNotFoundError`，只有 2.3 的模拟覆盖
   - 远端 Host 每轮都由停止脚本结束，子进程无残留、19505 无监听；核对无进程占用、PATH 备份已恢复后，删除远端临时目录（423 MB），本机测试目录保留作证据
-- [ ] 6.3 （未执行：需在 Desktop 上加载预览包实机查看）macOS 回归：「更新 CLI」页分组与播报正常，npm、Homebrew、自带更新的 CLI 行为不变
+- [x] 6.3 macOS 回归：「更新 CLI」页分组与播报正常，npm、Homebrew、自带更新的 CLI 行为不变
+  - 2026-11-24 本机：Desktop 自带 `dsh --profile web`，`DSH_HOME`、`DSH_AGENTS_HOME` 指向临时目录、HOME 保持真实（来源识别依赖真实安装路径），装修复包 `dsh-cliworker-now-fix1.tgz`（sha256 `2efa043e…`）；未动正在运行的 Desktop 与其 profile，只读取 Desktop 0.9.3 现有缓存作基线。证据在 `/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-11-24-v094-cli-update-macos/out/`
+  - 点「检查更新」后 17 个 CLI 的分组与来源和 0.9.3 基线逐项一致：Codex 官方安装器、Claude Code Homebrew、OpenCode 与 CodeBuddy npm、Antigravity/Kimi/MiMo/Grok/OMP/Pi/Hermes/Qoder/Qoder CN/TRAE CN 自带更新、ZCode 与 WorkBuddy CN 桌面应用、WorkBuddy 未安装；没有「需要手动更新」「由原渠道管理」行
+  - 播报「检查完成：13 个可更新」，导航徽标 13，分区为「可更新 13」「已是最新 3」「未安装 1」「下载设置」；未点任何「更新」
+  - 浏览器控制台只有热启用时一次 `SlotAssemblyError`（`root-recovery.ts` 已说明并恢复的已知情况），页面随后正常
+  - 观察（未查，与本次改动无关的代码路径）：检查完成后页头按钮仍显示「正在检查」并禁用，Windows 隔离环境同样出现
+  - Host 正常退出、19515 无监听、无残留进程；隔离 DSH_HOME（174 MB）与测试包副本已删除
 
 ## 跟进
 
