@@ -98,6 +98,9 @@
 ## 7. 真实验收 〔测试｜8h｜前置 6〕
 
 - [ ] 7.1 macOS 隔离包：派遣、实时过程、续聊、停止、模型与强度、各档位、生图落盘，检查事件、退出码与产物
+  - 2026-11-24 新增 `scripts/smoke-doubao.ts` 与 `pnpm smoke:doubao`。按用例保存 Worker 历史并从磁盘回读；默认执行除生图外的用例。带提示词的用例和隔离包复核留待指挥执行，7.1 保持未勾选。
+  - `corepack pnpm smoke:doubao --catalog-only` 实测账号通过验证、目录 14 个模型、模型轮次 0。回读证据 `.test-data/doubao-smoke/run-4aWd2E/report.json`，运行目录 0700、报告 0600。
+  - `corepack pnpm typecheck`、`corepack pnpm lint`、`corepack pnpm exec prettier --check scripts/smoke-doubao.ts` 与 `corepack pnpm smoke:doubao --help` 均通过。Lint 0 错误、334 条存量警告，新脚本无警告。
 - [ ] 7.2 Desktop 正式构建后复核（无活动任务时）
 - [ ] 7.3 Windows（未执行：待安排远程环境）
 - [ ] 7.4 Linux（未执行：本项目暂无 Linux 实机验收环境）

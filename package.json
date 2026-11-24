@@ -83,6 +83,7 @@
     "build:preview": "node scripts/build-preview.mjs",
     "smoke:multi": "tsx scripts/smoke-multi.ts",
     "smoke:extended": "tsx scripts/smoke-extended.ts",
+    "smoke:doubao": "tsx scripts/smoke-doubao.ts",
     "spec": "OPENSPEC_TELEMETRY=0 pmspec",
     "spec:list": "pnpm spec list",
     "spec:check": "pnpm spec validate --all --strict --no-interactive",
