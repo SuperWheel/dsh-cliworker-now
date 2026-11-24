@@ -39,7 +39,7 @@ afterEach(() => vi.unstubAllEnvs())
 const fixture = `#!/usr/bin/env node
 import { spawn } from 'node:child_process'
 import { appendFileSync, writeFileSync } from 'node:fs'
-const args = process.argv.slice(2), scenario = args[args.indexOf('-p') + 1]
+const args = process.argv.slice(2), scenario = args[args.indexOf('-p') + 1].split('\\n\\n').at(-1)
 const emit = frame => process.stdout.write(JSON.stringify(frame) + '\\n')
 const session_id = 'sim-stop'
 if (args[0] !== '-C' || args[1] !== process.cwd() || args.includes('--effort') ||

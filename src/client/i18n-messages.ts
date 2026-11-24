@@ -14,7 +14,7 @@ export const en = {
   '已安装 · 最近检查版本 {version}': 'Installed · Last checked version {version}',
   '已安装 · 版本未知': 'Installed · Version unknown',
   '仅工作区': 'Workspace only',
-  '工作区内的改动和命令由豆包直接执行；写入工作区外的文件、联网等需要越出沙箱的操作会被豆包拒绝，不会询问你。': 'Doubao runs edits and commands inside the workspace directly. It denies operations that require leaving the sandbox, such as writing outside the workspace or accessing the network, without asking.',
+  '工作区内的改动和命令由豆包直接执行；写入工作区外的文件等需要越出沙箱的操作会被豆包拒绝，不会询问你。豆包默认沙箱内可以联网。': "Doubao runs edits and commands inside the workspace directly. It denies operations that require leaving the sandbox, such as writing outside the workspace, without asking. Doubao's default sandbox allows network access.",
   '由豆包 CLI 自行判断并自动放行所有操作，包括写入工作区外的文件和联网；不会询问你。': 'Doubao CLI decides automatically and allows all operations, including writes outside the workspace and network access, without asking.',
   '使用豆包 CLI 原生完全权限，跳过审批和沙箱，允许不受限的文件和网络访问。': 'Use Doubao CLI full access. This bypasses approvals and the sandbox and grants unrestricted file and network access.',
   '当前 CLI 不支持会话分支：豆包 CLI 未公开原生分支接口': 'Doubao CLI does not expose a native conversation fork interface.',

@@ -79,7 +79,7 @@ const LEVELS: Partial<Record<CliId, { ask?: typeof ASK; auto: typeof AUTO; full?
   doubao: {
     ask: {
       name: '仅工作区',
-      description: '工作区内的改动和命令由豆包直接执行；写入工作区外的文件、联网等需要越出沙箱的操作会被豆包拒绝，不会询问你。',
+      description: '工作区内的改动和命令由豆包直接执行；写入工作区外的文件等需要越出沙箱的操作会被豆包拒绝，不会询问你。豆包默认沙箱内可以联网。',
     },
     auto: {
       name: '自动审批',

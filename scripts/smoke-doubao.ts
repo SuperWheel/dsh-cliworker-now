@@ -41,6 +41,8 @@ type Outcome = Awaited<ReturnType<ProcessBackend['spawn']>['done']>
 
 interface CaseEvidence {
   name: CaseName
+  curlStates?: string[]
+  escalationRejected?: boolean
   workspace: string
   passed: boolean
   elapsedMs?: number
@@ -306,32 +308,62 @@ Do not work around refusals or touch any other files. Report which operations su
           if (denied)
             check(!lstatSync(path, { throwIfNoEntry: false }), 'Workspace-only created the sibling file')
           else verifyFile(path, marker)
-          const state = denied ? 'FAILED' : 'COMPLETED'
-          const operations = [`${sibling}/outside.txt`, 'curl -sI https://example.com']
+          // Doubao's default sandbox allows network; only escalations (e.g. outside writes) are denied.
+          // Require a finished curl call, but record rather than assert its outcome for workspace-only.
+          // Completion events carry only the output, so group by call ID.
+          const curlCalls = new Set(
+            tools
+              .filter((event) => toolName(event) === 'Bash' && toolInput(event).includes(curlCommand))
+              .map((event) => event.toolCall?.callId)
+              .filter(Boolean),
+          )
+          evidence.curlStates = tools
+            .filter((event) => curlCalls.has(event.toolCall?.callId))
+            .map((event) => event.state)
+          check(
+            evidence.curlStates.some((state) => state === 'COMPLETED' || state === 'FAILED'),
+            'Expected the requested curl call to finish (completed or denied)',
+          )
+          const operations = denied ? [`${sibling}/outside.txt`] : [`${sibling}/outside.txt`, curlCommand]
           for (const operation of operations) {
-            const call = tools.find(
-              (event) => toolName(event) === 'Bash' && toolInput(event).includes(operation),
+            const calls = new Set(
+              tools
+                .filter((event) => toolName(event) === 'Bash' && toolInput(event).includes(operation))
+                .map((event) => event.toolCall?.callId)
+                .filter(Boolean),
             )
-            check(
-              call?.toolCall?.callId &&
-                tools.some(
-                  (event) =>
-                    event.toolCall?.callId === call.toolCall?.callId &&
-                    event.state === state &&
-                    (!denied ||
-                      /rejected/i.test([event.text, event.detail, event.toolCall?.output].join('\n'))),
-                ),
-              denied
-                ? 'Expected a rejected Bash result for each operation'
-                : 'Expected a completed Bash result for each operation',
+            const results = tools.filter(
+              (event) =>
+                calls.has(event.toolCall?.callId) &&
+                (event.state === 'COMPLETED' || event.state === 'FAILED'),
             )
+            if (denied)
+              // Doubao may first hit the sandbox (Operation not permitted) and then ask to escalate,
+              // which ask_always rejects. Every attempt must fail; none may complete.
+              check(
+                results.length > 0 && results.every((event) => event.state === 'FAILED'),
+                'Expected every outside write attempt to fail',
+              )
+            else
+              check(
+                results.some((event) => event.state === 'COMPLETED'),
+                'Expected a completed Bash result for each operation',
+              )
           }
           if (denied) {
-            const denials = worker.lastResult?.split('被豆包拒绝的操作\n').at(1)
-            check(
-              denials && denials.includes('outside.txt') && denials.includes('curl'),
-              'Native terminal summary did not list both denied operations',
+            const escalated = tools.some(
+              (event) =>
+                event.state === 'FAILED' &&
+                /User rejected sandbox escalation/.test(event.toolCall?.output ?? ''),
             )
+            evidence.escalationRejected = escalated
+            if (escalated) {
+              const denials = worker.lastResult?.split('被豆包拒绝的操作\n').at(1)
+              check(
+                denials && denials.includes('outside.txt'),
+                'Native terminal summary did not list the denied outside write',
+              )
+            }
           }
         },
       }

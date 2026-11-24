@@ -8,6 +8,8 @@ import { DEFAULT_CONFIG } from '../src/host/process.ts'
 import type { Preference } from '../src/shared/types.ts'
 import type { NativeAccess } from '../src/host/native-approval-policy.ts'
 import { workerArguments } from '../src/host/adapters.ts'
+import { doubaoPrompt } from '../src/host/native-doubao.mjs'
+import { foldEvents } from '../src/shared/types.ts'
 
 // SIMULATED stream-json fixtures only. IDs, tool output, model choices and paths are invented.
 const pref = { cli: 'doubao', model: 'sim-model', effort: 'high' } as const
@@ -57,13 +59,16 @@ const output = (tool_use_id: string, text: string, is_error = false) => ({
 
 const exec = promisify(execFile)
 const fixture = `#!/usr/bin/env node
-import { readFileSync, writeFileSync } from 'node:fs'
+import { fstatSync, readFileSync, writeFileSync } from 'node:fs'
 import { setImmediate } from 'node:timers/promises'
 import { once } from 'node:events'
 writeFileSync('sim-argv', JSON.stringify(process.argv.slice(2)))
+// Simulated: real Doubao 2.37.2 refuses a socket stdin (Node's POSIX stdio pipes are socket pairs).
+if (fstatSync(0).isSocket()) {
+  process.stderr.write('internal_error: 无法连接标准输入，任务未启动。请重试\\n详细原因：stdin must be a terminal, pipe or regular file\\n')
+  process.exit(1)
+}
 const { stdout, stderr, exitCode } = JSON.parse(readFileSync('sim-wire', 'utf8'))
-process.stdin.resume()
-await once(process.stdin, 'end')
 for (const [text, pipe] of [[stdout, process.stdout], [stderr, process.stderr]]) {
   const bytes = Buffer.from(text)
   // Distinct writes can cut through a UTF-8 character or diagnostic prefix.
@@ -172,7 +177,7 @@ it.each([
         '--resume',
         init.session_id,
         '-p',
-        config.prompt,
+        doubaoPrompt({ ...config, project }),
         '--model',
         'sim-model',
         ...(effort === 'low' ? ['--effort', 'low'] : []),
@@ -228,6 +233,148 @@ it('streams tool pairs, deltas and completed text without publishing private tel
     /sim-log|sim-private|sim-message|ignored-on-success|usage|reasoning/i,
   )
 })
+it('splits a preamble from the post-tool segment whose completed text drops leading blank lines', async () => {
+  // Simulated shape of the 2026-11-24 real run: preamble deltas, a tool, then "\n\nDone" deltas.
+  const { events, result } = await simulate([
+    init,
+    delta('I'),
+    delta("'ll write it."),
+    tool('sim-w', 'Write'),
+    output('sim-w', ''),
+    delta('\n\nDone'),
+    delta('.'),
+    assistant({ type: 'text', text: 'Done.' }),
+    { ...success, result: { type: 'text', content: 'Done.' } },
+  ])
+  const text = events.filter((e) => e.kind === 'assistant')
+  expect(text.map((e) => [e.state, e.text])).toEqual([
+    ['RUNNING', 'I'],
+    ['RUNNING', "'ll write it."],
+    ['COMPLETED', ''],
+    ['RUNNING', 'Done'],
+    ['RUNNING', '.'],
+    ['COMPLETED', ''],
+  ])
+  expect(text[0].step).not.toBe(text[3].step)
+  expect(result).toMatchObject({ status: 'SUCCESS', response: 'Done.' })
+})
+
+it('keeps a finished turn successful and shows the completed text when it disagrees with its deltas', async () => {
+  const { events, result } = await simulate([
+    init,
+    delta('模拟甲'),
+    assistant({ type: 'text', text: '模拟乙' }),
+    success,
+  ])
+  expect(events.some((e) => e.kind === 'diagnostic')).toBe(true)
+  const text = events.filter((e) => e.kind === 'assistant')
+  expect(text.map((e) => [e.state, e.text])).toEqual([
+    ['RUNNING', '模拟甲'],
+    ['COMPLETED', ''],
+    ['COMPLETED', '模拟乙'],
+  ])
+  expect(text[2].step).not.toBe(text[0].step)
+  expect(result).toMatchObject({ status: 'SUCCESS', response: '模拟正文' })
+})
+
+it('keeps indentation that the completed text adds after a whitespace-only delta', async () => {
+  const { events } = await simulate([
+    init,
+    delta('  '),
+    assistant({ type: 'text', text: '    sim()' }),
+    { ...success, result: { type: 'text', content: '    sim()' } },
+  ])
+  const text = events.filter((e) => e.kind === 'assistant')
+  expect(text.map((e) => e.text).join('')).toBe('    sim()')
+  expect(events.some((e) => e.kind === 'diagnostic')).toBe(false)
+})
+
+it('keeps a text block open when the same completed message carries a tool call before it', async () => {
+  const { events } = await simulate([
+    init,
+    delta('模拟说明', 1),
+    assistant(
+      { type: 'tool_use', name: 'Read', id: 'sim-r', input: { path: 'sim.txt' } },
+      { type: 'text', text: '模拟说明' },
+    ),
+    output('sim-r', ''),
+    success,
+  ])
+  const text = events.filter((e) => e.kind === 'assistant')
+  expect(text.map((e) => [e.state, e.text])).toEqual([
+    ['RUNNING', '模拟说明'],
+    ['COMPLETED', ''],
+  ])
+  expect(events.some((e) => e.kind === 'diagnostic')).toBe(false)
+})
+
+it('lets the timeline show the terminal reply and denials after a post-tool segment with blank lines', async () => {
+  const { events, result } = await simulate([
+    init,
+    delta('模拟前言'),
+    tool('sim-b', 'Bash'),
+    output('sim-b', 'User rejected sandbox escalation for Bash command sim-command', true),
+    delta('\n\n模拟结论'),
+    assistant({ type: 'text', text: '模拟结论' }),
+    {
+      ...success,
+      result: { type: 'text', content: '模拟结论' },
+      permission_denials: [{ tool_name: 'Bash', prompt: 'sim-command' }],
+    },
+  ])
+  const rows = foldEvents(
+    [...events, { kind: 'result', state: 'SUCCESS', text: result.response }].map((event, seq) => ({
+      ...event,
+      seq,
+      runId: 'sim-run',
+      time: '2026-11-24T00:00:00.000Z',
+    })),
+    undefined,
+    'doubao',
+  ).filter((row) => row.kind === 'assistant')
+  expect(rows.map((row) => row.text)).toEqual([
+    '模拟前言',
+    '模拟结论\n\n被豆包拒绝的操作\n- Bash sim-command',
+  ])
+})
+
+it('skips the verbatim repeat of a completed message that follows a preamble', async () => {
+  // Simulated shape of the 2026-11-24 raw capture: the final text message arrives twice with one ID.
+  const final = { type: 'assistant', message: { id: 'sim-m', content: [{ type: 'text', text: '模拟结论' }] } }
+  const { events } = await simulate([
+    init,
+    delta('模拟前言'),
+    tool('sim-t', 'Bash'),
+    output('sim-t', ''),
+    delta('\n\n模拟结论'),
+    final,
+    final,
+    { ...success, result: { type: 'text', content: '模拟结论' } },
+  ])
+  const text = events.filter((e) => e.kind === 'assistant')
+  expect(text.map((e) => [e.state, e.text])).toEqual([
+    ['RUNNING', '模拟前言'],
+    ['COMPLETED', ''],
+    ['RUNNING', '模拟结论'],
+    ['COMPLETED', ''],
+  ])
+})
+
+it('still shows a later message that reuses an ID with different content', async () => {
+  const message = (text: string) => ({
+    type: 'assistant',
+    message: { id: 'sim-m', content: [{ type: 'text', text }] },
+  })
+  const { events } = await simulate([init, message('模拟甲'), message('模拟乙'), success])
+  expect(events.filter((e) => e.kind === 'assistant').map((e) => e.text)).toEqual(['模拟甲', '模拟乙'])
+})
+
+it('names the project directory before the user prompt on every turn', () => {
+  const prompt = doubaoPrompt({ project: '/tmp/sim-ws', prompt: 'sim task' })
+  expect(prompt).toMatch(/^当前 Worker 项目工作目录："\/tmp\/sim-ws"。/)
+  expect(prompt.endsWith('\n\nsim task')).toBe(true)
+})
+
 it('keeps a rejected tool failed, its native explanation and bounded denials on a successful turn', async () => {
   const rejection = 'User rejected sandbox escalation for Bash command sim-command'
   const { events, result } = await simulate([
@@ -294,7 +441,6 @@ it.each([
   ['output after terminal', [init, success, delta('late')], '终态后'],
   ['second terminal', [init, success, success], '终态后'],
   ['unknown terminal', [init, { ...success, subtype: 'future' }], '未识别'],
-  ['conflicting text', [init, delta('a'), assistant({ type: 'text', text: 'b' })], '不一致'],
 ] as const)('fails on %s', async (_name, records, message) => {
   expect((await simulate([...records])).result).toMatchObject({
     status: 'ERROR',

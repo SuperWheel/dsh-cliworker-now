@@ -27,7 +27,7 @@ function nativeDoubaoArgv(config) {
     config.project,
     ...(config.conversationId ? ['--resume', config.conversationId] : []),
     '-p',
-    config.prompt,
+    doubaoPrompt(config),
     '--model',
     model,
     ...(effort !== 'default' && effort !== config.defaultEffort ? ['--effort', effort] : []),
@@ -35,6 +35,12 @@ function nativeDoubaoArgv(config) {
     '--output-format',
     'stream-json',
   ]
+}
+
+// Doubao keeps its own per-session workspace and may read "this workspace" as that
+// directory (2026-11-24 real run wrote out.txt there). Name the project every turn.
+export function doubaoPrompt(config) {
+  return `当前 Worker 项目工作目录：${JSON.stringify(config.project)}。本任务所说的工作区、当前目录和相对路径都指这个目录，读写文件与运行命令都在这里进行。\n\n${config.prompt}`
 }
 
 // Split bytes before decoding so a chunk boundary never breaks a UTF-8 character.
@@ -86,7 +92,8 @@ function errorDetail(value, limit) {
 
 function finalMessage(value) {
   if (value.result?.type !== 'text' || typeof value.result.content !== 'string') throw fail('终态缺少正文')
-  const parts = [value.result.content]
+  // Same segment-start rule as the streamed text, so the timeline can extend its last segment.
+  const parts = [value.result.content.replace(/^[\r\n]+/, '')]
   const denials = value.permission_denials
   if (Array.isArray(denials) && denials.length) {
     const preview = (value, limit) => {
@@ -110,6 +117,7 @@ function doubaoStream(config, io, diagnosticLimit) {
     nextStep = 0
   const tools = new Map(),
     text = new Map(),
+    messages = new Map(),
     diagnostics = new Set()
   const diagnostic = (message) => {
     if (!diagnostics.has(message)) io.event({ kind: 'diagnostic', text: message })
@@ -119,26 +127,50 @@ function doubaoStream(config, io, diagnosticLimit) {
   const beforeTerminal = () => {
     if (terminal) throw fail('终态后仍有对话输出')
   }
+  // A segment after a tool call can stream leading line breaks that its completed text and
+  // `result.content` omit. Drop them from every segment start so the timeline text, the completed
+  // text and the terminal reply share one prefix. Indentation is kept.
+  const segmentStart = (value) => value.replace(/^[\r\n]+/, '')
   function assistantText(index, value, complete) {
     beforeTerminal()
     if (typeof value !== 'string') throw fail('正文格式无效')
-    const block = text.get(index) ?? { step: nextStep++, prefix: '' }
-    if (complete && !value.startsWith(block.prefix)) throw fail('正文增量与完成消息不一致')
-    io.event({
-      kind: 'assistant',
-      step: block.step,
-      text: complete ? value.slice(block.prefix.length) : value,
-      state: complete ? 'COMPLETED' : 'RUNNING',
-    })
+    const block = text.get(index) ?? { step: nextStep++, emitted: '' }
+    let rest = block.emitted ? value : segmentStart(value)
+    if (complete) {
+      const completed = segmentStart(value)
+      if (completed.startsWith(block.emitted)) rest = completed.slice(block.emitted.length)
+      else {
+        // The completed text is authoritative. Close the streamed segment and show the completed
+        // text as its own segment; a display mismatch does not fail a finished turn.
+        diagnostic('豆包完成消息与正文增量不一致，以完成消息为准')
+        io.event({ kind: 'assistant', step: block.step, text: '', state: 'COMPLETED' })
+        block.step = nextStep++
+        rest = completed
+      }
+    }
+    if (rest || complete)
+      io.event({
+        kind: 'assistant',
+        step: block.step,
+        text: rest,
+        state: complete ? 'COMPLETED' : 'RUNNING',
+      })
     if (complete) text.delete(index)
     else {
-      block.prefix += value
+      block.emitted += rest
       text.set(index, block)
     }
   }
   function content(value) {
     const blocks = value.message?.content
     if (!Array.isArray(blocks)) throw fail('消息缺少内容块')
+    // After a preamble, Doubao 2.37.2 repeats the final assistant message verbatim (same message
+    // ID and content). Showing it again would duplicate the reply, so skip exact repeats only.
+    if (value.type === 'assistant' && nonempty(value.message.id)) {
+      const body = JSON.stringify(blocks)
+      if (messages.get(value.message.id) === body) return
+      messages.set(value.message.id, body)
+    }
     for (const [index, block] of blocks.entries()) {
       if (value.type === 'assistant' && block?.type === 'text') {
         // Some completed messages carry just the current block, without its original stream index.
@@ -146,6 +178,14 @@ function doubaoStream(config, io, diagnosticLimit) {
         assistantText(key, block.text, true)
       } else if (value.type === 'assistant' && block?.type === 'tool_use') {
         beforeTerminal()
+        // Doubao streams a preamble before a tool call without completing it; close it so the
+        // next text segment starts its own block instead of extending this one. Blocks that this
+        // message completes later stay open for their completed text.
+        for (const [open, segment] of text) {
+          if (blocks[open]?.type === 'text') continue
+          io.event({ kind: 'assistant', step: segment.step, text: '', state: 'COMPLETED' })
+          text.delete(open)
+        }
         if (!nonempty(block.id) || !nonempty(block.name) || tools.has(block.id))
           throw fail('工具调用标识无效')
         const tool = { step: nextStep++, name: block.name }
@@ -237,6 +277,8 @@ export async function runNativeDoubao(config, io) {
   const child = io.spawn(nativeDoubaoArgv(config), {
     cwd: config.project,
     stopSignal: 'SIGINT',
+    // Doubao 2.37.2 refuses a socket stdin ("stdin must be a terminal, pipe or regular file").
+    stdin: 'ignore',
     reportStderr: false,
     onStdout: stdout.feed,
     onStderr: diagnostics.feed,
