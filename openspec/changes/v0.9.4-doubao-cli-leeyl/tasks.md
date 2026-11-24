@@ -118,7 +118,13 @@
   - 直接运行豆包抓取原始事件流（`raw-probe/raw2.jsonl`，无前言的 `raw.jsonl` 作对照）：有前言时最终 `assistant` 消息被原样发送两次，`message.id` 与内容都相同；早先 `run-9bSvHR`、`run-jrPbtr`、`run-r9is8Z` 的历史里也有同样的重复段。runner 改为跳过同一 ID、同一内容的重复消息，用 raw2 离线回放后不再重复、没有诊断。冒烟断言改为越界写入的每次尝试都失败、无一成功，只有出现越界申请被拒时才要求终态汇总列出被拒操作
   - 再次重建隔离包重跑 `run-E9fwCz`：catalog、marker、followup、workspace-only（越界申请被拒、`curl` RUNNING→COMPLETED）、auto-outside（越界写入落盘、`curl` 完成）、stop（`remainingPids` 为空）全部通过，模型轮次 5；四个 Worker 历史中没有重复正文段和诊断，其中 workspace-only 的 Worker 走了「前言→两个工具→结论」结构
   - 未执行：完全权限档（`--dangerously-bypass-approvals-and-sandbox`）未做真实调用，7.1 保持未勾选
-- [ ] 7.2 Desktop 正式构建后复核（无活动任务时）
+- [x] 7.2 Desktop 正式构建后复核（无活动任务时）
+  - 2026-11-24 用户「合并并复核」：分支 `v0.9.4-doubao-cli` 以 `a777438` 合入 main（无冲突）；合并后的 main 上 `corepack pnpm typecheck` 通过，关联测试（native、豆包、权限、CLI 管理、设置页，99 个文件）3083 例通过、3 例跳过，`build:preview` 通过；确认没有运行中的 Worker、Host 无子进程后执行 `corepack pnpm build`，退出并重启 Desktop，用内置浏览器连 Host Web UI 复核
+  - 设置页：「豆包 CLI」条目有图标、已启用、已登录，三条限制说明齐全；默认模型下拉共 14 个模型；「更新 CLI」页识别为「2.37.2 · npm 全局安装」且已是最新，检查后设置页显示「最近检查版本 2.37.2」（首次检查完成前显示「版本未知」）；Worker 输入框的档位菜单有仅工作区、自动审批、完全权限三档
+  - 派遣：在 `ws` 工作区（`cliworker-now-test/test/2026-11-19-v092-desktop-acceptance/ws`）请主 Agent 派豆包 Worker 写 `doubao-desktop-check.txt`。主对话依次弹出模型、强度、角色问题卡片，选豆包 2.1 Lite、Low、不使用角色；Worker `doubao-1` 以 `doubao-stream-v1` 协议、seed-lite-7b／low、「自动审批」（跟随主对话「工作区内修改」）运行，Write→Read→Bash→正文→SUCCESS，文件内容为 `DESKTOP_7c41e9\n`，主 Agent 读回核验后汇报
+  - 续聊：在 Worker 窗口续聊改为 `DESKTOP_7c41e9_FOLLOWUP`，沿用同一会话 ID，第一次 Write 因未先读被豆包判失败并如实显示，随后 Read、Write、Bash 完成，文件内容已更新
+  - 停止：切到「仅工作区」后发 `sleep 90 && echo done > doubao-stop-check.txt`，进程参数含 `--permission-mode ask_always`；sleep 运行中点停止，界面「已停止」，Worker 状态 interrupted，没有残留的豆包或 sleep 进程，目标文件未生成；主 Agent 识别为手动停止，只读核查后未续派
+  - 证据：`/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-11-24-doubao-acceptance/desktop-main-a777438/`（Worker 记录、事件、原始帧与产物，已核对不含用户 ID 与设备 ID）；验收后退出 Desktop 并用 `open -a` 正常重新打开
 - [ ] 7.3 Windows（未执行：待安排远程环境）
 - [ ] 7.4 Linux（未执行：本项目暂无 Linux 实机验收环境）
 
