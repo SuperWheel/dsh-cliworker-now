@@ -1534,7 +1534,7 @@ it('shows the Doubao CLI version, account state and localized capability notes (
     '云端工具（生图、生视频、联网等）的过程不在事件流中，Worker 只显示本地步骤',
     '不支持规划模式、对话分支和运行中引导',
     '所选模型与强度没有原生回读',
-    '第一档权限为「仅工作区」，越出沙箱的操作会被豆包拒绝，不会询问',
+    '「询问」档在本轮结束后询问被拒操作，允许后在同一会话以自动审批重做',
   ]) expect(t.text()).toContain(text)
   expect(t.button('账号终端')).toBeUndefined()
   await t.click('登录 / 切换账号')
@@ -1546,7 +1546,7 @@ it('shows the Doubao CLI version, account state and localized capability notes (
   expect(t.text()).toContain('The event stream omits cloud tool activity')
   expect(t.text()).toContain('Plan mode, conversation forks, and steering while running are unavailable.')
   expect(t.text()).toContain('Doubao CLI does not report back which model and reasoning effort it used.')
-  expect(t.text()).toContain('The first permission level is Workspace only.')
+  expect(t.text()).toContain('Ask lists denied operations at the end of the turn.')
 })
 
 it('shows a Doubao installation diagnostic when the CLI is absent (simulated)', async () => {

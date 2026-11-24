@@ -91,14 +91,15 @@ describe('Doubao registration and native permissions (simulated)', () => {
     expect(SINGLE_ACCOUNT_CLIS.has('doubao')).toBe(true)
     expect(GUIDED_ACCOUNT_CLIS.has('doubao')).toBe(false)
     expect(cliLevelOptions('doubao').map(({ value, name }) => [value, name])).toEqual([
-      ['ask', '仅工作区'],
+      ['ask', '询问'],
       ['auto', '自动审批'],
       ['full', '完全权限'],
     ])
-    expect(doubaoPermissionArguments('accept-edits', 'read-only')).toEqual([
-      '--permission-mode',
-      'ask_always',
-    ])
+    for (const platform of ['darwin', 'linux', 'win32'] as const)
+      expect(doubaoPermissionArguments('accept-edits', 'read-only', platform)).toEqual([
+        '--permission-mode',
+        platform === 'win32' ? 'ask_risky' : 'ask_always',
+      ])
     expect(doubaoPermissionArguments('accept-edits', 'workspace-write')).toEqual([
       '--permission-mode',
       'always_allow',

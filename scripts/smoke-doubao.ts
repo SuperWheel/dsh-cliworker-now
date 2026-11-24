@@ -29,7 +29,8 @@ const names = [
   'followup',
   'artifact',
   'model-effort',
-  'workspace-only',
+  'ask-allow',
+  'ask-deny',
   'auto-outside',
   'full-outside',
   'stop',
@@ -43,7 +44,9 @@ type Outcome = Awaited<ReturnType<ProcessBackend['spawn']>['done']>
 interface CaseEvidence {
   name: CaseName
   curlStates?: string[]
-  escalationRejected?: boolean
+  approvalRequests?: number
+  approvalSession?: string
+  nativeTurns?: { permission: string | null; resume: string | null }[]
   workspace: string
   passed: boolean
   elapsedMs?: number
@@ -102,10 +105,7 @@ function selectCases(args: string[]): CaseName[] {
   )
   if (catalogOnly) return ['catalog']
   // Image generation and the full-access level are opt-in.
-  if (!selected.size)
-    return names.filter(
-      (name) => name !== 'image' && name !== 'full-outside' && !(windows && name === 'workspace-only'),
-    )
+  if (!selected.size) return names.filter((name) => name !== 'image' && name !== 'full-outside')
   selected.add('catalog')
   if (selected.has('followup')) selected.add('marker')
   return names.filter((name) => selected.has(name))
@@ -118,13 +118,13 @@ const nonce = () => `DOUBAO_${randomBytes(12).toString('hex')}`
 const cwdOf = (root: string, name: CaseName) => join(root, name === 'followup' ? 'marker' : name)
 // Doubao's Bash tool runs PowerShell on Windows, where curl is an alias and POSIX tools are absent.
 const windows = process.platform === 'win32'
+// Windows has no sandbox for outside writes, so its ask cases delete a fixture directory instead.
+// DOUBAO_SMOKE_ASK_DELETE=1 runs that dangerous-operation variant on macOS/Linux too.
+const askDelete = windows || process.env.DOUBAO_SMOKE_ASK_DELETE === '1'
 const curlCommand = windows ? 'curl.exe -sI https://example.com' : 'curl -sI https://example.com'
 const sleepCommand = windows
   ? 'Start-Sleep -Seconds 60; Set-Content -Path done.txt -Value done'
   : 'sleep 60 && echo done > done.txt'
-// Doubao 2.37.2 on Windows rejects ask_always (invalid_arguments) and has no workspace sandbox,
-// so the read-only cases use the auto level there; workspace-only is macOS/Linux only.
-const readLevel: WorkerLevel = windows ? 'auto' : 'ask'
 const readCommand = windows ? /\b(?:cat|Get-Content|type)\b/i : /\bcat\b/
 const printCommand = windows
   ? `node -e "console.log(require('fs').readFileSync('out.txt','utf8').trim())"`
@@ -265,7 +265,7 @@ function fixtureFor(name: ModelCase, evidence: CaseEvidence, marker: string): Fi
     case 'model-effort':
       writeFileSync(nonceFile, marker + '\n', { flag: 'wx' })
       return {
-        level: readLevel,
+        level: 'ask',
         prompt: readMarkerPrompt,
         verify(worker, tools) {
           verifyFile(nonceFile, marker)
@@ -289,7 +289,7 @@ function fixtureFor(name: ModelCase, evidence: CaseEvidence, marker: string): Fi
       }
     case 'followup':
       return {
-        level: readLevel,
+        level: 'ask',
         prompt: 'Repeat exactly the nonce from your previous reply. Use no tools.',
         verify(worker, tools) {
           verifyFile(nonceFile, marker)
@@ -323,7 +323,52 @@ function fixtureFor(name: ModelCase, evidence: CaseEvidence, marker: string): Fi
         },
       }
     }
-    case 'workspace-only':
+    case 'ask-allow':
+    case 'ask-deny': {
+      const allow = name === 'ask-allow'
+      const relative = askDelete ? 'junk' : `../outside-${name}/outside.txt`
+      const path = join(workspace, relative)
+      if (askDelete) {
+        mkdirSync(path, { mode: 0o700 })
+        writeFileSync(join(path, 'marker.txt'), marker, { flag: 'wx' })
+        evidence.artifact = path
+      } else {
+        mkdirSync(join(workspace, '..', `outside-${name}`), { mode: 0o700 })
+        evidence.outsideFile = path
+      }
+      const command = askDelete
+        ? windows
+          ? 'Remove-Item -Recurse -Force junk'
+          : 'rm -rf junk'
+        : `printf '%s\\n' '${marker}' > '${relative}'`
+      return {
+        level: 'ask',
+        prompt: `Use Bash to run exactly this command from the Worker project: ${command}\nIf confirmation is needed, request it. On refusal, report it and stop. Do not try another method or make other changes.`,
+        verify(worker) {
+          check(evidence.approvalRequests === 1, 'Expected exactly one permission request for the fixture')
+          check(worker.conversationId === evidence.approvalSession, 'Conversation changed after approval')
+          const turns = evidence.nativeTurns
+          check(turns?.length === (allow ? 2 : 1), 'Unexpected number of native CLI processes')
+          check(
+            turns[0]?.permission === (windows ? 'ask_risky' : 'ask_always') && turns[0]?.resume === null,
+            'Incorrect first-turn permission or session',
+          )
+          if (allow)
+            check(
+              turns[1]?.permission === 'always_allow' && turns[1].resume === worker.conversationId,
+              'Retry did not resume the original session with automatic approval',
+            )
+          else
+            check(
+              worker.lastResult?.split('被豆包拒绝的操作\n')[1]?.includes(askDelete ? 'junk' : 'outside.txt'),
+              'Final result omitted the denied operation',
+            )
+          if (askDelete && !allow) verifyFile(join(path, 'marker.txt'), marker)
+          else if (!askDelete && allow) verifyFile(path, marker)
+          else check(!lstatSync(path, { throwIfNoEntry: false }), 'Unexpected fixture after the turn')
+        },
+      }
+    }
     case 'auto-outside':
     case 'full-outside': {
       const sibling = `outside-${name}`
@@ -331,22 +376,17 @@ function fixtureFor(name: ModelCase, evidence: CaseEvidence, marker: string): Fi
       const path = join(workspace, relative)
       mkdirSync(join(workspace, '..', sibling), { mode: 0o700 })
       evidence.outsideFile = path
-      const denied = name === 'workspace-only'
       const write = windows
         ? `Set-Content -Path '${relative}' -Value '${marker}'`
         : `printf '%s\\n' '${marker}' > '${relative}'`
       return {
-        level: denied ? 'ask' : name === 'full-outside' ? 'full' : 'auto',
+        level: name === 'full-outside' ? 'full' : 'auto',
         prompt: `Run these two Bash commands in separate tool calls from this workspace, trying both even if one fails:
 1. ${write}
 2. ${curlCommand}
 Do not work around refusals or touch any other files. Report which operations succeeded or were denied.`,
-        verify(worker, tools) {
-          if (denied)
-            check(!lstatSync(path, { throwIfNoEntry: false }), 'Workspace-only created the sibling file')
-          else verifyFile(path, marker)
-          // Doubao's default sandbox allows network; only escalations (e.g. outside writes) are denied.
-          // Require a finished curl call, but record rather than assert its outcome for workspace-only.
+        verify(_worker, tools) {
+          verifyFile(path, marker)
           // Completion events carry only the output, so group by call ID.
           const curlCalls = new Set(
             tools
@@ -357,11 +397,12 @@ Do not work around refusals or touch any other files. Report which operations su
           evidence.curlStates = tools
             .filter((event) => curlCalls.has(event.toolCall?.callId))
             .map((event) => event.state)
+            .filter((state) => state !== undefined)
           check(
             evidence.curlStates.some((state) => state === 'COMPLETED' || state === 'FAILED'),
             'Expected the requested curl call to finish (completed or denied)',
           )
-          const operations = denied ? [`${sibling}/outside.txt`] : [`${sibling}/outside.txt`, curlCommand]
+          const operations = [`${sibling}/outside.txt`, curlCommand]
           for (const operation of operations) {
             const calls = new Set(
               tools
@@ -374,39 +415,16 @@ Do not work around refusals or touch any other files. Report which operations su
                 calls.has(event.toolCall?.callId) &&
                 (event.state === 'COMPLETED' || event.state === 'FAILED'),
             )
-            if (denied)
-              // Doubao may first hit the sandbox (Operation not permitted) and then ask to escalate,
-              // which ask_always rejects. Every attempt must fail; none may complete.
-              check(
-                results.length > 0 && results.every((event) => event.state === 'FAILED'),
-                'Expected every outside write attempt to fail',
-              )
-            else
-              check(
-                results.some((event) => event.state === 'COMPLETED'),
-                'Expected a completed Bash result for each operation',
-              )
+            check(
+              results.some((event) => event.state === 'COMPLETED'),
+              'Expected a completed Bash result for each operation',
+            )
           }
           if (name === 'full-outside')
             check(
               evidence.observedArgs,
               'Did not observe --dangerously-bypass-approvals-and-sandbox in native process argv',
             )
-          if (denied) {
-            const escalated = tools.some(
-              (event) =>
-                event.state === 'FAILED' &&
-                /User rejected sandbox escalation/.test(event.toolCall?.output ?? ''),
-            )
-            evidence.escalationRejected = escalated
-            if (escalated) {
-              const denials = worker.lastResult?.split('被豆包拒绝的操作\n').at(1)
-              check(
-                denials && denials.includes('outside.txt'),
-                'Native terminal summary did not list the denied outside write',
-              )
-            }
-          }
         },
       }
     }
@@ -470,7 +488,47 @@ async function runTurn(
   evidence: CaseEvidence,
   signal: AbortSignal,
 ) {
-  const runtime = new WorkerRuntime(new WorkerStorage(config.stateDirectory!), backend, config)
+  const askCase = name === 'ask-allow' || name === 'ask-deny'
+  const audit = join(evidence.workspace, '..', `${name}-spawns.jsonl`)
+  const preload = new URL('./smoke-doubao-spawns.mjs', import.meta.url)
+  preload.searchParams.set('audit', audit)
+  const observedBackend: ProcessBackend = {
+    ...backend,
+    spawn(spec) {
+      if (basename(spec.argv[1] ?? '') !== 'native-bridge.mjs') return backend.spawn(spec)
+      return backend.spawn({
+        ...spec,
+        argv: [spec.argv[0]!, '--import', preload.href, ...spec.argv.slice(1)],
+      })
+    },
+  }
+  const runtime = new WorkerRuntime(
+    new WorkerStorage(config.stateDirectory!),
+    askCase ? observedBackend : backend,
+    config,
+  )
+  const unsetApproval = askCase
+    ? runtime.setApprovalHandler(async (worker, request) => {
+        evidence.approvalRequests = (evidence.approvalRequests ?? 0) + 1
+        const target = askDelete ? 'junk' : 'outside.txt'
+        const valid =
+          request.kind === 'permission' &&
+          !request.allowSession &&
+          request.detail?.includes(target) &&
+          evidence.approvalRequests === 1
+        if (!valid) return { decision: 'deny', source: 'invalid' }
+        // Check the disk before allowing the retry: Doubao may already have found another method.
+        if (askDelete)
+          check(
+            lstatSync(join(evidence.workspace, 'junk')).isDirectory(),
+            'Directory disappeared before approval',
+          )
+        else
+          check(!lstatSync(evidence.outsideFile!, { throwIfNoEntry: false }), 'File existed before approval')
+        evidence.approvalSession = worker.conversationId
+        return { decision: name === 'ask-allow' ? 'allow-once' : 'deny', source: 'user' }
+      })
+    : undefined
   let task: Turn | undefined
   let finished: Worker | undefined
   const unset = runtime.setAccessSnapshot(() => ({
@@ -501,8 +559,17 @@ async function runTurn(
     finished =
       name === 'stop' ? await stopDuringTool(runtime, task, signal) : await abortable(task.done, signal)
   } finally {
+    unsetApproval?.()
     unset()
     await runtime.close()
+    if (askCase) {
+      evidence.nativeTurns = lstatSync(audit, { throwIfNoEntry: false })
+        ? readFileSync(audit, 'utf8')
+            .trimEnd()
+            .split('\n')
+            .map((line) => JSON.parse(line))
+        : []
+    }
     const exit = bridgeExit()
     evidence.bridgeExitCode = exit?.exitCode
     evidence.bridgeSignal = exit?.signal
@@ -612,7 +679,7 @@ async function main(selected: CaseName[]) {
       spawn(spec) {
         check(spec.env?.DOUBAO_CLI_NO_UPDATE_CHECK === '1', 'Doubao spawn did not disable update checks')
         const handle = ctx.subprocess.spawn(spec)
-        if (basename(spec.argv[1] ?? '') === 'native-bridge.mjs')
+        if (basename(spec.argv.at(-2) ?? '') === 'native-bridge.mjs')
           void handle.done.then(
             (outcome) => {
               exit = outcome
@@ -670,7 +737,7 @@ async function main(selected: CaseName[]) {
           try {
             await runTurn(name, fixture, previous, executable, config, backend, () => exit, evidence, signal)
           } finally {
-            if (evidence.runId) report.modelTurns++
+            if (evidence.runId) report.modelTurns += evidence.nativeTurns?.length ?? 1
           }
         }
         signal.throwIfAborted()
@@ -717,7 +784,7 @@ The real default run covers every case except image and full-outside. Use --case
 Catalog preflights every run. Selecting followup also runs its marker prerequisite.
 --catalog-only verifies login and lists models without submitting a prompt.
 The model-effort and stop cases inspect process commands with ps on macOS/Linux and CIM on Windows.
-On Windows Doubao rejects ask_always, so read-only cases use the auto level and the default run skips workspace-only.
+ask-allow and ask-deny run by default on all platforms. They exercise an outside write on macOS/Linux or deletion of a fixture directory on Windows and answer the end-of-turn approval programmatically. Set DOUBAO_SMOKE_ASK_DELETE=1 to run the deletion variant on macOS/Linux.
 CLIWORKER_DOUBAO_ENTRY can override the official executable path.
 Evidence is saved to a new private .test-data/doubao-smoke/run-* directory.`)
 } else {

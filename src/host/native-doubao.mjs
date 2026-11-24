@@ -1,9 +1,14 @@
-import { cutBytes } from './native-transport.mjs'
+import { createHash } from 'node:crypto'
+import { cutBytes, nativeApprovalRequest } from './native-transport.mjs'
 
 const fail = (message) => new Error(`豆包 CLI：${message}`)
 const sessionId = (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id)
 const nonempty = (value) => typeof value === 'string' && value.trim().length > 0
 const maxDiagnosticBytes = 4096
+const maxDenialRows = 8
+const cancelled = '豆包 CLI 已确认取消'
+const stopUnconfirmed = '停止未经豆包确认'
+const userStopped = '任务已停止'
 
 function nativeDoubaoArgv(config) {
   const [program, ...permission] = config.argv
@@ -14,7 +19,7 @@ function nativeDoubaoArgv(config) {
     !(
       permission.length === 2 &&
       permission[0] === '--permission-mode' &&
-      ['ask_always', 'always_allow'].includes(permission[1])
+      [process.platform === 'win32' ? 'ask_risky' : 'ask_always', 'always_allow'].includes(permission[1])
     )
   )
     throw fail('无效的原生权限参数')
@@ -90,31 +95,122 @@ function errorDetail(value, limit) {
   return cutBytes([errors, value.error?.message, value.error?.code].find(nonempty) ?? '未提供错误详情', limit)
 }
 
-function finalMessage(value) {
-  if (value.result?.type !== 'text' || typeof value.result.content !== 'string') throw fail('终态缺少正文')
-  // Same segment-start rule as the streamed text, so the timeline can extend its last segment.
-  const parts = [value.result.content.replace(/^[\r\n]+/, '')]
-  const denials = value.permission_denials
-  if (Array.isArray(denials) && denials.length) {
-    const preview = (value, limit) => {
-      const original = typeof value === 'string' ? value : ''
-      const kept = cutBytes(original, limit)
-      return kept.length < original.length ? kept + '…' : kept
-    }
-    const rows = denials
-      .slice(0, 8)
-      .map((entry) => `- ${preview(entry?.tool_name, 80)} ${preview(entry?.prompt, 240)}`.trimEnd())
-    if (denials.length > rows.length) rows.push(`…（共 ${denials.length} 项）`)
-    parts.push('被豆包拒绝的操作\n' + rows.join('\n'))
-  }
-  if (value.tool_calls_truncated === true) parts.push('豆包已截断本轮工具记录。')
-  return parts.filter(Boolean).join('\n\n')
+function preview(value, limit) {
+  const original = typeof value === 'string' ? value : ''
+  const kept = cutBytes(original, limit)
+  return kept.length < original.length ? kept + '…' : kept
 }
 
-function doubaoStream(config, io, diagnosticLimit) {
-  let id,
-    terminal,
-    nextStep = 0
+function denialRow(tool, operation) {
+  return [preview(tool, 80), preview(operation, 240)].filter(Boolean).join(' ').replaceAll('\0', '�')
+}
+
+function boundedDenialList(rows, overflow, fits) {
+  for (let count = rows.length; count >= 0; count--) {
+    const kept = rows.slice(0, count)
+    const lines = (kind) => kept.filter((item) => item.kind === kind).map(({ row }) => '- ' + row)
+    const commands = lines('command')
+    const denials = lines('denial')
+    const body =
+      commands.length && denials.length
+        ? ['被拒命令', ...commands, '豆包的拒绝说明', ...denials]
+        : [...commands, ...denials]
+    if (overflow || count < rows.length) body.push(count ? `…（仅列出前 ${count} 项）` : '…（清单已截断）')
+    const list = body.join('\n')
+    if (fits(list)) return { list, shown: count }
+  }
+  return { list: '', shown: 0 }
+}
+
+// The bridge limit includes JSON escaping, the envelope and its line terminator.
+const fitsFrame = (frame, limit) => Buffer.byteLength(JSON.stringify(frame)) + 1 <= limit
+
+// Keep only what the approval panel can display. Native denials can lack a call ID;
+// those are standalone descriptions, including dangerous calls that never emitted tool_use.
+// An escalation-rejected command usually has its own denial entry too (without an ID on
+// 2.37.2), so the count is the larger of the two kinds rather than their sum.
+function deniedOperations() {
+  const rows = []
+  const seen = { command: new Set(), denial: new Set() }
+  const commandIds = new Map()
+  const denialIds = new Set()
+  let overflow = false
+  return {
+    add(id, name, description, kind = 'denial') {
+      if (!nonempty(description)) return
+      const tool = typeof name === 'string' ? name : ''
+      const operation = description.trim()
+      // Two commands can share the entire visible prefix; only deduplicate full matches.
+      const key = createHash('sha256')
+        .update(JSON.stringify([tool, operation]))
+        .digest('hex')
+      const commandKey = commandIds.get(id)
+      if (kind === 'command') {
+        if (commandKey) return
+        // Keep call-ID aliases even if this command already has a visible row.
+        if (nonempty(id)) commandIds.set(id, key)
+        if (seen.command.has(key)) return
+      } else {
+        const denialId = commandKey ? `command:${commandKey}` : nonempty(id) ? `call:${id}` : undefined
+        if (seen.denial.has(key) || denialIds.has(denialId)) return
+        if (denialId) denialIds.add(denialId)
+      }
+      seen[kind].add(key)
+      // A denial that names a command's call ID is that command; it needs no second row.
+      if (kind === 'denial' && commandKey) return
+      if (rows.length < maxDenialRows) rows.push({ kind, row: denialRow(tool, operation) })
+      else overflow = true
+    },
+    get count() {
+      return Math.max(seen.command.size, seen.denial.size)
+    },
+    list(fits) {
+      return boundedDenialList(rows, overflow, fits)
+    },
+  }
+}
+
+function finalMessage(turn, limit, status = 'SUCCESS', error) {
+  const withDenials = (list) => [turn.text, list && '被豆包拒绝的操作\n' + list].filter(Boolean).join('\n\n')
+  const fits = (response) =>
+    fitsFrame({ type: 'result', status, response, resultScope: 'response', error }, limit)
+  const listFits = (list) => fits(withDenials(list))
+  let listing = turn.denied?.list(listFits)
+  if (!listing?.list && turn.nativeDenials.length) {
+    const rows = turn.nativeDenials.slice(0, maxDenialRows).map((entry) => ({
+      kind: 'denial',
+      row: denialRow(entry?.tool_name, entry?.prompt),
+    }))
+    listing = boundedDenialList(rows, turn.nativeDenials.length > rows.length, listFits)
+  }
+  const message = withDenials(listing?.list)
+  const withNotice = [message, '豆包已截断本轮工具记录。'].filter(Boolean).join('\n\n')
+  return turn.toolsTruncated && fits(withNotice) ? withNotice : message
+}
+
+function askRequest(denied, limit) {
+  const request = (list) => ({
+    kind: 'permission',
+    summary: `豆包本轮有 ${denied.count} 项操作被拒，允许后在同一会话以自动审批重做`,
+    detail: `本轮已经结束，豆包可能已绕开或放弃这些操作。允许后，重做的整轮都会自动放行。Windows 版不会拦截工作区外写入。\n\n${list}`,
+    allowSession: false,
+  })
+  // Doubao makes one approval request per bridge run.
+  const { list, shown } = denied.list((list) =>
+    fitsFrame(
+      {
+        type: 'approval',
+        id: 'approval-1',
+        request: nativeApprovalRequest(request(list)),
+      },
+      limit,
+    ),
+  )
+  return { request: request(list), list, shown }
+}
+
+function doubaoStream(config, io, diagnosticLimit, nextStep, denied) {
+  let id, terminal, lastAssistant
   const tools = new Map(),
     text = new Map(),
     messages = new Map(),
@@ -134,7 +230,7 @@ function doubaoStream(config, io, diagnosticLimit) {
   function assistantText(index, value, complete) {
     beforeTerminal()
     if (typeof value !== 'string') throw fail('正文格式无效')
-    const block = text.get(index) ?? { step: nextStep++, emitted: '' }
+    let block = text.get(index) ?? { step: nextStep++, emitted: '' }
     let rest = block.emitted ? value : segmentStart(value)
     if (complete) {
       const completed = segmentStart(value)
@@ -144,17 +240,20 @@ function doubaoStream(config, io, diagnosticLimit) {
         // text as its own segment; a display mismatch does not fail a finished turn.
         diagnostic('豆包完成消息与正文增量不一致，以完成消息为准')
         io.event({ kind: 'assistant', step: block.step, text: '', state: 'COMPLETED' })
-        block.step = nextStep++
+        block = { step: nextStep++, emitted: '' }
         rest = completed
       }
     }
-    if (rest || complete)
+    if (rest || complete) {
       io.event({
         kind: 'assistant',
         step: block.step,
         text: rest,
         state: complete ? 'COMPLETED' : 'RUNNING',
       })
+      if (!lastAssistant || block.step >= lastAssistant.step)
+        lastAssistant = { step: block.step, text: block.emitted + rest }
+    }
     if (complete) text.delete(index)
     else {
       block.emitted += rest
@@ -188,7 +287,7 @@ function doubaoStream(config, io, diagnosticLimit) {
         }
         if (!nonempty(block.id) || !nonempty(block.name) || tools.has(block.id))
           throw fail('工具调用标识无效')
-        const tool = { step: nextStep++, name: block.name }
+        const tool = { step: nextStep++, name: block.name, command: denied && block.input?.command }
         tools.set(block.id, tool)
         io.event({
           kind: 'tool',
@@ -205,6 +304,8 @@ function doubaoStream(config, io, diagnosticLimit) {
         const output = block.content
           .filter((part) => part?.type === 'text' && typeof part.text === 'string')
           .map((part) => part.text)
+        if (block.is_error && output[0]?.startsWith('User rejected sandbox escalation'))
+          denied?.add(block.tool_use_id, tool.name, tool.command, 'command')
         io.event({
           kind: 'tool',
           step: tool.step,
@@ -237,6 +338,8 @@ function doubaoStream(config, io, diagnosticLimit) {
         unknown()
         return
       }
+      if (!id && value.type === 'result' && value.error?.code === 'invalid_arguments')
+        throw fail(`此平台的豆包 CLI 不支持所选权限档：${errorDetail(value, diagnosticLimit)}`)
       if (!id)
         throw fail(
           '缺少 system/init' +
@@ -253,16 +356,25 @@ function doubaoStream(config, io, diagnosticLimit) {
         else unknown()
       } else content(value)
     },
+    get session() {
+      return id
+    },
+    get nextStep() {
+      return nextStep
+    },
+    get lastAssistant() {
+      return lastAssistant?.text
+    },
     get terminal() {
       return terminal
     },
   }
 }
 
-export async function runNativeDoubao(config, io) {
+async function runTurn(config, io, firstStep, denied) {
   // The ERROR envelope must also fit when every diagnostic character needs JSON escaping.
   const diagnosticLimit = Math.min(maxDiagnosticBytes, Math.floor((config.maxLineBytes - 256) / 6))
-  const stream = doubaoStream(config, io, diagnosticLimit)
+  const stream = doubaoStream(config, io, diagnosticLimit, firstStep, denied)
   const stdout = lines(config.maxNativeLineBytes ?? config.maxLineBytes, stream.line)
   let stderr = ''
   const diagnostics = lines(
@@ -301,11 +413,11 @@ export async function runNativeDoubao(config, io) {
       result.is_error === true &&
       result.error?.code === 'cancelled'
     ) {
-      if (exit.exitCode !== 130 || exit.signal) throw fail('停止未经豆包确认')
+      if (exit.exitCode !== 130 || exit.signal) throw fail(stopUnconfirmed)
       // The Host still has to prove its owned process range is empty.
-      throw new Error('豆包 CLI 已确认取消')
+      throw new Error(cancelled)
     }
-    if (io.signal.aborted) throw fail('停止未经豆包确认')
+    if (io.signal.aborted) throw fail(stopUnconfirmed)
     if (!result)
       throw fail(
         `进程退出（${exit.exitCode ?? exit.signal}），缺少 result 终态${stderr ? '：' + stderr : ''}`,
@@ -314,8 +426,73 @@ export async function runNativeDoubao(config, io) {
       throw fail(errorDetail(result, diagnosticLimit))
     if (result.subtype !== 'success' || result.is_error !== false) throw fail('未识别的 result 终态')
     if (exit.exitCode !== 0) throw fail(`进程非零退出（${exit.exitCode ?? exit.signal}）`)
-    io.result('SUCCESS', finalMessage(result), undefined, 'response')
+    if (result.result?.type !== 'text' || typeof result.result.content !== 'string')
+      throw fail('终态缺少正文')
+    const nativeDenials = Array.isArray(result.permission_denials) ? result.permission_denials : []
+    if (denied)
+      for (const entry of nativeDenials) denied.add(entry?.tool_use_id, entry?.tool_name, entry?.prompt)
+    return {
+      // Match the streamed segment's leading-line-break normalization.
+      text: result.result.content.replace(/^[\r\n]+/, ''),
+      nativeDenials,
+      denied,
+      toolsTruncated: result.tool_calls_truncated === true,
+      session: stream.session,
+      nextStep: stream.nextStep,
+      lastAssistant: stream.lastAssistant,
+    }
   } finally {
     io.signal.removeEventListener('abort', abort)
   }
+}
+
+export async function runNativeDoubao(config, io) {
+  // argv is the Host's resolved native tier, including on resumed runs.
+  const ask = config.argv[1] === '--permission-mode' && ['ask_always', 'ask_risky'].includes(config.argv[2])
+  const denied = ask ? deniedOperations() : undefined
+  const first = await runTurn(config, io, 0, denied)
+  const limit = config.maxLineBytes
+  const stopWithFirstResult = (error) =>
+    io.result('ERROR', finalMessage(first, limit, 'ERROR', error), error, 'response')
+  if (denied?.count) {
+    const { request, list, shown } = askRequest(denied, limit)
+    const decision = await io.approval(request)
+    const deadlineExceeded = () => io.signal.aborted && io.signal.reason?.message !== userStopped
+    if (io.signal.aborted || decision.source === 'stopped') {
+      // The bridge deadline takes precedence over a pending approval. User stop can
+      // arrive by either mailbox after child.done, before a retry has been spawned.
+      if (deadlineExceeded()) throw io.signal.reason
+      stopWithFirstResult('豆包 CLI 已退出，等待审批时停止')
+      return
+    }
+    if (shown > 0 && decision.decision === 'allow-once' && decision.source === 'user') {
+      io.event({ kind: 'status', text: '正在同一会话以自动审批重做被拒操作' })
+      let redo
+      try {
+        redo = await runTurn(
+          {
+            ...config,
+            conversationId: first.session,
+            argv: [config.argv[0], '--permission-mode', 'always_allow'],
+            prompt: `用户已批准你上一轮被拒绝的以下操作，请只重做这些操作，不要做其他改动，完成后报告结果。\n${list}`,
+          },
+          io,
+          first.nextStep,
+        )
+      } catch (error) {
+        if (deadlineExceeded()) throw io.signal.reason
+        if (error?.message === cancelled) stopWithFirstResult(cancelled)
+        else if (io.signal.aborted) stopWithFirstResult(stopUnconfirmed)
+        else throw error
+        return
+      }
+      const message = finalMessage(redo, limit)
+      // A terminal-only or divergent redo needs a fresh segment for the result text.
+      if (message && (redo.lastAssistant === undefined || !message.startsWith(redo.lastAssistant)))
+        io.event({ kind: 'assistant', step: redo.nextStep, text: '', state: 'COMPLETED' })
+      io.result('SUCCESS', message, undefined, 'response')
+      return
+    }
+  }
+  io.result('SUCCESS', finalMessage(first, limit), undefined, 'response')
 }

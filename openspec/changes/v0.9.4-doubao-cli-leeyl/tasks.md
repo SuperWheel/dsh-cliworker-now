@@ -126,7 +126,7 @@
   - 续聊：在 Worker 窗口续聊改为 `DESKTOP_7c41e9_FOLLOWUP`，沿用同一会话 ID，第一次 Write 因未先读被豆包判失败并如实显示，随后 Read、Write、Bash 完成，文件内容已更新
   - 停止：切到「仅工作区」后发 `sleep 90 && echo done > doubao-stop-check.txt`，进程参数含 `--permission-mode ask_always`；sleep 运行中点停止，界面「已停止」，Worker 状态 interrupted，没有残留的豆包或 sleep 进程，目标文件未生成；主 Agent 识别为手动停止，只读核查后未续派
   - 证据：`/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-11-24-doubao-acceptance/desktop-main-a777438/`（Worker 记录、事件、原始帧与产物，已核对不含用户 ID 与设备 ID）；验收后退出 Desktop 并用 `open -a` 正常重新打开
-- [ ] 7.3 Windows（部分完成：插件运行时真实用例通过；「仅工作区」在 Windows 不可用，处理方案待用户确认；Windows Desktop 界面未测）
+- [ ] 7.3 Windows（部分完成：插件运行时真实用例通过；原验收未覆盖新版「询问」档，见 9.4；Windows Desktop 界面未测）
   - 2026-11-24 环境：Win11 测试机，豆包 2.37.2 按用户要求装在 D 盘（本体 `D:\Software\doubao-cli\doubao_cli`，C 盘 `%LOCALAPPDATA%\doubao_cli` 为指向它的目录联接；npm 启动器 `--prefix D:\Software\doubao-cli\npm`）。Windows 直连 CDN 13 分钟卡在 126MB，改在 Mac 断点续传下载官方 win-x64 包，sha256 与 artifacts.json 一致（76f4ee62…），放进 `app\downloads\<sha256>` 由安装脚本校验后使用。用户本人扫码登录（`doubao login --qr=png`），首次二维码过期，第二次成功。
   - 运行方式：仓库源码（HEAD + 本次冒烟脚本改动）传到 Windows，冻结安装依赖后用 tsx 跑 `scripts/smoke-doubao.ts`，走真实 WorkerRuntime、原生桥与 dsh-subprocess-local；非 Desktop 网关。
   - 通过：目录读取 14 个模型（run-OUAkuA、run-FIRfff）；标记、续聊同会话（run-OCVY9V）；写文件并用 `node -e` 读回、模型/强度 argv、自动审批越界写入与联网、完全权限越界写入与联网、停止（run-K11kXL，5 次模型调用，全部通过）。
@@ -148,10 +148,21 @@
 
 ## 9. 「询问」档：拒后询问 〔后端｜8h｜前置 7〕
 
-- [ ] 9.1 档位与参数：第一档改名「询问」并改写说明；macOS/Linux 用 `ask_always`，Windows 用 `ask_risky`；`invalid_arguments` 缺 init 时报「此平台的豆包 CLI 不支持所选权限档」；仅可查看拒绝派遣的文案与设置页副标题、i18n 同步
+- [x] 9.1 档位与参数：第一档改名「询问」并改写说明；macOS/Linux 用 `ask_always`，Windows 用 `ask_risky`；`invalid_arguments` 缺 init 时报「此平台的豆包 CLI 不支持所选权限档」；仅可查看拒绝派遣的文案与设置页副标题、i18n 同步
   - 2026-11-24 用户确认方案（推荐的三档）；依据：Mac `ask_always`/`ask_risky`/`always_allow` 对越界写、危险操作的实测（`deny-then-ask/e3-*.log`、`mode-probe-mac/probe.log`），Windows 2.37.2/2.38.1 `ask_always` 被拒、`ask_risky` 拒绝危险操作（`deny-then-ask/e3-win.log`）
-- [ ] 9.2 runner 拒后询问：汇总终态 `permission_denials` 与被拒工具结果，经 `io.approval` 问一次；允许则同会话 `--resume … --permission-mode always_allow` 重做一轮并以其结果为准；拒绝/无人应答/停止按原结果结束；等待回答时停止报告用户停止
+  - 模拟三平台参数映射、无 init 参数错误、继承仅可查看时拒绝派遣、设置页中英文检查通过。
+- [x] 9.2 runner 拒后询问：汇总终态 `permission_denials` 与被拒工具结果，经 `io.approval` 问一次；允许则同会话 `--resume … --permission-mode always_allow` 重做一轮并以其结果为准；拒绝/无人应答/停止按原结果结束；等待回答时停止报告用户停止
   - 2026-11-24 Mac 原生实测：拒后同会话换 `always_allow` 重做成功、会话 ID 不变（`deny-then-ask/e1.log`）
-- [ ] 9.3 测试与冒烟：runner 单测覆盖允许、拒绝、无人应答、等待时停止、重做轮不再询问、Windows 参数；冒烟新增询问用例（自动应答允许与拒绝）
+  - 模拟 CLI 经真实 bridge 与审批邮箱验证首轮正常退出后询问、同 ID 重做、跨轮工具步骤编号、无回复和无效决定收尾。等待时停止保留原结果，Host 仅在收到停止证据且自然清理进程范围后记录用户停止。
+- [x] 9.3 测试与冒烟：runner 单测覆盖允许、拒绝、无人应答、等待时停止、重做轮不再询问、Windows 参数；冒烟新增询问用例（自动应答允许与拒绝）
+  - `ask-allow`、`ask-deny` 随所有平台默认用例运行；Windows 改为删除夹具目录，macOS/Linux 设 `DOUBAO_SMOKE_ASK_DELETE=1` 可跑同一删除变体。使用 `WorkerRuntime.setApprovalHandler` 应答；仅在冒烟 bridge 预加载 Node 进程观察器，记录实际子进程的权限参数与恢复 ID。macOS 使用模拟可执行文件单独跑通脚本：允许 1 次审批、2 个进程、同会话、目标文件内容正确；拒绝 1 次审批、1 个进程、文件不存在、结果含清单；两个 Worker 均为 completed。
+  - 本 worktree 验证：`corepack pnpm exec vitest run tests/native-doubao.test.ts` 41 条通过；连同停止、目录集成、设置页、权限、i18n、审批转交与 bridge 时限共 8 个测试文件 499 条通过。`corepack pnpm build:preview` 通过；将隔离包的 Typert 声明复制到本 worktree 被忽略的 `lib/` 后，`corepack pnpm typecheck` 通过。`corepack pnpm lint` 为 0 错误、334 条既有警告，逐文件比对未新增。`corepack pnpm smoke:doubao --help`、OpenSpec 严格校验通过。23 个改动文件的 Prettier 检查有 10 个存量不通过，文件名单与修改前一致，其余 13 个通过。
 - [ ] 9.4 真实验收：macOS 越界写入与危险操作的允许/拒绝；Windows 危险操作的允许/拒绝；Desktop 提问卡片与子会话审批面板各一次
-- [ ] 9.5 文档：`doc/protocols/doubao-protocol.md`、README、`doc/usage-details*.md` 的第一档说明改为「询问」
+  - 2026-11-24 macOS（豆包 2.37.2）真实冒烟，越界写入：`ask-allow`、`ask-deny` 通过（`cliworker-now-test/test/2026-11-24-doubao-acceptance/ask-level/run-rOHzvX`）。允许时首轮 `ask_always`、第二个进程 `--resume <同一会话> --permission-mode always_allow`，工作区外文件内容正确；拒绝时只有 1 个进程、文件不存在、结果附被拒清单。
+  - 同日 macOS 危险操作（`DOUBAO_SMOKE_ASK_DELETE=1`，`rm -rf junk`）：`ask-allow`、`ask-deny` 通过（同目录 `run-aA8klK`、`mac-ask-delete.log`）。允许后同会话重做删除，拒绝后 `junk` 保留。豆包对同一危险操作有时给出两条不带调用 ID 的拒绝说明（一条带工具名、一条不带），无法可靠合并，此时审批摘要计为 2 项。
+  - 首次真实冒烟发现越界写入被拒时，同一操作的被拒命令与豆包拒绝说明各列一行、计为 2 项；已改为分「被拒命令」「豆包的拒绝说明」两组列出，项数取两组较大者，带调用 ID 的说明并入对应命令，补单测。
+  - 同日 Windows（豆包 2.38.1，装在 D 盘）经插件运行时真实冒烟：`marker`、`ask-allow`、`ask-deny`、`stop` 通过（`cliworker-now-test/test/2026-11-24-doubao-windows/doubao-smoke-ask/run-htZymf`、`win-smoke-ask.log`）。首轮 `ask_risky` 拒绝删除 `junk`，允许后同会话 `always_allow` 重做删除，拒绝后目录保留；停止仍按 7.3 记为「停止未经豆包确认」。
+  - Codex（gpt-6.2-sol high）审查提出 4 项并已修复：获批重做被停止时保留首轮正文与清单、仅终态给出的重做答复另起一段、同一命令多个调用 ID 合并计数、审批帧与结果帧按 `maxLineBytes` 裁剪清单。修复后 9 个关联测试文件 504 条通过、lint 0 错误；macOS 越界写入 `ask-allow`、`ask-deny` 重跑通过，审批摘要计为 1 项（`ask-level/run-oEYd0w`、`mac-ask-fixed.log`）。
+  - Desktop 提问卡片与子会话审批面板待验收；Linux 实机见 7.4。
+- [x] 9.5 文档：`doc/protocols/doubao-protocol.md`、README、`doc/usage-details*.md` 的第一档说明改为「询问」
+  - 中英文 README、使用细节、协议第 4 节及设计说明已更新。早期探测和验收段落保留当时的档位名。

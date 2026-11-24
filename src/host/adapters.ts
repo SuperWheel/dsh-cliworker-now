@@ -399,9 +399,9 @@ export function validatePreference(preference: Preference, catalog: Catalog): vo
   if (cliOf(preference) !== catalog.cli) throw new Error('CLI 配置不匹配')
   resolveModel(preference, catalog.models)
 }
-export function doubaoPermissionArguments(mode: TaskMode, access?: NativeAccess): string[] {
+export function doubaoPermissionArguments(mode: TaskMode, access?: NativeAccess, platform: NodeJS.Platform = process.platform): string[] {
   if (mode === 'plan') throw new Error('豆包 CLI 不支持规划模式')
-  if (access === 'read-only') return ['--permission-mode', 'ask_always']
+  if (access === 'read-only') return ['--permission-mode', platform === 'win32' ? 'ask_risky' : 'ask_always']
   return access === 'danger-full-access' ? ['--dangerously-bypass-approvals-and-sandbox'] : ['--permission-mode', 'always_allow']
 }
 

@@ -618,12 +618,12 @@ it('模拟：TRAE 仅可查看下未选档派遣按询问档运行，三档与�
   expect(f.backend.spawn).not.toHaveBeenCalled()
 })
 
-it('Doubao refuses inherited read-only and admits a saved Workspace only level (simulated)', async () => {
+it('Doubao refuses inherited read-only and admits a saved Ask level (simulated)', async () => {
   const f = await fixture('doubao')
   setSandboxMode(f.parent.session, 'read-only')
-  expect(() => f.service['host'].assertAccessSupported(f.parent, 'doubao', undefined)).toThrow('「仅工作区」会自动执行')
+  expect(() => f.service['host'].assertAccessSupported(f.parent, 'doubao', undefined)).toThrow('「询问」档也会直接执行')
   expect(await f.read()).toMatchObject({
-    options: [{ name: '仅工作区' }, { name: '自动审批' }, { name: '完全权限' }],
+    options: [{ name: '询问' }, { name: '自动审批' }, { name: '完全权限' }],
     plan: { supported: false },
   })
   const saved = await f.save('ask')

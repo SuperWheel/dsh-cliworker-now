@@ -1,17 +1,19 @@
 import { expect, it } from 'vitest'
-import { promisify } from 'node:util'
-import { execFile } from 'node:child_process'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { createInterface } from 'node:readline'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { prepareNativeWorker } from '../src/host/native-worker.ts'
+import { BridgeProtocol } from '../src/host/bridge-protocol.ts'
 import { DEFAULT_CONFIG } from '../src/host/process.ts'
-import type { Preference } from '../src/shared/types.ts'
-import type { NativeAccess } from '../src/host/native-approval-policy.ts'
+import type { Preference, WorkerEvent } from '../src/shared/types.ts'
+import type { NativeAccess, NativeApprovalDecision } from '../src/host/native-approval-policy.ts'
 import { workerArguments } from '../src/host/adapters.ts'
 import { doubaoPrompt } from '../src/host/native-doubao.mjs'
 import { foldEvents } from '../src/shared/types.ts'
 
-// SIMULATED stream-json fixtures only. IDs, tool output, model choices and paths are invented.
+// 模拟 stream-json 夹具，使用虚构的 ID、工具输出、模型和路径。
 const pref = { cli: 'doubao', model: 'sim-model', effort: 'high' } as const
 const config = {
   prompt: 'one argument\n"$(sim)"',
@@ -57,18 +59,17 @@ const output = (tool_use_id: string, text: string, is_error = false) => ({
   message: { content: [{ type: 'tool_result', tool_use_id, is_error, content: [{ type: 'text', text }] }] },
 })
 
-const exec = promisify(execFile)
 const fixture = `#!/usr/bin/env node
-import { fstatSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, fstatSync, readFileSync } from 'node:fs'
 import { setImmediate } from 'node:timers/promises'
 import { once } from 'node:events'
-writeFileSync('sim-argv', JSON.stringify(process.argv.slice(2)))
+appendFileSync('sim-argv', JSON.stringify(process.argv.slice(2)) + '\\n')
 // Simulated: real Doubao 2.37.2 refuses a socket stdin (Node's POSIX stdio pipes are socket pairs).
 if (fstatSync(0).isSocket()) {
   process.stderr.write('internal_error: 无法连接标准输入，任务未启动。请重试\\n详细原因：stdin must be a terminal, pipe or regular file\\n')
   process.exit(1)
 }
-const { stdout, stderr, exitCode } = JSON.parse(readFileSync('sim-wire', 'utf8'))
+const { stdout, stderr, exitCode } = JSON.parse(readFileSync(process.argv.includes('--resume') && process.argv.includes('always_allow') && existsSync('sim-retry') ? 'sim-retry' : 'sim-wire', 'utf8'))
 for (const [text, pipe] of [[stdout, process.stdout], [stderr, process.stderr]]) {
   const bytes = Buffer.from(text)
   // Distinct writes can cut through a UTF-8 character or diagnostic prefix.
@@ -88,7 +89,11 @@ async function simulate(
     stderr?: string
     conversationId?: string
     effort?: Preference['effort']
+    retry?: unknown[]
+    approvalDeadlineMs?: number
+    answer?: NativeApprovalDecision
     access?: NativeAccess
+    maxLineBytes?: number
   } = {},
 ) {
   const root = resolve('.test-data')
@@ -106,6 +111,15 @@ async function simulate(
         exitCode,
       }),
     )
+    if (options.retry)
+      writeFileSync(
+        join(project, 'sim-retry'),
+        JSON.stringify({
+          stdout: options.retry.map((row) => JSON.stringify(row)).join('\n'),
+          stderr: '',
+          exitCode: 0,
+        }),
+      )
     const preference = { ...pref, effort: options.effort ?? pref.effort }
     const argv = workerArguments(
       program,
@@ -131,22 +145,45 @@ async function simulate(
         conversationId: options.conversationId,
         access: options.access,
       },
-      { ...DEFAULT_CONFIG, ...config },
+      {
+        ...DEFAULT_CONFIG,
+        ...config,
+        maxLineBytes: options.maxLineBytes ?? config.maxLineBytes,
+        ...(options.approvalDeadlineMs ? { timeoutMs: options.approvalDeadlineMs } : {}),
+      },
     )
-    const { stdout, stderr } = await exec(launch.argv[0]!, launch.argv.slice(1), {
+    const bridge = spawn(launch.argv[0]!, launch.argv.slice(1), {
       cwd: project,
       env: { ...process.env, ...launch.env },
+      stdio: ['ignore', 'pipe', 'pipe'],
       timeout: 10000,
     })
+    const closed = once(bridge, 'close')
+    let stderr = ''
+    bridge.stderr.on('data', (chunk) => {
+      stderr += chunk
+    })
+    const frames = []
+    for await (const line of createInterface({ input: bridge.stdout })) {
+      const frame = JSON.parse(line)
+      frames.push(frame)
+      if (frame.type === 'approval' && !options.approvalDeadlineMs)
+        await launch.answerApproval!(frame.id, options.answer ?? { decision: 'deny', source: 'unavailable' })
+    }
+    expect(await closed).toEqual([0, null])
     expect(stderr).toBe('')
-    const frames = stdout
-      .trim()
-      .split('\n')
-      .map((line) => JSON.parse(line))
     const audit = join(project, 'sim-argv')
+    const calls: string[][] = existsSync(audit)
+      ? readFileSync(audit, 'utf8')
+          .trimEnd()
+          .split('\n')
+          .map((row) => JSON.parse(row))
+      : []
     return {
       project,
-      args: existsSync(audit) ? JSON.parse(readFileSync(audit, 'utf8')) : undefined,
+      calls,
+      args: calls[0],
+      approvals: frames.filter((frame) => frame.type === 'approval').map((frame) => frame.request),
       frames,
       events: frames.filter((f) => f.type === 'event').map((f) => f.event),
       result: frames.at(-1),
@@ -158,7 +195,7 @@ async function simulate(
 }
 
 it.each([
-  ['read-only', ['--permission-mode', 'ask_always']],
+  ['read-only', ['--permission-mode', process.platform === 'win32' ? 'ask_risky' : 'ask_always']],
   ['workspace-write', ['--permission-mode', 'always_allow']],
   ['danger-full-access', ['--dangerously-bypass-approvals-and-sandbox']],
 ] as const)(
@@ -463,6 +500,286 @@ it.each([
   for (const prefix of [[init], []]) {
     const { result } = await simulate([...prefix, error(code, message)], Number(exit))
     expect(result).toMatchObject({ status: 'ERROR', error: expect.stringContaining(message) })
-    if (!prefix.length) expect(result.error).toContain('缺少 system/init')
+    if (!prefix.length && code === 'invalid_arguments') {
+      expect(result.error).toContain('此平台的豆包 CLI 不支持所选权限档')
+      expect(result.error).not.toContain('缺少 system/init')
+    } else if (!prefix.length) expect(result.error).toContain('缺少 system/init')
   }
+})
+
+// A sandbox refusal has a tool pair. A dangerous operation can appear only as a
+// Chinese question in permission_denials (no tool_use or tool_use_id).
+const refused = [
+  init,
+  assistant({ type: 'tool_use', name: 'Bash', id: 'sim-write', input: { command: 'sim-outside-write' } }),
+  output('sim-write', 'User rejected sandbox escalation for Bash command', true),
+  {
+    ...success,
+    permission_denials: [
+      { tool_use_id: 'sim-write', tool_name: 'Bash', prompt: '是否允许写入？' },
+      { tool_name: 'Bash', prompt: '是否允许删除 junk 目录？' },
+      { tool_name: 'Bash', prompt: '是否允许删除 junk 目录？' },
+    ],
+  },
+]
+
+it('shows a terminal-only retry reply in its own segment after a streamed first turn', async () => {
+  const first = '模拟首轮正文'
+  const retry = '模拟重做正文'
+  const { frames } = await simulate(
+    [...refused.slice(0, -1), delta(first), { ...refused.at(-1), result: { type: 'text', content: first } }],
+    0,
+    {
+      access: 'read-only',
+      answer: { decision: 'allow-once', source: 'user' },
+      retry: [init, { ...success, result: { type: 'text', content: retry } }],
+    },
+  )
+  const events: WorkerEvent[] = []
+  const protocol = new BridgeProtocol(
+    (event) =>
+      events.push({ ...event, seq: events.length, runId: 'sim-run', time: '2026-11-24T00:00:00.000Z' }),
+    () => {},
+    config.maxLineBytes,
+  )
+  for (const frame of frames) protocol.feed(JSON.stringify(frame) + '\n')
+  protocol.end()
+  const rows = foldEvents(events, undefined, 'doubao').filter((row) => row.kind === 'assistant')
+  expect(protocol.result?.response).toBe(retry)
+  expect(rows.map((row) => row.text)).toEqual([first, retry])
+})
+
+it('asks once after both kinds of denial, resumes the observed ID, and finishes with the retry result', async () => {
+  const { calls, approvals, result, project, events } = await simulate(refused, 0, {
+    access: 'read-only',
+    effort: 'low',
+    answer: { decision: 'allow-once', source: 'user' },
+    retry: [
+      init,
+      assistant({ type: 'text', text: '模拟重做' }),
+      {
+        ...success,
+        result: { type: 'text', content: '模拟重做' },
+        permission_denials: [{ tool_name: 'Bash', prompt: '模拟重做被拒' }],
+      },
+    ],
+  })
+  expect(approvals).toHaveLength(1)
+  expect(approvals[0]).toMatchObject({
+    kind: 'permission',
+    allowSession: false,
+    summary: expect.stringContaining('2 项'),
+  })
+  for (const text of [
+    '本轮已经结束',
+    '绕开或放弃',
+    '整轮都会自动放行',
+    'Windows',
+    'sim-outside-write',
+    '是否允许删除 junk 目录？',
+  ])
+    expect(approvals[0].detail).toContain(text)
+  expect(calls).toHaveLength(2)
+  const list = '被拒命令\n- Bash sim-outside-write\n豆包的拒绝说明\n- Bash 是否允许删除 junk 目录？'
+  expect(calls[1]).toEqual([
+    '-C',
+    project,
+    '--resume',
+    init.session_id,
+    '-p',
+    doubaoPrompt({
+      project,
+      prompt:
+        '用户已批准你上一轮被拒绝的以下操作，请只重做这些操作，不要做其他改动，完成后报告结果。\n' + list,
+    }),
+    '--model',
+    pref.model,
+    '--effort',
+    'low',
+    '--permission-mode',
+    'always_allow',
+    '--output-format',
+    'stream-json',
+  ])
+  expect(events.filter((e) => e.kind === 'assistant')[0].step).toBeGreaterThan(
+    events.find((e) => e.kind === 'tool').step,
+  )
+  expect(result).toMatchObject({
+    status: 'SUCCESS',
+    response: '模拟重做\n\n被豆包拒绝的操作\n- Bash 模拟重做被拒',
+  })
+})
+
+it.each(['user', 'unavailable', 'invalid'] as const)(
+  'keeps the first result without retry for denial from %s',
+  async (source) => {
+    const { calls, approvals, result } = await simulate(refused, 0, {
+      access: 'read-only',
+      answer: { decision: 'deny', source },
+    })
+    expect(approvals).toHaveLength(1)
+    expect(calls).toHaveLength(1)
+    expect(result).toMatchObject({
+      status: 'SUCCESS',
+      response:
+        '模拟正文\n\n被豆包拒绝的操作\n被拒命令\n- Bash sim-outside-write\n豆包的拒绝说明\n- Bash 是否允许删除 junk 目录？',
+    })
+  },
+)
+
+it.each(['workspace-write', 'danger-full-access'] as const)(
+  'never asks at %s even with native denials',
+  async (access) => {
+    const { approvals, calls } = await simulate(refused, 0, { access })
+    expect(approvals).toEqual([])
+    expect(calls).toHaveLength(1)
+  },
+)
+
+it('asks only after an otherwise successful ask turn with a native denial', async () => {
+  for (const [records, code] of [
+    [[init, tool('sim-1', 'Bash'), output('sim-1', 'ordinary tool failure', true), success], 0],
+    [refused, 1],
+    [[...refused.slice(0, -1), error('internal_error', '模拟错误')], 1],
+  ] as const) {
+    const { approvals, calls } = await simulate([...records], code, { access: 'read-only' })
+    expect(approvals).toEqual([])
+    expect(calls).toHaveLength(1)
+  }
+})
+
+it('checks the retry init against the approved session', async () => {
+  const { approvals, calls, result } = await simulate(refused, 0, {
+    access: 'read-only',
+    answer: { decision: 'allow-once', source: 'user' },
+    retry: [{ ...init, session_id: 'sim-other' }],
+  })
+  expect(approvals).toHaveLength(1)
+  expect(calls).toHaveLength(2)
+  expect(result.error).toContain('续聊会话 ID 不一致')
+})
+
+it('counts a rejected command and its ID-less explanation as one operation', async () => {
+  // Shape observed from doubao 2.37.2: the escalation denial repeats the command as a prompt without tool_use_id.
+  const { approvals } = await simulate(
+    [
+      init,
+      assistant({ type: 'tool_use', name: 'Bash', id: 'sim-write', input: { command: 'sim-outside-write' } }),
+      output('sim-write', 'User rejected sandbox escalation for Bash command', true),
+      {
+        ...success,
+        permission_denials: [{ tool_name: 'Bash', prompt: '模拟：需要写入工作区外文件，是否允许？' }],
+      },
+    ],
+    0,
+    { access: 'read-only' },
+  )
+  expect(approvals).toHaveLength(1)
+  expect(approvals[0].summary).toContain('有 1 项操作被拒')
+  expect(approvals[0].detail).toContain(
+    '被拒命令\n- Bash sim-outside-write\n豆包的拒绝说明\n- Bash 模拟：需要写入工作区外文件',
+  )
+})
+
+it('uses every call ID for the same rejected command when deduplicating terminal denials', async () => {
+  const command = 'sim-outside-write'
+  const { approvals, calls } = await simulate(
+    [
+      init,
+      ...['sim-first', 'sim-alias'].flatMap((id) => [
+        assistant({ type: 'tool_use', name: 'Bash', id, input: { command } }),
+        output(id, 'User rejected sandbox escalation for Bash command', true),
+      ]),
+      {
+        ...success,
+        permission_denials: [
+          { tool_use_id: 'sim-first', tool_name: 'Bash', prompt: '模拟：允许写入吗？' },
+          { tool_use_id: 'sim-alias', tool_name: 'Bash', prompt: '模拟：允许再次写入吗？' },
+        ],
+      },
+    ],
+    0,
+    { access: 'read-only', answer: { decision: 'allow-once', source: 'user' }, retry: [init, success] },
+  )
+  expect(approvals).toHaveLength(1)
+  expect(approvals[0].summary).toContain('有 1 项操作被拒')
+  expect(approvals[0].detail.split('\n\n').at(-1)).toBe(`- Bash ${command}`)
+  expect(calls).toHaveLength(2)
+  expect(calls[1]?.[calls[1].indexOf('-p') + 1]?.split('\n').slice(3)).toEqual([`- Bash ${command}`])
+})
+
+it.each(['x', '"', '界'])(
+  'bounds serialized approval and result frames with %s in rejected commands',
+  async (char) => {
+    const records = Array.from({ length: 4 }, (_, i) => {
+      const id = `sim-${i}`
+      const prefix = `sim-command-${i} `
+      const command = prefix + char.repeat(Math.floor((240 - prefix.length) / Buffer.byteLength(char)))
+      return [
+        assistant({ type: 'tool_use', name: 'Bash', id, input: { command } }),
+        output(id, 'User rejected sandbox escalation for Bash command', true),
+      ]
+    }).flat()
+    const { frames, approvals, calls, result } = await simulate([init, ...records, success], 0, {
+      access: 'read-only',
+      maxLineBytes: 1024,
+    })
+    expect(approvals).toHaveLength(1)
+    expect(approvals[0].summary).toContain('有 4 项操作被拒')
+    expect(approvals[0].detail).toMatch(/整轮都会自动放行[\s\S]*sim-command-0[\s\S]*仅列出前 \d 项/)
+    expect(calls).toHaveLength(1)
+    expect(result.status).toBe('SUCCESS')
+    expect(result.response).toMatch(
+      /^模拟正文\n\n被豆包拒绝的操作\n- Bash sim-command-0[\s\S]*仅列出前 \d 项/,
+    )
+    for (const frame of frames)
+      expect(Buffer.byteLength(JSON.stringify(frame) + '\n')).toBeLessThanOrEqual(1024)
+  },
+)
+
+it('keeps the complete reply when the result frame only has room to mark omitted denials', async () => {
+  const reply = '模拟首轮\n' + '"'.repeat(400)
+  const operation = '模拟被拒操作' + 'x'.repeat(200)
+  const { approvals, result } = await simulate(
+    [
+      init,
+      {
+        ...success,
+        result: { type: 'text', content: reply },
+        permission_denials: [{ tool_name: 'Bash', prompt: operation }],
+      },
+    ],
+    0,
+    { access: 'read-only', maxLineBytes: 1024 },
+  )
+  expect(approvals[0].detail).toContain(operation)
+  expect(result).toMatchObject({
+    status: 'SUCCESS',
+    response: `${reply}\n\n被豆包拒绝的操作\n…（清单已截断）`,
+  })
+})
+
+it('bounds the approval list and distinguishes operations with the same clipped prefix', async () => {
+  const prompts = Array.from({ length: 10 }, (_, i) => '模拟'.repeat(70) + i)
+  const { approvals, calls } = await simulate(
+    [init, { ...success, permission_denials: prompts.map((prompt) => ({ tool_name: 'Bash', prompt })) }],
+    0,
+    { access: 'read-only' },
+  )
+  expect(approvals).toHaveLength(1)
+  expect(approvals[0].summary).toContain('10 项')
+  expect(approvals[0].detail.match(/^- Bash /gm)).toHaveLength(8)
+  expect(approvals[0].detail).toContain('仅列出前 8 项')
+  expect(approvals[0].detail.length).toBeLessThan(4000)
+  expect(calls).toHaveLength(1)
+})
+
+it('reports a bridge deadline while awaiting an answer as a timeout', async () => {
+  const { approvals, calls, result } = await simulate(refused, 0, {
+    access: 'read-only',
+    approvalDeadlineMs: 1500,
+  })
+  expect(approvals).toHaveLength(1)
+  expect(calls).toHaveLength(1)
+  expect(result).toMatchObject({ status: 'ERROR', error: 'Native task timed out' })
 })

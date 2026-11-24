@@ -36,7 +36,7 @@ const holdIdle = (message, id) => {
 }
 const stop = () => {
   if (controller.signal.aborted) return
-  controller.abort(new Error('任务已停止'))
+  controller.abort((cli === 'doubao' && error) || new Error('任务已停止'))
   emergency = setTimeout(() => {
     void io?.stopChildren().catch(() => {
       process.exitCode = 1

@@ -22,7 +22,7 @@
 | 层 | 位置 | 内容 |
 | --- | --- | --- |
 | 共享 | `src/shared/types.ts` | `CLI_IDS` 追加 `doubao`，`CLI_LABELS.doubao = '豆包 CLI'`，短名 `doubao` |
-| 共享 | `src/shared/worker-permissions.ts` | `LEVELS.doubao`：「仅工作区」「自动审批」「完全权限」三档的豆包专属文案；`workerPlanSupported` 返回 false |
+| 共享 | `src/shared/worker-permissions.ts` | `LEVELS.doubao`：「询问」「自动审批」「完全权限」三档的豆包专属文案；`workerPlanSupported` 返回 false |
 | 共享 | `src/shared/conversation-features.ts` | 不支持分支（没有原生 fork）、不支持运行中引导；`expectedTransport` |
 | 共享 | `src/shared/account-links.ts` | 单账号；扫码登录不打开浏览器链接 |
 | Host | `src/host/routing.ts` | 别名 |

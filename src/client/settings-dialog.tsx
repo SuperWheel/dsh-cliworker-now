@@ -1295,7 +1295,7 @@ function CliSettings({
                 <p className="cwn-cli-subtitle">{t(DOUBAO_CLOUD_TOOLS_NOTICE)}</p>
                 <p className="cwn-cli-subtitle">{t('不支持规划模式、对话分支和运行中引导')}</p>
                 <p className="cwn-cli-subtitle">
-                  {t('第一档权限为「{level}」，越出沙箱的操作会被豆包拒绝，不会询问', { level: t('仅工作区') })}
+                  {t('「询问」档在本轮结束后询问被拒操作，允许后在同一会话以自动审批重做')}
                 </p>
               </>
             ) : (

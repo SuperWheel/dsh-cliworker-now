@@ -2205,7 +2205,7 @@ export class WorkerRuntime {
         task.approvals?.abort(new UserStoppedError())
         const delivered = Promise.resolve().then(() => task.nativeStop?.()).catch(() => undefined)
         if (worker.transport === 'doubao-stream-v1') {
-          // Mailbox delivery only requests SIGINT. Leave the bridge alive to read cancelled + exit 130.
+          // Mailbox delivery only requests SIGINT. Keep the bridge alive for native cancellation or confirmation that approval waited after exit.
           // Allow the child's signal/kill grace and the Host's subsequent range check.
           const fallback = setTimeout(() => task.controller.abort(new UserStoppedError()), 7000)
           void task.done.finally(() => clearTimeout(fallback)).catch(() => undefined)
@@ -2527,7 +2527,7 @@ export class WorkerRuntime {
     const expectedConversation = worker.conversationId
     const nativeTransport = usesNativeBridge(worker)
     const doubao = worker.transport === 'doubao-stream-v1'
-    let doubaoCancelled = false
+    let doubaoStopConfirmed = false
     let forcedCleanup = false
     // The native bridge renews its own idle window; other transports are timed on their output here.
     let idleHolds = 0
@@ -2933,8 +2933,9 @@ export class WorkerRuntime {
       completed = true
       controller.signal.throwIfAborted()
       protocol.end()
-      doubaoCancelled = doubao && outcome.exitCode === 0 && protocol.result?.status === 'ERROR' &&
-        protocol.result.error === '豆包 CLI 已确认取消'
+      doubaoStopConfirmed = doubao && outcome.exitCode === 0 && protocol.result?.status === 'ERROR' &&
+        (protocol.result.error === '豆包 CLI 已确认取消' ||
+          (task.nativeStopRequested === true && protocol.result.error === '豆包 CLI 已退出，等待审批时停止'))
       // A bridge that ended on its own timer stops the turn like the Host timer does.
       const expired =
         protocol instanceof BridgeProtocol && protocol.result?.status === 'ERROR'
@@ -3058,12 +3059,12 @@ export class WorkerRuntime {
     let error: string | undefined
     let interruptionReason: Worker['interruptionReason']
     const doubaoStop = doubao && spawned &&
-      (doubaoCancelled || task.nativeStopRequested || controller.signal.reason instanceof UserStoppedError)
+      (doubaoStopConfirmed || task.nativeStopRequested || controller.signal.reason instanceof UserStoppedError)
     if (this.blocked) {
       status = 'failed'
       error = doubaoStop ? `停止未经豆包确认：${this.blocked}` : this.blocked
     } else if (doubaoStop && !releaseFailed) {
-      if (doubaoCancelled && quiescent && !forcedCleanup) {
+      if (doubaoStopConfirmed && quiescent && !forcedCleanup) {
         status = 'interrupted'
         interruptionReason = 'user'
       } else {

@@ -1762,5 +1762,5 @@ agy 的 `run_command` 带必填参数 `WaitMsBeforeAsync`，命令超过该时�
 
 - 采用官方 `@bytedance/doubao-cli` 2.37.2 及以上版本，以 `-p --output-format stream-json` 接入，持久标记为 `doubao-stream-v1`。2026-11-22 在 macOS 验证个人账号可用，并取得真实会话 ID 与结构化事件。程序发现归一到原安装主程序，模型和强度使用原生动态目录。
 - 通道评估排除了 Fullstop000/doubao-cli 的私有接口、dsh-doubao-painter 的桌面 CDP 通道和 ai4j 的火山方舟 API。官方远程派发服务也超出 Worker 的进程生命周期。
-- 第一档「仅工作区」映射 `ask_always`。默认沙箱允许工作区内的改动、命令和联网。工作区外写入被拒绝，豆包自行判断是否申请沙箱升级，所有升级请求均直接拒绝，无逐次询问。2026-11-24 20:30 实测以 `sandbox_permissions: use_default` 联网成功。其余档位对应 `always_allow` 和原生绕过参数。不支持规划模式，云端工具过程在事件流中不可见。
+- 第一档「询问」由 Host 按平台映射：macOS/Linux 用 `ask_always`，Windows 用 `ask_risky`。工作区内的改动和命令可直接执行，Windows 也不拦截工作区外写入。本轮正常退出后一次询问被拒操作，允许后在同一会话以 `always_allow` 重做，整轮自动放行。其余两档对应 `always_allow` 和原生绕过参数。不支持规划模式，云端工具过程在事件流中不可见。
 - runner 每轮在提示词中明确项目工作目录，避免豆包把工作区理解为原生会话目录。收到 `tool_use` 时结束尚未完成的正文块。后续增量与完整消息对齐时忽略前导空白，仍不匹配时记诊断，最终答复取成功终态的 `result.content`。见 [豆包 CLI 原生协议](protocols/doubao-protocol.md)与[变更设计](../openspec/changes/v0.9.4-doubao-cli-leeyl/design.md)。

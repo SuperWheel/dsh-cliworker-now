@@ -78,8 +78,8 @@ const LEVELS: Partial<Record<CliId, { ask?: typeof ASK; auto: typeof AUTO; full?
   hermes: { auto: AUTO },
   doubao: {
     ask: {
-      name: '仅工作区',
-      description: '工作区内的改动和命令由豆包直接执行；写入工作区外的文件等需要越出沙箱的操作会被豆包拒绝，不会询问你。豆包默认沙箱内可以联网。',
+      name: '询问',
+      description: '豆包直接执行工作区内的改动和命令。需要确认的操作会在本轮被拒绝，包括删除、下载并执行，以及在 macOS 上写入工作区外的文件。Windows 版没有沙箱，工作区外写入会直接执行。本轮结束后会列出被拒操作并询问你。允许后在同一会话重做，重做的整轮都会自动放行。',
     },
     auto: {
       name: '自动审批',
@@ -136,7 +136,8 @@ export const askRunsAsPlan = (cli: CliId): boolean => cli === 'antigravity'
 /**
  * Whether a Worker without its own level may run while the parent is 仅可查看.
  * Hermes has no first item. Antigravity cannot relay approval requests. The
- * first levels of Kimi and Doubao allow workspace edits without a prompt.
+ * first level of Kimi allows workspace edits. Doubao asks only after a turn
+ * and can already have run workspace edits and commands.
  */
 export const runsUnderViewOnly = (cli: CliId): boolean =>
   !!LEVELS[cli]?.ask && cli !== 'kimi' && cli !== 'antigravity' && cli !== 'doubao'
