@@ -54,7 +54,7 @@
 - [x] 3.1 `adapters.ts`：启动器归一、包名核对（排除社区 `doubao-cli`）、版本不低于 2.37.2、`DOUBAO_CLI_NO_UPDATE_CHECK=1`
   - 已实现，验证见 3.5 下的证据（同一批类型检查与测试）
 - [x] 3.2 Windows 发现线索（`%LOCALAPPDATA%\doubao_cli\app`、npm `.cmd` shim）
-  - 代码与模拟夹具单测：`%LOCALAPPDATA%\doubao_cli\app\current\doubao.exe` 与 npm `.cmd`；Windows 实机见 7.3（未执行）
+  - 代码与模拟夹具单测：`%LOCALAPPDATA%\doubao_cli\app\current\doubao.exe` 与 npm `.cmd`；Windows 实机见 7.3（插件运行时真实用例已通过）
 - [x] 3.3 `accounts.ts`：`auth status --verify` 解析，原生终端登录与退出；不解析、不保存用户 ID 和设备 ID
   - 已实现，验证见 3.5 下的证据（同一批类型检查与测试）
 - [x] 3.4 账号绑定指纹（只用文件元数据）
@@ -126,7 +126,15 @@
   - 续聊：在 Worker 窗口续聊改为 `DESKTOP_7c41e9_FOLLOWUP`，沿用同一会话 ID，第一次 Write 因未先读被豆包判失败并如实显示，随后 Read、Write、Bash 完成，文件内容已更新
   - 停止：切到「仅工作区」后发 `sleep 90 && echo done > doubao-stop-check.txt`，进程参数含 `--permission-mode ask_always`；sleep 运行中点停止，界面「已停止」，Worker 状态 interrupted，没有残留的豆包或 sleep 进程，目标文件未生成；主 Agent 识别为手动停止，只读核查后未续派
   - 证据：`/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-11-24-doubao-acceptance/desktop-main-a777438/`（Worker 记录、事件、原始帧与产物，已核对不含用户 ID 与设备 ID）；验收后退出 Desktop 并用 `open -a` 正常重新打开
-- [ ] 7.3 Windows（未执行：待安排远程环境）
+- [ ] 7.3 Windows（部分完成：插件运行时真实用例通过；「仅工作区」在 Windows 不可用，处理方案待用户确认；Windows Desktop 界面未测）
+  - 2026-11-24 环境：Win11 测试机，豆包 2.37.2 按用户要求装在 D 盘（本体 `D:\Software\doubao-cli\doubao_cli`，C 盘 `%LOCALAPPDATA%\doubao_cli` 为指向它的目录联接；npm 启动器 `--prefix D:\Software\doubao-cli\npm`）。Windows 直连 CDN 13 分钟卡在 126MB，改在 Mac 断点续传下载官方 win-x64 包，sha256 与 artifacts.json 一致（76f4ee62…），放进 `app\downloads\<sha256>` 由安装脚本校验后使用。用户本人扫码登录（`doubao login --qr=png`），首次二维码过期，第二次成功。
+  - 运行方式：仓库源码（HEAD + 本次冒烟脚本改动）传到 Windows，冻结安装依赖后用 tsx 跑 `scripts/smoke-doubao.ts`，走真实 WorkerRuntime、原生桥与 dsh-subprocess-local；非 Desktop 网关。
+  - 通过：目录读取 14 个模型（run-OUAkuA、run-FIRfff）；标记、续聊同会话（run-OCVY9V）；写文件并用 `node -e` 读回、模型/强度 argv、自动审批越界写入与联网、完全权限越界写入与联网、停止（run-K11kXL，5 次模型调用，全部通过）。
+  - 停止：Windows 上 Node 的 SIGINT 等于终止进程，豆包给不出 cancelled 终态，Worker 按规格报告「停止未经豆包确认」（failed）；进程树确已结束、60 秒命令未产出 done.txt（停止后 2 分钟复查仍不存在）、无残留进程（run-pc5RpB、run-ypgZ4c）。
+  - 发现 1：豆包 2.37.2 在 Windows 拒绝 `--permission-mode ask_always`（无 system/init，result `invalid_arguments`，退出 2，「所选权限模式不可用」），插件的「仅工作区」档在 Windows 无法运行（run-8c692G）。`ask_risky` 在 Windows 没有工作区沙箱：越界写入与 curl 直接成功、permission_denials 为空（直接探测，未经插件）。顾问（Fable）建议 Windows 上不提供该档、已存该档的 Worker 启动前拒绝并提示改选、`invalid_arguments` 兜底改写报错；待用户确认后实施。
+  - 发现 2：豆包的 Bash 工具在 Windows 执行 PowerShell；冒烟脚本按平台改用 `curl.exe`、`Set-Content`、`Start-Sleep`、`node -e`，进程检查改用 CIM（命令行含提示词换行，需替换成空格）。
+  - 其他：登录后约 1 分钟内的第一次目录读取失败一次（run-6QYpUT，脚本只记阶段 `model list --json`，未复现）；一次写文件用例因模型把 `</content>` 写进文件而失败（run-OCVY9V，模型输出问题，重跑通过）。从 SSH 会话直接运行豆包会报 `overlapped stdin handles are not supported`，插件以 Node 拉起（stdin ignore 或 pipe）不受影响。
+  - 证据：`/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-11-24-doubao-windows/`（doubao-smoke/run-*、win-smoke-*.log）；官方包备份 `/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/backup/2026-11-24-doubao-cli-win/`。
 - [ ] 7.4 Linux（未执行：本项目暂无 Linux 实机验收环境）
 
 ## 8. 文档同步与归档 〔产品｜4h｜前置 7〕

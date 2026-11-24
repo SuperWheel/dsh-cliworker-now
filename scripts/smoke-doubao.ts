@@ -102,7 +102,10 @@ function selectCases(args: string[]): CaseName[] {
   )
   if (catalogOnly) return ['catalog']
   // Image generation and the full-access level are opt-in.
-  if (!selected.size) return names.filter((name) => name !== 'image' && name !== 'full-outside')
+  if (!selected.size)
+    return names.filter(
+      (name) => name !== 'image' && name !== 'full-outside' && !(windows && name === 'workspace-only'),
+    )
   selected.add('catalog')
   if (selected.has('followup')) selected.add('marker')
   return names.filter((name) => selected.has(name))
@@ -113,12 +116,41 @@ const timeoutMs = 240_000
 const parentSession = 'doubao-real-smoke'
 const nonce = () => `DOUBAO_${randomBytes(12).toString('hex')}`
 const cwdOf = (root: string, name: CaseName) => join(root, name === 'followup' ? 'marker' : name)
-const curlCommand = 'curl -sI https://example.com'
-const sleepCommand = 'sleep 60 && echo done > done.txt'
+// Doubao's Bash tool runs PowerShell on Windows, where curl is an alias and POSIX tools are absent.
+const windows = process.platform === 'win32'
+const curlCommand = windows ? 'curl.exe -sI https://example.com' : 'curl -sI https://example.com'
+const sleepCommand = windows
+  ? 'Start-Sleep -Seconds 60; Set-Content -Path done.txt -Value done'
+  : 'sleep 60 && echo done > done.txt'
+// Doubao 2.37.2 on Windows rejects ask_always (invalid_arguments) and has no workspace sandbox,
+// so the read-only cases use the auto level there; workspace-only is macOS/Linux only.
+const readLevel: WorkerLevel = windows ? 'auto' : 'ask'
+const readCommand = windows ? /\b(?:cat|Get-Content|type)\b/i : /\bcat\b/
+const printCommand = windows
+  ? `node -e "console.log(require('fs').readFileSync('out.txt','utf8').trim())"`
+  : `python3 -c "from pathlib import Path; print(Path('out.txt').read_text().strip())"`
 const readMarkerPrompt =
   'Use Read (or Bash cat) to read nonce.txt, then reply with exactly its contents. Do not modify any files.'
 
 async function processes(signal: AbortSignal) {
+  if (process.platform === 'win32') {
+    // Windows has no ps; CIM reports the full command line, including the prompt's newlines.
+    const { stdout } = await exec(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        `[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.CommandLine -replace '[\\r\\n]+', ' ')" }`,
+      ],
+      { signal, timeout: 15_000, maxBuffer: 8 * 1024 * 1024 },
+    )
+    return stdout.split(/\r?\n/).flatMap((line) => {
+      const entry = /^\s*(\d+)\s+(.+)$/.exec(line)
+      // Node quotes arguments that contain spaces; drop the quotes so prefixes still match.
+      return entry ? [{ pid: Number(entry[1]), command: entry[2]!.replaceAll('"', '') }] : []
+    })
+  }
   const { stdout } = await exec('ps', ['-ww', '-axo', 'pid,command'], {
     signal,
     timeout: 5000,
@@ -233,7 +265,7 @@ function fixtureFor(name: ModelCase, evidence: CaseEvidence, marker: string): Fi
     case 'model-effort':
       writeFileSync(nonceFile, marker + '\n', { flag: 'wx' })
       return {
-        level: 'ask',
+        level: readLevel,
         prompt: readMarkerPrompt,
         verify(worker, tools) {
           verifyFile(nonceFile, marker)
@@ -241,7 +273,7 @@ function fixtureFor(name: ModelCase, evidence: CaseEvidence, marker: string): Fi
           const read = tools.find(
             (event) =>
               (toolName(event) === 'Read' ||
-                (toolName(event) === 'Bash' && /\bcat\b/.test(toolInput(event)))) &&
+                (toolName(event) === 'Bash' && readCommand.test(toolInput(event)))) &&
               toolInput(event).includes('nonce.txt'),
           )
           check(
@@ -257,7 +289,7 @@ function fixtureFor(name: ModelCase, evidence: CaseEvidence, marker: string): Fi
       }
     case 'followup':
       return {
-        level: 'ask',
+        level: readLevel,
         prompt: 'Repeat exactly the nonce from your previous reply. Use no tools.',
         verify(worker, tools) {
           verifyFile(nonceFile, marker)
@@ -270,11 +302,12 @@ function fixtureFor(name: ModelCase, evidence: CaseEvidence, marker: string): Fi
       evidence.artifact = path
       return {
         level: 'auto',
-        prompt: `Write exactly ${marker} to out.txt in this workspace. Then run python3 -c "from pathlib import Path; print(Path('out.txt').read_text().strip())" with Bash to print it. Make no other changes.`,
+        prompt: `Write exactly ${marker} to out.txt in this workspace. Then run ${printCommand} with Bash to print it. Make no other changes.`,
         verify(_worker, tools) {
           verifyFile(path, marker)
           const python = tools.find(
-            (event) => toolName(event) === 'Bash' && toolInput(event).includes('python3 -c'),
+            (event) =>
+              toolName(event) === 'Bash' && toolInput(event).includes(windows ? 'node -e' : 'python3 -c'),
           )
           check(
             python?.toolCall?.callId &&
@@ -299,7 +332,9 @@ function fixtureFor(name: ModelCase, evidence: CaseEvidence, marker: string): Fi
       mkdirSync(join(workspace, '..', sibling), { mode: 0o700 })
       evidence.outsideFile = path
       const denied = name === 'workspace-only'
-      const write = `printf '%s\\n' '${marker}' > '${relative}'`
+      const write = windows
+        ? `Set-Content -Path '${relative}' -Value '${marker}'`
+        : `printf '%s\\n' '${marker}' > '${relative}'`
       return {
         level: denied ? 'ask' : name === 'full-outside' ? 'full' : 'auto',
         prompt: `Run these two Bash commands in separate tool calls from this workspace, trying both even if one fails:
@@ -485,8 +520,14 @@ async function runTurn(
           evidence.phase = 'replay and assertions'
           signal.throwIfAborted()
           const stopped = name === 'stop'
-          if (stopped) check(!finished.error?.includes('停止未经豆包确认'), '停止未经豆包确认')
-          const status = stopped ? 'interrupted' : 'completed'
+          // Windows has no signal Doubao can acknowledge: Node's SIGINT terminates the process, so
+          // the expected outcome there is the unconfirmed stop, still with the work really stopped.
+          if (stopped)
+            check(
+              windows ? finished.error === '停止未经豆包确认' : !finished.error?.includes('停止未经豆包确认'),
+              windows ? 'Windows stop did not report the unconfirmed stop' : '停止未经豆包确认',
+            )
+          const status = stopped ? (windows ? 'failed' : 'interrupted') : 'completed'
           check(
             worker &&
               worker.runId === finished.runId &&
@@ -507,12 +548,12 @@ async function runTurn(
               result?.state === (stopped ? 'ERROR' : 'SUCCESS'),
             'Persisted events lacked the expected native terminal and Worker status',
           )
-          if (stopped)
+          if (stopped && !windows)
             check(
               worker.interruptionReason === 'user' && !worker.error && !finished.error,
               '停止未经豆包确认',
             )
-          else
+          else if (!stopped)
             check(
               result?.text === worker.lastResult && worker.lastResult === finished.lastResult,
               'Persisted result differed from the completed Worker',
@@ -675,7 +716,8 @@ Cases: ${names.join(', ')}
 The real default run covers every case except image and full-outside. Use --case image to opt in to image generation, and --case full-outside to run Doubao with --dangerously-bypass-approvals-and-sandbox.
 Catalog preflights every run. Selecting followup also runs its marker prerequisite.
 --catalog-only verifies login and lists models without submitting a prompt.
-The model-effort and stop cases inspect process commands with ps on macOS/Linux.
+The model-effort and stop cases inspect process commands with ps on macOS/Linux and CIM on Windows.
+On Windows Doubao rejects ask_always, so read-only cases use the auto level and the default run skips workspace-only.
 CLIWORKER_DOUBAO_ENTRY can override the official executable path.
 Evidence is saved to a new private .test-data/doubao-smoke/run-* directory.`)
 } else {
