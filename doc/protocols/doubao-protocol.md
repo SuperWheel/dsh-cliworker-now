@@ -12,7 +12,7 @@
 | 查找顺序       | 手动路径 → 部署配置 `doubaoExecutable` → 自动发现记录及候选。默认查 PATH 上的 `doubao`，缺失时检查平台候选及 `<appRoot>/current`；Windows 可识别 npm `.cmd` shim |
 | 身份与版本     | npm 启动器须匹配官方包名及入口，归一到同一安装的主程序。排除社区同名 npm 包。主程序 `--version` 须返回 `doubao <x.y.z>`，最低版本为 2.37.2                       |
 
-`<appRoot>` 在 macOS 为 `~/Library/Application Support/doubao_cli/app`，Windows 为 `%LOCALAPPDATA%\doubao_cli\app`（变量未设时用 `~/AppData/Local/doubao_cli/app`），Linux 为 `$XDG_DATA_HOME/doubao_cli/app`（变量未设时用 `~/.local/share/doubao_cli/app`）。Windows、Linux 路径为实现规则，实机待验证。
+`<appRoot>` 在 macOS 为 `~/Library/Application Support/doubao_cli/app`，Windows 为 `%LOCALAPPDATA%\doubao_cli\app`（变量未设时用 `~/AppData/Local/doubao_cli/app`），Linux 为 `$XDG_DATA_HOME/doubao_cli/app`（变量未设时用 `~/.local/share/doubao_cli/app`）。Windows 路径已实机验证（包括 `%LOCALAPPDATA%\doubao_cli` 为指向其他盘的目录联接时），Linux 路径为实现规则，实机待验证。
 
 插件直接运行主程序。版本探测、账号、目录和 Worker 子进程设置 `DOUBAO_CLI_NO_UPDATE_CHECK=1`，继承宿主代理环境。「更新 CLI」在已核对的原 npm 前缀更新启动器，通过包的 `postinstall` 更新原应用目录中的主程序，再回读两者版本。无法核实 npm 归属时提示手动通过原安装更新。原安装及账号和模型缓存保留情况已有模拟验证，插件真实更新待验证。
 
@@ -66,13 +66,23 @@ stdout 按行读取 JSON。下表列出插件使用的字段。
 
 2026-11-24 20:30 验收中，`curl -sI https://example.com` 以 `sandbox_permissions: use_default` 在默认沙箱内联网成功。早前探测中的联网命令因豆包主动申请沙箱升级而被拒。是否申请升级由豆包决定。工作区外写入被拒时，工具结果的 `is_error` 为 `true`，文本以 `User rejected sandbox escalation` 开头，终态的 `permission_denials` 列出该操作，实测目标目录为空。
 
-2.37.2 的非交互模式没有审批转交通道。`ask_risky` 未映射到 Worker 档位，前置探测中曾同时放行编辑和联网。主对话为「仅可查看」且 Worker 未保存档位时，派遣被拒。豆包 CLI 不支持规划模式、会话分支及运行中引导。
+### Windows 差异（2026-11-24 实测 2.37.2 与 2.38.1）
+
+- `--permission-mode ask_always` 被拒：不输出 `system/init`，直接返回 `result` / `error_during_execution`，`error.code` 为 `invalid_arguments`，退出码 2，错误文本「所选权限模式不可用」。`--help` 仍列出该模式，与 macOS 相同。因此「仅工作区」档在 Windows 上无法运行，处理方案待定。
+- `--permission-mode ask_risky` 可运行，但没有工作区沙箱：工作区外写入和 `curl.exe` 联网直接成功，`permission_denials` 为空，工具输入为 `sandbox_permissions: use_default`。它不能充当「仅工作区」。
+- `always_allow` 与完全权限的行为与 macOS 一致。
+- 豆包的 Bash 工具在 Windows 上执行 PowerShell。`curl` 是 `Invoke-WebRequest` 的别名，需写 `curl.exe`。
+- 2.38.1 只改了 npm 启动器的更新与安装流程（运行中实例的退出确认），以上权限行为与 2.37.2 相同。
+
+  2.37.2 的非交互模式没有审批转交通道。`ask_risky` 未映射到 Worker 档位，前置探测中曾同时放行编辑和联网。主对话为「仅可查看」且 Worker 未保存档位时，派遣被拒。豆包 CLI 不支持规划模式、会话分支及运行中引导。
 
 ## 5. 停止与进程范围
 
 2026-11-24 在原生 CLI 等待长命令期间发送信号，SIGINT 退出 130，SIGTERM 退出 143，两者均返回 `result` / `error_during_execution`，`error.code` 为 `cancelled`。长命令的子进程在 2 秒内退出，预定产物未生成。独立的 `doubao --type=service` 在 15 秒内自行退出。
 
 POSIX 上，Worker 使用仅进程组的启动方式，直接启动进程而无需终端桥。插件发送 SIGINT，只有收到 `cancelled` 终态、CLI 退出码为 130 且确认本次进程组已退出时，才报告停止成功。强制结束、超时或清理无法确认时，报告「停止未经豆包确认」。共享服务由豆包自行管理，插件清理范围仅包含本次进程组。服务端生成是否停止无法从客户端观察。
+
+Windows 上 Node 发送的 SIGINT 等同终止进程，豆包给不出 `cancelled` 终态，Worker 按规则报告「停止未经豆包确认」。2026-11-24 实测（2.37.2、2.38.1）：进程树已结束，被停的 60 秒命令没有产出文件，无残留进程。
 
 ## 6. 账号与动态模型目录
 
@@ -84,5 +94,6 @@ POSIX 上，Worker 使用仅进程组的启动方式，直接启动进程而无�
 ## 7. 验证边界
 
 - macOS 2.37.2 已有原生个人账号、模型目录、事件流、同会话恢复、权限探测、进程退出与实际文件产物的记录。插件的真实账号和目录已有只读验收记录，真实 Worker 轮次、Desktop 和原地更新的进度以[任务清单](../../openspec/changes/v0.9.4-doubao-cli-leeyl/tasks.md)为准。
-- Windows、Linux 实机、额度耗尽、限流、未登录的实际报错形态，均待验证。Windows 路径与 npm shim 有模拟覆盖。
+- Windows 实机（2.37.2、2.38.1）已用插件运行时完成真实验收：目录、派遣、续聊、写文件、模型/强度、自动审批、完全权限与停止通过，「仅工作区」不可用（见第 4 节）。Windows Desktop 界面未验收。
+- Linux 实机、额度耗尽、限流、未登录的实际报错形态，均待验证。
 - 真实验收检查原生事件、退出码和实际产物。CLI 回复中的完成说明不能代替这些证据。

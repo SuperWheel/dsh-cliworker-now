@@ -134,6 +134,7 @@
   - 发现 1：豆包 2.37.2 在 Windows 拒绝 `--permission-mode ask_always`（无 system/init，result `invalid_arguments`，退出 2，「所选权限模式不可用」），插件的「仅工作区」档在 Windows 无法运行（run-8c692G）。`ask_risky` 在 Windows 没有工作区沙箱：越界写入与 curl 直接成功、permission_denials 为空（直接探测，未经插件）。顾问（Fable）建议 Windows 上不提供该档、已存该档的 Worker 启动前拒绝并提示改选、`invalid_arguments` 兜底改写报错；待用户确认后实施。
   - 发现 2：豆包的 Bash 工具在 Windows 执行 PowerShell；冒烟脚本按平台改用 `curl.exe`、`Set-Content`、`Start-Sleep`、`node -e`，进程检查改用 CIM（命令行含提示词换行，需替换成空格）。
   - 其他：登录后约 1 分钟内的第一次目录读取失败一次（run-6QYpUT，脚本只记阶段 `model list --json`，未复现）；一次写文件用例因模型把 `</content>` 写进文件而失败（run-OCVY9V，模型输出问题，重跑通过）。从 SSH 会话直接运行豆包会报 `overlapped stdin handles are not supported`，插件以 Node 拉起（stdin ignore 或 pipe）不受影响。
+  - 2.38.1 复测（用户要求，同日）：npmmirror 未同步 2.38.1，Windows npm 会把官方地址改写到镜像，改为传入 Mac 从官方源取得的 npm 包（sha512 与 registry 一致）和官方 win-x64 包（sha256 e906cae4… 与清单一致），`--prefix D:\Software\doubao-cli\npm` 原地更新，仍在 D 盘。直接探测：`ask_always` 仍 `invalid_arguments` 退出 2；`ask_risky` 仍无沙箱（越界写、联网成功）；`always_allow`、完全权限正常。插件冒烟一次跑通全部 9 项（run-3h4UM5，7 次模型调用）。另清理了首次中断安装在 C 盘 `%APPDATA%\npm` 留下的 2.37.2 启动器（29KB）和一个空暂存目录。Mac 仍为 2.37.2，未更新。
   - 证据：`/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-11-24-doubao-windows/`（doubao-smoke/run-*、win-smoke-*.log）；官方包备份 `/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/backup/2026-11-24-doubao-cli-win/`。
 - [ ] 7.4 Linux（未执行：本项目暂无 Linux 实机验收环境）
 
