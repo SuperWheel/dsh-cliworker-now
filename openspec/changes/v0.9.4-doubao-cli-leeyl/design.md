@@ -59,13 +59,19 @@
 
 | DSH 档位 | 原生参数 | 依据 |
 | --- | --- | --- |
-| 仅工作区（第一项） | `--permission-mode ask_always` | 实测（非终端）：工作区内写文件、运行本地命令直接放行；写工作区外被豆包拒绝；联网取决于豆包是否为该命令申请越出沙箱：11-24 上午探测中模型主动申请越界后 `curl` 被拒，晚间验收中模型以默认沙箱权限（`sandbox_permissions: use_default`）执行 `curl` 成功，说明默认沙箱允许联网。被拒时工具结果 `is_error: true`、正文以 "User rejected sandbox escalation" 开头，终态 `result.permission_denials` 列出被拒的工具与审批提示原文。不会询问用户 |
-| 自动审批 | `--permission-mode always_allow` | 实测：工作区外写入、`curl` 联网都直接放行，由豆包自行判断 |
+| 询问（第一项） | macOS/Linux `--permission-mode ask_always`；Windows `--permission-mode ask_risky` | macOS 实测（非终端）：工作区内写文件、运行本地命令直接放行；写工作区外、删除目录、下载并执行被拒；默认沙箱允许联网（模型主动申请越界时 `curl` 也会被拒）。被拒的越界写入为失败的工具步骤（`is_error: true`，正文以 "User rejected sandbox escalation" 开头）；被拒的危险操作不出现工具步骤，只出现在终态 `permission_denials`（只有 `tool_name`、`prompt`，2.37.2 没有 `tool_use_id`），`prompt` 是豆包写的中文问题，如「是否允许删除 junk 目录？」。Windows 2.37.2/2.38.1 以 `invalid_arguments` 拒绝 `ask_always`；`ask_risky` 拒绝删除、下载执行，工作区外写入与联网直接放行（Windows 版无沙箱）。被拒后由插件做拒后询问 |
+| 自动审批 | `--permission-mode always_allow` | 实测：工作区外写入、删除、`curl` 联网都直接放行，由豆包自行判断 |
 | 完全权限 | `--dangerously-bypass-approvals-and-sandbox` | 原生「不受限网络与文件访问」，需 DSH 完全权限确认；11-24 实测工作区外写入与 `curl` 直接执行、不申请越界；与 always_allow 在结果上都放行，未观察到更细差异 |
 
-2.37.2 没有审批转交通道（没有输入流、没有审批工具参数），做不出逐次询问。按 `worker-permission-levels`，第一项如实命名为「仅工作区」而不是「询问」；主对话为仅可查看、Worker 又没有保存档位时拒绝派遣。被拒的越界操作在 Worker 中照实显示为失败的工具步骤，并在本轮末尾汇总 `permission_denials`。
+### 决定 1：第一档改为「询问」，采用拒后询问（2026-11-24 用户确认）
 
-`ask_risky` 不映射到任何档位：11-22 实测它在非终端下放行了工作区内编辑和 `curl` 联网，判定范围不透明。
+豆包单次任务模式没有审批转交通道：前端收到需确认的交互后直接自动拒绝（"approvals are unavailable in non-interactive mode"）；前端、本体与共享服务之间是进程内通道和 Chromium Mojo 私有 IPC，桥接它们等于冒充官方前端；伪终端驱动全屏 TUI 需要刮屏，没有 stream-json，不采用（Fable 顾问调研）。
+
+可行的做法只用官方参数：本轮正常结束后，汇总终态 `permission_denials` 与被拒工具结果，经现有 `io.approval` 通道问用户一次。用户允许时，以 `--resume <会话ID> -p <只重做获批操作的提示> --permission-mode always_allow` 在同一会话续一轮，结果作为本轮结果；拒绝、无人应答、请求无效或停止时，按原结果结束。每轮只问一次，重做轮不再询问。11-24 Mac 实测：`ask_always` 拒绝越界写入后，同会话 `--resume` 换 `always_allow` 重做成功，会话 ID 不变，文件落盘（证据 `cliworker-now-test/test/2026-11-24-doubao-acceptance/deny-then-ask/`）。
+
+提问须写明三点局限：询问在本轮结束后发生，豆包可能已绕开或放弃；允许后重做轮整轮自动放行，提示词只要求重做获批操作；Windows 上工作区外写入不拦。主对话为仅可查看、Worker 又没有保存档位时仍拒绝派遣，因为「询问」会直接执行工作区内的改动。
+
+被否决：`ask_always`/`ask_risky`/`always_allow` 依次对应询问/自动审批/完全权限。单次任务模式下 `ask_always` 不会询问，`ask_risky` 会默默拒绝危险操作，与其他 CLI「自动审批」全部放行的含义不一致。
 
 ## runner：`native-doubao.mjs`
 
@@ -112,7 +118,7 @@
 ## 已知限制（界面如实标注）
 
 - 云端工具（生图、生视频、联网等）的过程在事件流中不可见。
-- 不支持规划模式、分支、运行中引导；没有真正的「询问」档，第一项为「仅工作区」（越界操作被拒绝，不询问）。
+- 不支持规划模式、分支、运行中引导；「询问」档是拒后询问：本轮结束后才问，允许后同会话以自动审批重做。
 - 所选模型与强度没有原生回读。
 - 豆包 App 内的提问卡片不能代答。
 

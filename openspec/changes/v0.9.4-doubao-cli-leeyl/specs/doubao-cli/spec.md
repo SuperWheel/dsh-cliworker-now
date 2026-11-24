@@ -45,19 +45,34 @@
 - **THEN** 不发布目录，显示原因，不启动任务
 
 ### Requirement: 豆包权限三档
-权限 SHALL 只映射到原生模式：第一项「仅工作区」对应 `--permission-mode ask_always`；「自动审批」对应 `--permission-mode always_allow`；「完全权限」对应 `--dangerously-bypass-approvals-and-sandbox`，需经 DSH 原生完全权限确认。豆包 2.37.2 不能把审批转交 DSH，第一项 MUST NOT 叫「询问」；其悬停说明 SHALL 写明工作区内的改动与命令直接执行、需要越出沙箱的操作（如工作区外写入）会被豆包拒绝且不询问用户，并写明豆包默认沙箱内可以联网。主对话为仅可查看且 Worker 没有保存档位时 MUST 拒绝派遣。被拒绝的越界操作 SHALL 显示为失败的工具步骤，并在本轮末尾列出 `permission_denials`。`ask_risky` MUST NOT 被使用。不支持规划模式，规划任务 MUST 被拒绝。
+权限 SHALL 只映射到原生模式：「询问」在 macOS 与 Linux 对应 `--permission-mode ask_always`，在 Windows 对应 `--permission-mode ask_risky`（依据 2.37.2/2.38.1 实测：Windows 拒绝 `ask_always` 且无沙箱，见设计决定 1）；「自动审批」对应 `always_allow`；「完全权限」对应 `--dangerously-bypass-approvals-and-sandbox`，需经 DSH 完全权限确认。macOS 与 Linux MUST NOT 使用 `ask_risky`。悬停说明 SHALL 如实写明各档行为。主对话为仅可查看且 Worker 没有保存档位时 MUST 拒绝派遣。豆包返回 `invalid_arguments` 且缺少 init 时，SHALL 报告「此平台的豆包 CLI 不支持所选权限档」。不支持规划模式，规划任务 MUST 被拒绝。
 
 #### Scenario: 规划模式派遣
 - **WHEN** 主对话处于规划模式时派遣豆包
 - **THEN** 拒绝派遣，并提示豆包 CLI 不支持规划模式
 
-#### Scenario: 仅工作区档的越界操作
-- **WHEN** Worker 档位为「仅工作区」，豆包尝试在工作区外写文件
-- **THEN** 该工具步骤显示为失败（被豆包拒绝），文件未写入，本轮末尾列出被拒绝的操作
-
 #### Scenario: 仅可查看下派遣
 - **WHEN** 主对话为仅可查看，豆包 Worker 没有保存档位
-- **THEN** 拒绝派遣，并说明豆包没有逐次询问的档位
+- **THEN** 拒绝派遣，并说明豆包的「询问」档也会直接执行工作区内的改动
+
+### Requirement: 豆包询问档拒后询问
+豆包单次任务模式会把需要确认的操作直接自动拒绝，不能逐次转交审批，「询问」SHALL 采用拒后询问：本轮正常结束后，若终态 `permission_denials` 或被拒的工具结果非空，runner SHALL 经现有审批通道向用户提问一次（主 Agent 派遣时为主页面提问卡片，Worker 框续聊时为子会话审批面板），列出被拒操作。提问 MUST 写明：询问发生在本轮结束后，豆包可能已绕开或放弃这些操作；允许后会在同一会话以自动审批重做，重做的那一轮整轮自动放行；Windows 上工作区外写入不会被拦。用户允许 SHALL 以 `--resume <会话ID> -p <只重做获批操作的提示> --permission-mode always_allow` 在同一会话续一轮，该轮结果作为本轮结果。拒绝、无人应答、请求无效或停止 SHALL 按原结果结束并列出被拒操作。每轮最多询问一次，重做轮 MUST NOT 再询问。等待回答期间没有豆包进程，此时停止 SHALL 报告为用户停止。
+
+#### Scenario: 询问档越界被拒后允许重做
+- **WHEN** macOS 上 Worker 档位为「询问」，豆包在工作区外写文件被拒，用户在提问中选择允许
+- **THEN** 本轮先显示失败的工具步骤，随后在同一会话以 `always_allow` 续一轮重做该操作，文件写入，会话 ID 不变，Worker 以重做轮的结果完成
+
+#### Scenario: 询问档用户拒绝
+- **WHEN** Worker 档位为「询问」，本轮有被拒操作，用户在提问中选择拒绝或无人应答
+- **THEN** 不启动重做轮，本轮按原结果结束并列出被拒操作
+
+#### Scenario: Windows 询问档的危险操作
+- **WHEN** Windows 上 Worker 档位为「询问」，豆包删除目录被 `ask_risky` 拒绝
+- **THEN** 本轮结束后询问用户；允许后在同一会话以 `always_allow` 重做
+
+#### Scenario: 等待回答时停止
+- **WHEN** 拒后询问正在等待用户回答时用户停止 Worker
+- **THEN** 不启动重做轮，Worker 报告用户停止，没有残留进程
 
 ### Requirement: 豆包 stream-json 会话
 runner SHALL 以 `-C <工作目录> [--resume <id>] -p <提示词> --output-format stream-json` 启动，并解析事件：`system/init` 提供会话 ID；`tool_use` 与 `tool_result` 对应工具事件；`text_delta` 对应正文增量；`result` 对应终态。续聊时 init 中的会话 ID MUST 与请求 ID 一致。缺少 init、出现未知终态或解析失败时，本轮 MUST 以错误结束，不伪造过程。

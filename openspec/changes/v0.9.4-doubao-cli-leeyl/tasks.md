@@ -138,10 +138,20 @@
   - 证据：`/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-11-24-doubao-windows/`（doubao-smoke/run-*、win-smoke-*.log）；官方包备份 `/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/backup/2026-11-24-doubao-cli-win/`。
 - [ ] 7.4 Linux（未执行：本项目暂无 Linux 实机验收环境）
 
-## 8. 文档同步与归档 〔产品｜4h｜前置 7〕
+## 8. 文档同步与归档 〔产品｜4h｜前置 7,9〕
 
 - [x] 8.1 `doc/protocols/doubao-protocol.md`、README、`doc/usage-details*.md`、`doc/design.md`、AGENTS.md 支持列表
   - 2026-11-24 新增 `doc/protocols/doubao-protocol.md`（启动器、argv、stdin 接 `/dev/null`、提示词前置工作目录、事件映射与正文分段、错误、三档权限与默认沙箱联网、SIGINT 停止确认、隐私边界），`doc/protocols/native-protocols.md` 与 `doc/README.md` 加入索引；README 中英文、`doc/usage-details.md` 与英文版、`doc/design.md`、AGENTS.md 支持列表加入豆包 CLI
 - [x] 8.2 接入流程 1.5 节示例与 1.4 节豆包条目更新为 2.37.2 的现状
   - `doc/knowledge/cli-integration/new-cli-onboarding.md`：首次应用改为「豆包 CLI 当时暂缓」；1.4 节写明 `DOUBAO_CLI_NO_UPDATE_CHECK=1`、npm 启动器指向主程序、2.37.2 个人账号与 `stream-json` 重新取证；1.5 节纯文本阻断条件注明 2.31.3 当时暂缓、2.37.2 已满足
 - [ ] 8.3 附录 B 逐项核对，`pnpm spec:check`，归档
+
+## 9. 「询问」档：拒后询问 〔后端｜8h｜前置 7〕
+
+- [ ] 9.1 档位与参数：第一档改名「询问」并改写说明；macOS/Linux 用 `ask_always`，Windows 用 `ask_risky`；`invalid_arguments` 缺 init 时报「此平台的豆包 CLI 不支持所选权限档」；仅可查看拒绝派遣的文案与设置页副标题、i18n 同步
+  - 2026-11-24 用户确认方案（推荐的三档）；依据：Mac `ask_always`/`ask_risky`/`always_allow` 对越界写、危险操作的实测（`deny-then-ask/e3-*.log`、`mode-probe-mac/probe.log`），Windows 2.37.2/2.38.1 `ask_always` 被拒、`ask_risky` 拒绝危险操作（`deny-then-ask/e3-win.log`）
+- [ ] 9.2 runner 拒后询问：汇总终态 `permission_denials` 与被拒工具结果，经 `io.approval` 问一次；允许则同会话 `--resume … --permission-mode always_allow` 重做一轮并以其结果为准；拒绝/无人应答/停止按原结果结束；等待回答时停止报告用户停止
+  - 2026-11-24 Mac 原生实测：拒后同会话换 `always_allow` 重做成功、会话 ID 不变（`deny-then-ask/e1.log`）
+- [ ] 9.3 测试与冒烟：runner 单测覆盖允许、拒绝、无人应答、等待时停止、重做轮不再询问、Windows 参数；冒烟新增询问用例（自动应答允许与拒绝）
+- [ ] 9.4 真实验收：macOS 越界写入与危险操作的允许/拒绝；Windows 危险操作的允许/拒绝；Desktop 提问卡片与子会话审批面板各一次
+- [ ] 9.5 文档：`doc/protocols/doubao-protocol.md`、README、`doc/usage-details*.md` 的第一档说明改为「询问」
