@@ -23,7 +23,7 @@
 - **THEN** 设置页显示未找到，并提示配置 `doubaoExecutable`
 
 ### Requirement: 豆包账号
-账号状态 SHALL 由 `auth status --verify`（有界超时，stdin 关闭）判定：退出码 0 为已登录；`login_required` 为未登录或账号不符合要求，同时显示 CLI 原文；`conflict` 为正在切换账号；其他情况为状态未知。登录和退出 SHALL 在原生终端执行 `doubao login` / `doubao logout`。插件 MUST NOT 读取凭据文件内容，也 MUST NOT 代填登录信息。
+账号状态 SHALL 由 `auth status --verify`（有界超时，stdin 接 `/dev/null`）判定：退出码 0 为已登录；`login_required` 为未登录或账号不符合要求，同时显示 CLI 原文；`conflict` 为正在切换账号；其他情况为状态未知。登录和退出 SHALL 在原生终端执行 `doubao login` / `doubao logout`。插件 MUST NOT 读取凭据文件内容，也 MUST NOT 代填登录信息。
 
 #### Scenario: 未登录
 - **WHEN** `auth status --verify` 返回 `login_required`
@@ -45,15 +45,15 @@
 - **THEN** 不发布目录，显示原因，不启动任务
 
 ### Requirement: 豆包权限三档
-权限 SHALL 只映射到原生模式：第一项「仅工作区」对应 `--permission-mode ask_always`；「自动审批」对应 `--permission-mode always_allow`；「完全权限」对应 `--dangerously-bypass-approvals-and-sandbox`，需经 DSH 原生完全权限确认。豆包 2.37.2 不能把审批转交 DSH，第一项 MUST NOT 叫「询问」；其悬停说明 SHALL 写明工作区内的改动与命令直接执行、越出沙箱的操作（工作区外写入、联网）会被豆包拒绝且不询问用户。主对话为仅可查看且 Worker 没有保存档位时 MUST 拒绝派遣。被拒绝的越界操作 SHALL 显示为失败的工具步骤，并在本轮末尾列出 `permission_denials`。`ask_risky` MUST NOT 被使用。不支持规划模式，规划任务 MUST 被拒绝。
+权限 SHALL 只映射到原生模式：第一项「仅工作区」对应 `--permission-mode ask_always`；「自动审批」对应 `--permission-mode always_allow`；「完全权限」对应 `--dangerously-bypass-approvals-and-sandbox`，需经 DSH 原生完全权限确认。豆包 2.37.2 不能把审批转交 DSH，第一项 MUST NOT 叫「询问」；其悬停说明 SHALL 写明工作区内的改动与命令直接执行、需要越出沙箱的操作（如工作区外写入）会被豆包拒绝且不询问用户，并写明豆包默认沙箱内可以联网。主对话为仅可查看且 Worker 没有保存档位时 MUST 拒绝派遣。被拒绝的越界操作 SHALL 显示为失败的工具步骤，并在本轮末尾列出 `permission_denials`。`ask_risky` MUST NOT 被使用。不支持规划模式，规划任务 MUST 被拒绝。
 
 #### Scenario: 规划模式派遣
 - **WHEN** 主对话处于规划模式时派遣豆包
 - **THEN** 拒绝派遣，并提示豆包 CLI 不支持规划模式
 
 #### Scenario: 仅工作区档的越界操作
-- **WHEN** Worker 档位为「仅工作区」，豆包尝试在工作区外写文件或运行联网命令
-- **THEN** 该工具步骤显示为失败（被豆包拒绝），文件未写入、命令未执行，本轮末尾列出被拒绝的操作
+- **WHEN** Worker 档位为「仅工作区」，豆包尝试在工作区外写文件
+- **THEN** 该工具步骤显示为失败（被豆包拒绝），文件未写入，本轮末尾列出被拒绝的操作
 
 #### Scenario: 仅可查看下派遣
 - **WHEN** 主对话为仅可查看，豆包 Worker 没有保存档位
@@ -64,7 +64,7 @@ runner SHALL 以 `-C <工作目录> [--resume <id>] -p <提示词> --output-form
 
 #### Scenario: 正常完成
 - **WHEN** 事件流以 `result` 结束，且 `subtype` 为 `success`、`is_error` 为 false
-- **THEN** 本轮成功，正文取完整 `assistant` 文本，Worker 记录会话 ID 以便续聊
+- **THEN** 本轮成功，正文取 `result.content`，Worker 记录会话 ID 以便续聊
 
 #### Scenario: 续聊会话不一致
 - **WHEN** `--resume A` 的事件流 init 返回会话 ID B

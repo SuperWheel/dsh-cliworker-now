@@ -52,13 +52,14 @@
 
 - `-C` 是原生选项，必须放在 `-p` 之前（`--help`：Native 选项必须前置）。实测顺序是 `-C … -p … --permission-mode … --output-format …`。
 - 提示词作为单个 argv；续聊 ID 必须匹配 `^[A-Za-z0-9_-]{1,128}$`。
-- stdin 建立后立即关闭。
+- stdin 接 `/dev/null`（`stdin: 'ignore'`）：11-24 实测豆包拒绝 socket 形式的 stdin（Node 在 POSIX 上的 `'pipe'` 是 socket pair），报 "stdin must be a terminal, pipe or regular file" 后退出。
+- 提示词前加一段工作目录说明（「当前 Worker 项目工作目录：…」），仿照 Hermes：实测只传 `-C` 时，模型仍可能把文件写进豆包自己的 `agent_mode/.../workspace/.sessions/...` 目录。
 
 ## 权限映射
 
 | DSH 档位 | 原生参数 | 依据 |
 | --- | --- | --- |
-| 仅工作区（第一项） | `--permission-mode ask_always` | 实测（非终端）：工作区内写文件、运行本地命令直接放行；写工作区外、联网命令被豆包拒绝，工具结果 `is_error: true`、正文以 "User rejected sandbox escalation" 开头，终态 `result.permission_denials` 列出被拒的工具与审批提示原文。不会询问用户 |
+| 仅工作区（第一项） | `--permission-mode ask_always` | 实测（非终端）：工作区内写文件、运行本地命令直接放行；写工作区外被豆包拒绝；联网取决于豆包是否为该命令申请越出沙箱：11-24 上午探测中模型主动申请越界后 `curl` 被拒，晚间验收中模型以默认沙箱权限（`sandbox_permissions: use_default`）执行 `curl` 成功，说明默认沙箱允许联网。被拒时工具结果 `is_error: true`、正文以 "User rejected sandbox escalation" 开头，终态 `result.permission_denials` 列出被拒的工具与审批提示原文。不会询问用户 |
 | 自动审批 | `--permission-mode always_allow` | 实测：工作区外写入、`curl` 联网都直接放行，由豆包自行判断 |
 | 完全权限 | `--dangerously-bypass-approvals-and-sandbox` | 原生「不受限网络与文件访问」，需 DSH 完全权限确认；与 always_allow 的差异未单独实测，以 `--help` 为准 |
 
@@ -68,13 +69,13 @@
 
 ## runner：`native-doubao.mjs`
 
-1. `io.spawn(argv, { stopSignal: 'SIGINT', onStdout, onStderr })`；关闭 stdin。
+1. `io.spawn(argv, { stopSignal: 'SIGINT', stdin: 'ignore', onStdout, onStderr })`。
 2. stdout 逐行解析 JSON（行长受 `maxNativeLineBytes` 限制）：
    - `system/init` → `io.session(session_id)`；续聊时校验 ID 一致。
    - `assistant` 里的 `tool_use` → 工具事件 RUNNING（name、input）。
    - `user` 里的 `tool_result` → 工具事件 COMPLETED 或 FAILED（按 `is_error`），输出受输出预算限制。
    - `stream_event` 里的 `content_block_delta/text_delta` → 正文增量。
-   - `assistant` 里的 `text` → 正文完成（与增量对齐，参照 `native-claude.mjs` 的去重写法）。
+   - `assistant` 里的 `text` → 正文完成：每段开头去掉换行（保留缩进空格），增量、完成文本与 `result.content` 用同一规则，之后按前缀对齐，只补未显示的部分；对不上时记诊断「豆包完成消息与正文增量不一致，以完成消息为准」，结束流式段并把完成文本另起一段显示，不判失败。遇到 `tool_use` 时结束尚未完成的正文段，同一条消息稍后会完成的正文块除外。有前言时豆包会把最终 `assistant` 消息原样重发一次（同一 `message.id`、同一内容，11-24 原始抓取），runner 跳过这种完全重复的消息。
    - `result` → 终态：`success` 且 `is_error` 为 false 时为 SUCCESS，正文取 `result.content`。`subtype: error_during_execution` 时看 `error.code`：`cancelled` 为停止（见「停止」），其余为 ERROR，附 `errors[]` 原文。`permission_denials` 非空时在终态附「被豆包拒绝的操作」清单。`tool_calls_truncated: true` 时提示工具记录被截断。
    - 豆包会把长命令放进后台任务（Bash 结果写明 "in Local File sandbox as task …"），再用 `TaskOutput` 工具等待；这类工具与其他 `tool_use` 一样如实显示，不合并、不隐藏。
    - 其他 `type` 只作诊断。终态之后若还有对话输出，判为协议错误。
