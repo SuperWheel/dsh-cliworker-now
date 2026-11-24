@@ -242,10 +242,11 @@ it('模拟：ZCode Info.plist 应用版本优先于内部 CLI 版本', async () 
   const id = await identifyInstallation('zcode', f.backend, { ...f.config, zcodeExecutable: entry }, control(), true)
   expect(await currentVersion('zcode', id!, f.backend, f.config, control())).toBe('3.17.2'); expect(id?.appPath).toBe(root)
 })
-it.each(['winget', 'scoop', 'nix', 'bun', 'pnpm', 'unknown'] as const)('模拟：外部渠道 %s 保持具体手动原因', async source => {
+it.each(['winget', 'scoop', 'nix', 'unknown'] as const)('模拟：外部渠道 %s 不比较版本，归入由原渠道管理并保持具体原因', async source => {
   const f = fixture('grok'); f.identities.set('grok', { ...identity('grok'), source })
   const row = (await checked(f.service)).entries.find(e => e.cli === 'grok')!
-  expect(row.group).toBe('manual'); expect(row.manual?.note).toContain(source === 'unknown' ? '没有识别出' : source)
+  expect(row.group).toBe('channel'); expect(row.manual?.note).toContain(source === 'unknown' ? '没有识别出' : source)
+  expect(row.reason).toBe(source === 'unknown' ? 'UNKNOWN_INSTALLATION' : 'UNSUPPORTED_MANAGER'); expect(row.latestVersion).toBeUndefined()
   expect(f.metadataFetch).not.toHaveBeenCalled()
 })
 it('模拟：平台与 TRAE 安装通道不猜测，不跨 public 更新', () => {
@@ -290,7 +291,7 @@ it('模拟：任务 B 缺摘要原因保留，后台不启动更新程序', asyn
   const f = fixture('workbuddy')
   vi.mocked(readDesktopRelease).mockRejectedValue(new DesktopUnavailableError('官方更新源没有提供校验值，暂不能自动更新'))
   await (f.service as any).local('workbuddy', control(), true, false); await (f.service as any).remote('workbuddy', control(), true)
-  expect(f.service.snapshot().entries.find(e => e.cli === 'workbuddy')).toMatchObject({ group: 'manual', manual: { note: '官方更新源没有提供校验值，暂不能自动更新' } })
+  expect(f.service.snapshot().entries.find(e => e.cli === 'workbuddy')).toMatchObject({ group: 'channel', reason: 'NO_RELEASE_SOURCE', manual: { note: '官方更新源没有提供校验值，暂不能自动更新' } })
   expect(runDesktopUpdate).not.toHaveBeenCalled(); expect(f.backend.spawn).not.toHaveBeenCalled()
 })
 

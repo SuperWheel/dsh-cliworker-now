@@ -46,9 +46,9 @@ describe('模拟：Phase A 四项回归', () => {
     expect((await identifyInstallation('codex', f.backend, config, control()))?.manifestVersion).toBe('1.0.0')
     expect(store.read('codex')?.path).toBe(join(f.root, 'gone'))
   })
-  it('manual 变成 npm 后恢复远端查询', async () => {
+  it('由原渠道管理变成 npm 后恢复远端查询', async () => {
     const f = fixture(); f.identities.get('codex')!.source = 'unknown'; await checked(f.service)
-    expect(f.service.snapshot().entries.find(e => e.cli === 'codex')?.group).toBe('manual')
+    expect(f.service.snapshot().entries.find(e => e.cli === 'codex')?.group).toBe('channel')
     f.identities.get('codex')!.source = 'npm'
     expect((await checked(f.service)).entries.find(e => e.cli === 'codex')?.group).toBe('updatable')
   })

@@ -170,6 +170,21 @@ function sourceLabel(entry: CliUpdateEntry, mirror: MirrorKind): string {
   return `${base} · ${suffix}`
 }
 
+/** Who owns updates for a 「由原渠道管理」 row; it never claims that an update exists. */
+function channelLabel(entry: CliUpdateEntry, mirror: MirrorKind): string {
+  if (entry.reason === 'APP_MANAGED') return t('随 {cli} 应用更新', { cli: CLI_LABELS[entry.cli] })
+  switch (entry.source) {
+    case 'winget':
+      return t('由 WinGet 管理')
+    case 'scoop':
+      return t('由 Scoop 管理')
+    case 'nix':
+      return t('由 Nix 管理')
+  }
+  if (entry.reason === 'NO_RELEASE_SOURCE') return t('没有可用的发布源，请按原渠道更新')
+  return sourceLabel(entry, mirror)
+}
+
 const targetOf = (entry: CliUpdateEntry) =>
   entry.group === 'updatable' ? entry.latestCompatibleVersion ?? entry.latestVersion : entry.latestVersion
 
@@ -274,6 +289,9 @@ function describeEntry(entry: CliUpdateEntry, mirror: MirrorKind): Description {
     }
     case 'manual':
       return { text: `${versionPart(entry)} · ${sourceLabel(entry, mirror)}` }
+    case 'channel':
+      // Never compared with a release source: the local version only, no target arrow.
+      return { text: `${versionText(entry, false)} · ${channelLabel(entry, mirror)}` }
     case 'latest': {
       const newer = entry.latestVersion && entry.latestVersion !== (entry.latestCompatibleVersion ?? entry.currentVersion)
       if (entry.reason === 'INCOMPATIBLE_TARGET' || (newer && entry.latestCompatibleVersion))
@@ -682,6 +700,7 @@ const CHECKING_PLACEHOLDER: CliUpdateLayout['groups'] = {
   failed: [],
   updatable: [],
   manual: [],
+  channel: [],
   latest: [],
   notInstalled: [],
 }
@@ -1158,7 +1177,8 @@ export function CliUpdatePane({
           </Explained>
         )
       }
-      case 'manual': {
+      case 'manual':
+      case 'channel': {
         const open = expanded[cli] === 'manual'
         return (
           <Button
@@ -1305,7 +1325,7 @@ export function CliUpdatePane({
     }
     if (!entry) return null
     if (confirm) return confirm
-    if (expanded[cli] === 'manual' && entry.group === 'manual') {
+    if (expanded[cli] === 'manual' && (entry.group === 'manual' || entry.group === 'channel')) {
       const method = entry.manual
       const guide = safeGuide(method?.guideUrl)
       const command = method?.command?.length ? method.command.join(' ') : undefined

@@ -152,6 +152,32 @@ describe('模拟「更新 CLI」页面', () => {
     expect(f.onOpenCli).toHaveBeenCalledWith('omp')
   })
 
+  it('模拟 issue #19：由原渠道管理的行只显示本地版本和渠道，没有需要更新字样、箭头和更新按钮', async () => {
+    const pageData = data({
+      snapshot: snapshot({
+        entries: [
+          entry('codex', {
+            group: 'channel', reason: 'APP_MANAGED', source: 'desktop-app', currentVersion: '0.171.0-alpha.13', latestVersion: '0.172.0',
+            manual: { note: '此 CLI 随 Codex 应用更新，请在应用内或应用商店更新。', guideUrl: 'https://example.invalid/guide' },
+          }),
+          entry('grok', { group: 'channel', reason: 'UNSUPPORTED_MANAGER', source: 'winget', currentVersion: '1.0.77', manual: { note: '此安装由 winget 管理，请使用原包管理器更新。' } }),
+          entry('kimi', { group: 'latest', source: 'npm', currentVersion: '1.6.0' }),
+        ],
+      }),
+    })
+    const f = await setup(pageData)
+    expect(f.sections().map((node) => node.props['aria-label'])).toEqual(['由原渠道管理', '已是最新', '下载设置'])
+    const codex = f.rowOf('codex')
+    expect(textOf(codex)).toContain('0.171.0-alpha.13 · 随 Codex 应用更新')
+    expect(textOf(codex)).not.toContain('→'); expect(textOf(codex)).not.toContain('WinGet'); expect(textOf(codex)).not.toContain('需要')
+    expect(f.button('更新', codex)).toBeUndefined()
+    expect(textOf(f.rowOf('grok'))).toContain('1.0.77 · 由 WinGet 管理')
+    expect(f.button('全部更新')).toBeUndefined()
+    await act(async () => f.button('查看方法', f.rowOf('codex'))!.props.onClick())
+    expect(textOf(f.rowOf('codex'))).toContain('此 CLI 随 Codex 应用更新，请在应用内或应用商店更新。')
+    expect(f.button('官方说明', f.rowOf('codex'))).toBeDefined()
+  })
+
   it('expands the manual method bubble with a display-only command and an official guide', async () => {
     const f = await setup(data())
     await act(async () => f.button('查看方法', f.rowOf('zcode'))!.props.onClick())

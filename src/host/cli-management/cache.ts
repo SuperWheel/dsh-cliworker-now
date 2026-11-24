@@ -8,7 +8,7 @@ import { CLI_DOWNLOAD_SOURCES, CLI_INSTALL_SOURCES, CLI_UPDATE_GROUPS, CLI_UPDAT
 import type { AccountStatus } from '../../shared/accounts.ts'
 import { atomicJSON } from '../storage.ts'
 import { fingerprintToken, type Fingerprint } from './identity.ts'
-import { validVersion, validAppVersion, type ReleaseRecord } from './versions.ts'
+import { compareVersions, validVersion, validAppVersion, type ReleaseRecord } from './versions.ts'
 export const RELEASE_TTL = 6 * 60 * 60 * 1000, ACCOUNT_TTL = 10 * 60 * 1000
 const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 const version = z.string().refine(v => validVersion(v) || validAppVersion(v)), time = z.number().finite().nonnegative()
@@ -27,6 +27,24 @@ const stateSchema = z.object({ policy: z.literal(2),
 type State = z.infer<typeof stateSchema>
 const empty = (): State => ({ policy: 2, entries: {}, versions: {}, releases: {}, accounts: {}, settings: { source: 'follow' } })
 const summaries: Record<AccountStatus['state'], string> = { authenticated: '已登录', configured: '已配置', unconfigured: '尚未配置', unauthenticated: '未登录或登录已过期', unknown: '登录状态未知', unavailable: '暂时无法读取登录状态' }
+/** Sources whose 「需要手动更新」 rows may be repairs (Pi, TRAE channel); they wait for the next check. */
+const MANAGED_SOURCES: ReadonlySet<string> = new Set(['self-update', 'official-installer', 'npm', 'brew'])
+/**
+ * 0.9.3 put every row it never compared into `manual`. Such a row without a verified newer compatible
+ * version moves to `channel`, so a stale cache never claims an update before the next check rewrites it.
+ */
+function migrateUncomparedManual(entries: State['entries']) {
+  for (const entry of Object.values(entries)) {
+    if (!entry) continue
+    if (entry.group !== 'manual' || !entry.reason || !['UNSUPPORTED_MANAGER', 'UNKNOWN_INSTALLATION', 'NO_RELEASE_SOURCE'].includes(entry.reason)) continue
+    if (entry.reason === 'UNSUPPORTED_MANAGER' && entry.source && MANAGED_SOURCES.has(entry.source)) continue
+    // Desktop rows compare app versions in another format; any recorded target keeps them as they were.
+    const target = entry.latestCompatibleVersion, current = entry.source === 'desktop-app' ? undefined : entry.currentVersion
+    if (target && (!current || compareVersions(target, current) > 0)) continue
+    entry.group = 'channel'
+  }
+}
+
 /** Display data only. Account action handles and all command output are deliberately excluded. */
 export class CliManagementCache {
   readonly file: string
@@ -50,6 +68,7 @@ export class CliManagementCache {
       const after = fstatSync(fd)
       if (length !== info.size || after.size !== info.size || after.mtimeMs !== info.mtimeMs) return
       this.state = stateSchema.parse(JSON.parse(buffer.subarray(0, length).toString('utf8')))
+      migrateUncomparedManual(this.state.entries)
       fchmodSync(fd, 0o600)
     } catch { this.state = empty() } finally { if (fd !== undefined) closeSync(fd) }
   }

@@ -36,6 +36,7 @@ import { downloadCliArtifact, prepareDownloads } from './download.ts'
 import { resolveNpmRuntime, resolveNpmHost } from './npm.ts'
 import { checkInstallDirectory, chooseInstallDirectory } from './directory.ts'
 import { CliInstaller, type InstallPlan } from './install.ts'
+import { confirmedAbsent } from '../windows-cli-installation.ts'
 import type { CliOperationPlan } from './planner.ts'
 import { installationSource } from './sources.ts'
 import { codexConfigDirectory, claudeConfigDirectory } from '../first-party-account-paths.ts'
@@ -77,6 +78,19 @@ interface Dependencies {
  */
 export const localCheckTimeoutMs = (platform: NodeJS.Platform = process.platform) => platform === 'win32' ? 15_000 : 5_000
 export const LOCAL_CHECK_TIMEOUT_DETAIL = '读取当前版本超时，可点「检查更新」重试'
+const DESKTOP_REPAIR_NOTE = '无法核实桌面应用目录或版本，请先修复原安装。'
+/**
+ * What a row with an update problem means for the user: `repair` needs their action, `compare` is a
+ * pnpm/bun global install checked against the npm release source, `channel` was never compared.
+ */
+export function manualKind(cli: ActiveCliId, identity: InstallationIdentity): 'repair' | 'compare' | 'channel' {
+  if (identity.repairNeeded) return 'repair'
+  if ((identity.source === 'pnpm' || identity.source === 'bun') && CLI_SOURCES[cli].npm) return 'compare'
+  return 'channel'
+}
+const channelReason = (identity: InstallationIdentity | undefined) =>
+  !identity || identity.source === 'unknown' ? 'UNKNOWN_INSTALLATION' as const : identity.source === 'desktop-app' ? 'APP_MANAGED' as const : 'UNSUPPORTED_MANAGER' as const
+
 export class CliManagementService {
   readonly maintenance: CliMaintenance
   readonly cache: CliManagementCache
@@ -249,20 +263,20 @@ export class CliManagementService {
         if (!after || fingerprintToken(after.fingerprint) !== fingerprintToken(identity.fingerprint)) throw new Error('CLI identity changed during version read')
         this.cache.rememberVersion(cli, identity.fingerprint, version)
       }
-      const problem = updateProblem(cli, identity), manual = !!problem
+      const problem = updateProblem(cli, identity), kind = problem ? manualKind(cli, identity) : undefined
+      const manual = kind === 'repair' || kind === 'channel'
       const appVersion = identity.fingerprint.appVersion
-      const group = !version ? 'failed' : manual ? 'manual' : old.group === 'checking' || old.group === 'notInstalled' || old.group === 'manual' ? 'checking' : old.group
+      const group = !version ? 'failed' : kind === 'repair' ? 'manual' : kind === 'channel' ? 'channel' : old.group === 'checking' || old.group === 'notInstalled' || old.group === 'manual' || old.group === 'channel' ? 'checking' : old.group
       this.publish(cli, { installed: true, source: identity.source, currentVersion: version, planToken: fingerprintToken(identity.fingerprint), checkedAt: Date.now(), stage: undefined, group,
         appVersion, channel: identity.channel, notice: identity.notice ?? piNotice(cli, version) ?? (canPrepareLocalUpdate(cli, identity) && process.platform === 'win32' ? NATIVE_UPDATES[cli]?.windowsNotice : NATIVE_UPDATES[cli]?.notice),
         reasonDetail: !version ? CLI_SOURCES[cli].versionNote : undefined,
-        reason: !version ? 'UNKNOWN_VERSION' : identity.source === 'unknown' ? 'UNKNOWN_INSTALLATION' : manual ? 'UNSUPPORTED_MANAGER' : undefined,
+        reason: !version ? 'UNKNOWN_VERSION' : identity.source === 'unknown' ? 'UNKNOWN_INSTALLATION' : manual ? channelReason(identity) : undefined,
         manual: manual ? { note: problem!, guideUrl: CLI_SOURCES[cli].guideUrl } : undefined,
       }, true)
     } catch (error) {
       if (error instanceof ProcessCleanupUnconfirmedError) { this.cleanupFailure = error; this.cleanupCli = cli; this.preloader.changed(); this.deps.cleanup?.(cli, error) }
       signal.throwIfAborted()
-      const code = (error as NodeJS.ErrnoException)?.code
-      const missing = ['ENOENT', 'ENOTDIR', 'SUBPROCESS_EXECUTABLE_NOT_FOUND'].includes(code ?? '') || (error as { reason?: string }).reason === 'not-installed'
+      const missing = confirmedAbsent(error)
       const failedIdentity = this.identities.get(cli)
       this.cache.invalidateVersion(cli)
       this.identities.delete(cli)
@@ -277,27 +291,37 @@ export class CliManagementService {
     const spec = CLI_SOURCES[cli]
     const identity = this.identities.get(cli), method = identity && automaticMethod(cli, identity)
     const problem = identity && updateProblem(cli, identity)
-    if (!identity || !method || problem) {
-      this.publish(cli, { group: 'manual', reason: identity?.source === 'unknown' ? 'UNKNOWN_INSTALLATION' : 'UNSUPPORTED_MANAGER', stage: undefined, planToken: undefined, manual: { note: problem ?? '没有核实实际安装入口，无法生成更新计划。', guideUrl: spec.guideUrl } }, true)
+    // pnpm/bun share the npm release source: compare first, then say whether the user has anything to do.
+    const compare = !!identity && !!problem && manualKind(cli, identity) === 'compare'
+    if (!identity || (!method || problem) && !compare) {
+      const kind = identity && problem ? manualKind(cli, identity) : 'channel'
+      this.publish(cli, { group: kind === 'repair' ? 'manual' : 'channel', reason: channelReason(identity), stage: undefined, planToken: undefined, manual: { note: problem ?? '没有核实实际安装入口，无法生成更新计划。', guideUrl: spec.guideUrl } }, true)
       return
     }
-    const registry = this.effectiveRegistry(), key = this.cache.releaseKey(cli, NATIVE_RELEASES[cli]?.url ?? spec.npm ?? spec.brew?.name ?? cli, `${row.source}:${registry}`)
+    const registry = this.effectiveRegistry(), key = this.cache.releaseKey(cli, compare ? spec.npm! : NATIVE_RELEASES[cli]?.url ?? spec.npm ?? spec.brew?.name ?? cli, `${compare ? 'npm' : row.source}:${registry}`)
     this.publish(cli, { stage: 'remote' })
     try {
       let desktop: DesktopRelease | undefined
       if (method === 'desktop' && isDesktopCli(cli)) {
-        if (!identity.appPath || !validAppVersion(row.appVersion)) throw new DesktopUnavailableError('无法核实桌面应用目录或版本，请先修复原安装。')
+        if (!identity.appPath || !validAppVersion(row.appVersion)) throw new DesktopUnavailableError(DESKTOP_REPAIR_NOTE)
         desktop = !force && this.cache.release(key) ? this.desktopReleases.get(cli) : undefined
         desktop ??= await this.desktopRelease(cli, identity, signal)
         this.desktopReleases.set(cli, desktop)
       }
       const release = desktop ? { latest: desktopVersion(cli, desktop.version), versions: [desktopVersion(cli, desktop.version)], checkedAt: Date.now(), registry: spec.guideUrl }
-        : (!force && this.cache.release(key)) || await this.releases.query(cli, registry, signal, row.source)
+        : (!force && this.cache.release(key)) || await this.releases.query(cli, registry, signal, compare ? 'npm' : row.source)
       signal.throwIfAborted(); this.cache.rememberRelease(key, release)
       const before = method === 'desktop' ? desktopVersion(cli, row.appVersion!) : row.currentVersion!
       const next = latestCompatible(cli, release.versions, before)
       const incompatible = !compatible(cli, release.latest)
       const newer = !incompatible && !!next && updateAvailable(before, next)
+      if (compare) {
+        // No plan token: the plugin never runs pnpm/bun; the row only reports what the release source says.
+        this.publish(cli, { planToken: undefined, latestVersion: release.latest, latestCompatibleVersion: next, latestCheckedAt: release.checkedAt, mirrored: false, stage: undefined,
+          group: newer ? 'manual' : 'latest', reason: newer ? 'UNSUPPORTED_MANAGER' : incompatible ? 'INCOMPATIBLE_TARGET' : undefined,
+          manual: newer ? { note: problem!, guideUrl: spec.guideUrl } : undefined }, true)
+        return
+      }
       // Hermes only: its receipt may still owe follow-up steps for the installed commit. Read on every check,
       // so the row keeps 「重试」 after a Desktop restart; with a newer release the ordinary update covers it.
       const owed = newer ? undefined : await this.hermesIncomplete(cli, identity)
@@ -314,7 +338,9 @@ export class CliManagementService {
         return
       }
       const unavailable = error instanceof DesktopUnavailableError || error instanceof ReleaseError && error.code === 'NO_RELEASE_SOURCE'
-      this.publish(cli, { group: unavailable ? 'manual' : 'failed', reason: unavailable ? 'NO_RELEASE_SOURCE' : error instanceof ReleaseError ? error.code : 'RELEASE_UNREACHABLE', stage: undefined, planToken: undefined,
+      // An unverifiable app directory needs the user's repair; every other unusable official source is the channel's business.
+      const repair = error instanceof DesktopUnavailableError && error.message === DESKTOP_REPAIR_NOTE
+      this.publish(cli, { group: repair ? 'manual' : unavailable ? 'channel' : 'failed', reason: unavailable ? 'NO_RELEASE_SOURCE' : error instanceof ReleaseError ? error.code : 'RELEASE_UNREACHABLE', stage: undefined, planToken: undefined,
         manual: unavailable ? { note: error instanceof DesktopUnavailableError ? error.message : '官方发布清单没有此平台的可用工件，请按官方说明更新。', guideUrl: spec.guideUrl } : undefined }, true)
     }
   }

@@ -28,6 +28,7 @@ import { withInterruptionRecovery } from './recovery.ts'
 import { installDesktop } from './desktop.ts'
 import { findGitBash } from '../windows-git-bash.ts'
 import { configuredCliExecutable } from '../adapters.ts'
+import { confirmedAbsent } from '../windows-cli-installation.ts'
 import { knownInstallationPaths } from './installation-evidence.ts'
 import { WorkBuddyUnavailableError, resolveWorkBuddyInstallation } from '../workbuddy-installation.ts'
 
@@ -75,7 +76,7 @@ export class CliInstaller {
   private get platform() { return this.deps.platform ?? process.platform }
   async inspect(cli: ActiveCliId, signal: AbortSignal): Promise<InstallationIdentity | undefined> {
     try { return await (this.deps.identify ?? identifyInstallation)(cli, this.deps.backend, this.deps.config, signal) }
-    catch (error) { if (error instanceof ProcessCleanupUnconfirmedError || signal.aborted) throw error; if (['ENOENT', 'ENOTDIR', 'SUBPROCESS_EXECUTABLE_NOT_FOUND'].includes((error as NodeJS.ErrnoException).code ?? '') || (error as { reason?: string }).reason === 'not-installed') return; throw error }
+    catch (error) { if (error instanceof ProcessCleanupUnconfirmedError || signal.aborted) throw error; if (confirmedAbsent(error)) return; throw error }
   }
   async prepare(cli: ActiveCliId, registry: string, directory: string, signal: AbortSignal, automaticSources = true): Promise<InstallPlan> {
     const source = installationSource(cli, this.platform, this.deps.arch), store = this.deps.config.cliExecutablePaths!

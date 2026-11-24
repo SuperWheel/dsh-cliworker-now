@@ -27,7 +27,7 @@
 
 ### 决定 2：新增分组 `channel`（「由原渠道管理」），不改 `manual` 的协议值
 
-`CLI_UPDATE_GROUPS` 在 `manual` 与 `latest` 之间加入 `channel`。`manual` 保留给「已确认有更高兼容版本但插件不能自动安装」和「安装需要修复」；其余没有比较版本的情况进入 `channel`。原因值沿用 `UNSUPPORTED_MANAGER`、`UNKNOWN_INSTALLATION`、`NO_RELEASE_SOURCE`，应用内置 CLI 使用已定义但尚未使用的 `APP_MANAGED`。
+`CLI_UPDATE_GROUPS` 在 `manual` 与 `latest` 之间加入 `channel`。`manual` 保留给「已确认有更高兼容版本但插件不能自动安装」和「安装需要修复」；其余没有比较版本的情况进入 `channel`。原因值沿用 `UNSUPPORTED_MANAGER`、`UNKNOWN_INSTALLATION`、`NO_RELEASE_SOURCE`，应用内置 CLI 使用已定义但尚未使用的 `APP_MANAGED`。分类集中在 `service.ts` 的 `manualKind()`（repair / compare / channel）。桌面更新器报出的不可用原因里，只有 Host 自己抛出的「无法核实桌面应用目录或版本，请先修复原安装」算修复，留在 `manual`；其余官方源不可用的原因进入 `channel`。
 
 备选 A：只把 `manual` 改名为「手动管理」。否决原因：真正有新版本的 pnpm/bun 行也会失去「需要更新」提示。
 备选 B：所有渠道都比较上游版本。否决原因：WinGet、Scoop、Nix 清单常晚于上游，Store 版本源未核实，会造成新的误报。
@@ -42,7 +42,7 @@
 
 ### 决定 5：旧缓存在 Host 读取时迁移
 
-缓存加载后，对 `group: manual` 且原因属于 `UNSUPPORTED_MANAGER`、`UNKNOWN_INSTALLATION`、`NO_RELEASE_SOURCE`、`APP_MANAGED`，并且没有高于 `currentVersion` 的 `latestCompatibleVersion` 的行，改写为 `channel`。Client 不做兼容分支，避免两处规则分叉。降级到 0.9.3 时 `channel` 无法通过旧版 schema，旧版会丢弃整份缓存并重新检查，不会报错。
+缓存加载后，对 `group: manual` 且原因属于 `UNSUPPORTED_MANAGER`、`UNKNOWN_INSTALLATION`、`NO_RELEASE_SOURCE`，并且没有高于 `currentVersion` 的 `latestCompatibleVersion` 的行，改写为 `channel`。来源为自带更新、官方安装器、npm、Homebrew 的 `UNSUPPORTED_MANAGER` 行可能是需要修复的安装（Pi、TRAE 通道），保持原样等下次检查；桌面应用行只要记录过目标版本就保持原样，因为应用版本格式与 CLI 版本不同。Client 不做兼容分支，避免两处规则分叉。降级到 0.9.3 时 `channel` 无法通过旧版 schema，旧版会丢弃整份缓存并重新检查，不会报错。
 
 ## Risks / Trade-offs
 

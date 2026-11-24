@@ -8,7 +8,11 @@ import { CLI_IDS, type ActiveCliId } from './types.ts'
  */
 
 /** Page sections in display order. `checking` holds rows that have no usable result yet. */
-export const CLI_UPDATE_GROUPS = ['checking', 'failed', 'updatable', 'manual', 'latest', 'notInstalled'] as const
+/**
+ * `manual`: a newer compatible version is verified (or the install needs repair) but the plugin cannot apply it.
+ * `channel`: versions were not compared; the original channel (WinGet, an app bundle, …) owns updates.
+ */
+export const CLI_UPDATE_GROUPS = ['checking', 'failed', 'updatable', 'manual', 'channel', 'latest', 'notInstalled'] as const
 export type CliUpdateGroup = (typeof CLI_UPDATE_GROUPS)[number]
 
 /** Installation owner recognised from the real executable path. */
@@ -337,6 +341,7 @@ export function cliUpdateGroupLabel(group: CliUpdateGroup): string {
     failed: '检查失败',
     updatable: '可更新',
     manual: '需要手动更新',
+    channel: '由原渠道管理',
     latest: '已是最新',
     notInstalled: '未安装',
   }[group]

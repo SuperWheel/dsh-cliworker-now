@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { join, dirname, isAbsolute, win32 } from 'node:path'
 import { homedir } from 'node:os'
-import type { ActiveCliId } from '../../shared/types.ts'
+import { CLI_LABELS, type ActiveCliId } from '../../shared/types.ts'
 import { type CliOperationErrorCode } from '../../shared/cli-management.ts'
 import type { ProcessBackend } from '../process.ts'
 import { ZCODE_PLUGIN_RUNTIME_NOTE, type InstallationIdentity } from './identity.ts'
@@ -40,6 +40,7 @@ export function updateProblem(cli: ActiveCliId, identity: InstallationIdentity, 
   if (identity.repairNeeded) return identity.notice ?? '托管安装需要修复，请使用重新安装入口。'
   if (identity.source === 'unknown') return '没有识别出安装方式，请核实官方安装入口后重新检查。'
   if (identity.source === 'plugin-runtime') return ZCODE_PLUGIN_RUNTIME_NOTE
+  if (identity.source === 'desktop-app' && !isDesktopCli(cli)) return `此 CLI 随 ${CLI_LABELS[cli]} 应用更新，请在应用内或应用商店更新。`
   if (!['darwin', 'linux', 'win32'].includes(platform)) return '此操作系统尚无已核实的官方更新方法。'
   if ((cli === 'qoder' || cli === 'qodercn') && platform === 'win32' && arch === 'arm64') return 'Qoder Windows ARM64 尚未核实支持，不能自动更新。'
   const method = automaticMethod(cli, identity), script = NATIVE_UPDATES[cli]?.script

@@ -94,7 +94,9 @@ export function classifyInstallation(cli: ActiveCliId, path: string, packageName
   // Other managers can embed node_modules. Check those before npm.
   if (lower.includes('/nix/store/')) return { source: 'nix' }
   if (lower.includes('/scoop/apps/')) return { source: 'scoop' }
-  if (lower.includes('/microsoft/winget/') || lower.includes('/windowsapps/')) return { source: 'winget' }
+  if (lower.includes('/microsoft/winget/')) return { source: 'winget' }
+  // MSIX packages update with their app (Store or app package), never through WinGet.
+  if (lower.includes('/windowsapps/')) return { source: 'desktop-app' }
   if (lower.includes('/.bun/')) return { source: 'bun' }
   if (lower.includes('/.pnpm/') || lower.includes('/pnpm/global/')) return { source: 'pnpm' }
   const brew = /\/(Cellar|Caskroom)\/([^/]+)\/[^/]+\//.exec(p)

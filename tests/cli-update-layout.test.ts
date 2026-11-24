@@ -453,6 +453,17 @@ it('重排播报：中英文各一句，不逐行播报', () => {
   setLanguagePreference('en')
   expect(regroupAnnouncement(finished)).toBe('Check finished: 3 can be updated, 1 failed to check')
   expect(regroupAnnouncement(groups({ manual: ['zcode'] }))).toBe('Check finished: 1 need a manual update')
+  expect(regroupAnnouncement(groups({ updatable: ['kimi'], channel: ['codex'] }))).toBe(
+    'Check finished: 1 can be updated, 1 managed by their own channel',
+  )
+  setLanguagePreference('zh')
+  // 模拟 issue #19：由原渠道管理单独计数，不算「需要手动更新」，也不进导航徽标。
+  expect(regroupAnnouncement(groups({ updatable: ['kimi'], channel: ['codex'] }))).toBe(
+    '检查完成：1 个可更新，1 个由原渠道管理',
+  )
+  expect(regroupAnnouncement(groups({ channel: ['codex'], latest: ['claude'] }))).toBe(
+    '检查完成：1 个由原渠道管理',
+  )
 })
 
 // 模拟：只检查页面 CSS 规则文本，不渲染任何真实 CLI 行。

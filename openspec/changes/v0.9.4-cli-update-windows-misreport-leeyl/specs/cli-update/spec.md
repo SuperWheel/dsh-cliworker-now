@@ -56,6 +56,11 @@ Windows 探测器确认默认路径、PATH 刷新结果与该 CLI 的所有后�
 #### Scenario: 0.9.3 留下的旧缓存
 - **WHEN** 持久化状态中某行为 `group: manual`、`reason` 为 `UNSUPPORTED_MANAGER`、`UNKNOWN_INSTALLATION` 或 `NO_RELEASE_SOURCE`，且没有高于当前版本的 `latestCompatibleVersion`
 - **THEN** Host 读取时把该行迁到「由原渠道管理」，页面不出现「需要更新」字样；下一次检查写入新结果
+- **AND** 来源为自带更新、官方安装器、npm 或 Homebrew 的 `UNSUPPORTED_MANAGER` 行可能是需要修复的安装，SHALL 保持原分组，等下一次检查改写
+
+#### Scenario: 桌面应用目录或版本无法核实
+- **WHEN** ZCode 或 WorkBuddy 的桌面应用目录或应用版本无法核实
+- **THEN** 进入「需要手动更新」，提示先修复原安装
 
 ### Requirement: 「更新 CLI」设置页入口与分区
 设置窗口 SHALL 在左侧导航「智能体设置」之后、「CLI 连接」之前提供「更新 CLI」入口，图标为原生 `IconDownloadOutlineRegular`。有可更新的 CLI 时，入口右侧 SHALL 显示数量徽标，数量来自缓存，不必先进入该页；徽标 SHALL 只统计「可更新」，MUST NOT 统计「需要手动更新」与「由原渠道管理」；有更新或安装进行中时，徽标 SHALL 换成转圈；数量为 0 时 MUST NOT 显示徽标。页面 SHALL 依次显示「检查中」「检查失败」「可更新」「需要手动更新」「由原渠道管理」「已是最新」「未安装」「下载设置」分区，没有内容的分区 MUST NOT 显示。「由原渠道管理」的行 SHALL 显示本地版本和原渠道说明，展开后给出原渠道说明与官方说明链接，MUST NOT 使用「需要更新」字样，MUST NOT 显示目标版本箭头或「更新」按钮。检查完成播报 SHALL 分别统计「可更新」「需要手动更新」「由原渠道管理」「检查失败」。每个分区标题行最右侧 SHALL 有同一个折叠按钮，「未安装」默认收起，其余默认展开，收起状态按分区记在本机。页头 SHALL 只有标题、副标题、「检查更新」和页内唯一的 primary 按钮「全部更新」，MUST NOT 显示状态行。分组标题与播报 SHALL 进入中英文字典。

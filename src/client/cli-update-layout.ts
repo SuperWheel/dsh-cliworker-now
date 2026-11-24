@@ -177,7 +177,7 @@ export function navIndicator(
   let usable = false
   for (const entry of snapshot.entries) {
     if (entry.group === 'updatable') count += 1
-    if (entry.group === 'updatable' || entry.group === 'manual' || entry.group === 'latest') usable = true
+    if (entry.group === 'updatable' || entry.group === 'manual' || entry.group === 'channel' || entry.group === 'latest') usable = true
   }
   // The very first check (no finished full check yet) spins until it ends: rows still sit in
   // 「检查中」 and the count only appears with the closing regroup (PRD 5.2.1).
@@ -237,6 +237,7 @@ export function regroupAnnouncement(groups: CliUpdateLayout['groups']): string {
   const parts: string[] = []
   if (groups.updatable.length > 0) parts.push(t('{count} 个可更新', { count: groups.updatable.length }))
   if (groups.manual.length > 0) parts.push(t('{count} 个需要手动更新', { count: groups.manual.length }))
+  if (groups.channel.length > 0) parts.push(t('{count} 个由原渠道管理', { count: groups.channel.length }))
   if (groups.failed.length > 0) parts.push(t('{count} 个检查失败', { count: groups.failed.length }))
   if (parts.length === 0) return t('检查完成：没有可更新的 CLI')
   return t('检查完成：{parts}', { parts: parts.join(separator) })

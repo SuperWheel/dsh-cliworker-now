@@ -127,7 +127,7 @@ it('模拟：两候选都没有时保留 plugin-runtime 原提示', async () => 
   expect(id).toMatchObject({ source: 'plugin-runtime', manifestVersion: '0.16.9', appPath: undefined })
   expect(updateProblem('zcode', id)).toBe(ZCODE_PLUGIN_RUNTIME_NOTE); expect(automaticMethod('zcode', id)).toBeUndefined()
   await (f.service as any).local('zcode', control(), true, false); await (f.service as any).remote('zcode', control(), true)
-  expect(f.service.snapshot().entries.find(e => e.cli === 'zcode')).toMatchObject({ group: 'manual', manual: { note: ZCODE_PLUGIN_RUNTIME_NOTE } })
+  expect(f.service.snapshot().entries.find(e => e.cli === 'zcode')).toMatchObject({ group: 'channel', reason: 'UNSUPPORTED_MANAGER', manual: { note: ZCODE_PLUGIN_RUNTIME_NOTE } })
 })
 it.each(['目录链接', 'EXE 链接', 'ProductName 不符', '缺少内置 CLI'])('模拟：%s 不关联', async reason => {
   const f = fixture(), app = f.app('ProgramFiles', reason === 'ProductName 不符' ? 'Other App' : 'ZCode')

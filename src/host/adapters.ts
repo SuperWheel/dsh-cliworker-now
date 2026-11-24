@@ -682,7 +682,7 @@ async function resolveUncachedCliExecutable(
         const entry = validateWindowsCliCandidate(cli as Exclude<CliId, 'harness'>, refreshed)
         resolved = /\.[cm]?js$/i.test(entry) ? entry : await pathLookup(() => backend.resolveExecutable(entry))
       } else if (refreshPath && cli === 'traecn')
-        throw new WindowsCliInstallationError('TRAE CN 未找到，请配置 traecnExecutable')
+        throw new WindowsCliNotFoundError('traecn')
       else if (refreshPath && cli === 'hermes' && hasWindowsHermesInstallDirectory())
         throw new WindowsCliInstallationError('检测到 Hermes 安装目录，但未找到可用 CLI 入口，请完成安装或配置已有入口')
       else if (process.platform === 'win32' && (cli === 'qoder' || cli === 'qodercn') && executable === qoderVariant(cli).executable && !explicit && absent) {

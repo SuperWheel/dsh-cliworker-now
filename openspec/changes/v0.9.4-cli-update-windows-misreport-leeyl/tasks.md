@@ -15,35 +15,60 @@
 
 ## 2. Windows 未安装判定 〔后端｜3h｜前置 1〕
 
-- [ ] 2.1 `WindowsCliNotFoundError` 增加 `reason: 'not-installed'`，支持 `traecn`；`adapters.ts` TRAE CN 缺失分支改抛该错误
-- [ ] 2.2 检查服务与安装后复核补 `instanceof WindowsCliNotFoundError` 判定
-- [ ] 2.3 回归测试：四个 CLI 缺失归未安装；Qoder 跨变体、TRAE CN 读版本失败、OpenCode 桌面端入口无法确认、Hermes 目录存在无入口仍为检查失败；账号页未安装判定不变
+- [x] 2.1 `WindowsCliNotFoundError` 增加 `reason: 'not-installed'`，支持 `traecn`；`adapters.ts` TRAE CN 缺失分支改抛该错误
+  - `src/host/windows-cli-installation.ts`：类上加 `readonly reason = 'not-installed'`，显示名表加入 TRAE CN，各 CLI 消息原文不变（测试核对 OpenCode、Qoder CN、TRAE CN、CodeBuddy 四条）
+  - `src/host/adapters.ts`：PATH 刷新后仍找不到 `traecli` 时改抛 `WindowsCliNotFoundError('traecn')`；Hermes 目录存在无入口的分支保持父类错误
+  - 未执行：adapters 的 Windows 专用分支没有单独的模拟测试，由 6.2 Windows 实机验证
+- [x] 2.2 检查服务与安装后复核补 `instanceof WindowsCliNotFoundError` 判定
+  - 新增 `confirmedAbsent()`（同文件导出），合并 ENOENT/ENOTDIR/SUBPROCESS_EXECUTABLE_NOT_FOUND、`reason === 'not-installed'` 与 `instanceof WindowsCliNotFoundError`；`cli-management/service.ts` 的 `local()` 与 `install.ts` 的 `inspect()` 共用
+- [x] 2.3 回归测试：四个 CLI 缺失归未安装；Qoder 跨变体、TRAE CN 读版本失败、OpenCode 桌面端入口无法确认、Hermes 目录存在无入口仍为检查失败；账号页未安装判定不变
+  - `tests/cli-update-windows-misreport.test.ts`（模拟）：OpenCode、Qoder、Qoder CN、TRAE CN 探测抛 `WindowsCliNotFoundError` → `installed: false`、`notInstalled`、`NOT_INSTALLED`；跨变体、入口无法确认、Hermes 目录无入口 → `failed`、`installed: true`
+  - TRAE CN 读版本失败走既有「版本读不出 → failed」路径，本次未改动，未单独加用例；`tests/accounts.test.ts` 全部通过，账号页判定不变
 
 ## 3. 安装来源与更新分组 〔后端｜6h｜前置 1〕
 
-- [ ] 3.1 `classifyInstallation`：`/windowsapps/` 归 `desktop-app`，`/microsoft/winget/` 仍归 winget
-- [ ] 3.2 共享协议新增分组 `channel` 与标签「由原渠道管理」；`updateProblem` 对无自动方法的桌面应用内置 CLI 返回「随 <应用名> 更新」
-- [ ] 3.3 `remote()`：没有比较版本的情况发布 `channel`（应用内置 CLI 用 `APP_MANAGED`）；`manual` 只保留确认有新版本与需要修复两类
-- [ ] 3.4 pnpm、bun 以 npm 发布源比较版本，有更高兼容版本进 `manual`，否则 `latest`
-- [ ] 3.5 缓存加载时迁移 0.9.3 的 `manual` 旧记录
-- [ ] 3.6 单元测试：identity 分类、planner、service 分组与原因、pnpm/bun 比较、旧缓存迁移
+- [x] 3.1 `classifyInstallation`：`/windowsapps/` 归 `desktop-app`，`/microsoft/winget/` 仍归 winget
+  - `src/host/cli-management/identity.ts`；`tests/cli-management.test.ts` 原 WindowsApps→winget 用例改为 desktop-app，并新增 WinGet Packages 路径用例
+- [x] 3.2 共享协议新增分组 `channel` 与标签「由原渠道管理」；`updateProblem` 对无自动方法的桌面应用内置 CLI 返回「随 <应用名> 更新」
+  - `src/shared/cli-management.ts`：`CLI_UPDATE_GROUPS` 在 manual 与 latest 之间加入 `channel`；`planner.ts` 返回「此 CLI 随 Codex 应用更新，请在应用内或应用商店更新。」，ZCode/WorkBuddy 不受影响（测试核对）
+- [x] 3.3 `remote()`：没有比较版本的情况发布 `channel`（应用内置 CLI 用 `APP_MANAGED`）；`manual` 只保留确认有新版本与需要修复两类
+  - `service.ts` 新增 `manualKind()`（repair / compare / channel）与 `channelReason()`；`local()`、`remote()` 与发布源不可用的 catch 分支按它分组；桌面应用目录或版本无法核实（Host 自己的修复提示）留在 manual
+  - 既有用例改预期：外部渠道 winget/scoop/nix/unknown、WorkBuddy 缺摘要、ZCode 插件 runtime、unknown→npm 恢复均改为 `channel`；WorkBuddy 应用版本无法核实仍为 manual 且通过
+- [x] 3.4 pnpm、bun 以 npm 发布源比较版本，有更高兼容版本进 `manual`，否则 `latest`
+  - 查询时固定 `source: 'npm'` 并按 npm 包名建缓存键，避免落到 NATIVE_RELEASES；不生成更新计划。模拟：pnpm 1.0.0 → manual、latestCompatibleVersion 1.2.3、只请求 dist-tags；bun 1.2.3 → latest；没有 npm 包的 CLI（Grok）走 channel
+- [x] 3.5 缓存加载时迁移 0.9.3 的 `manual` 旧记录
+  - `cache.ts` 的 `migrateUncomparedManual()`；自带更新、官方安装器、npm、Homebrew 来源的 UNSUPPORTED_MANAGER 行与有新版本记录的行保持原样（设计决定 5、规格场景已同步）
+- [x] 3.6 单元测试：identity 分类、planner、service 分组与原因、pnpm/bun 比较、旧缓存迁移
+  - `corepack pnpm vitest run tests/cli-update-windows-misreport.test.ts`：16 项通过
+  - `tests/cli-management*.test.ts`、`cli-update-*.test.ts*`、`windows-cli-installation`、`accounts`、`settings-dialog`、`zcode-app-runtime` 共 50 个文件：改预期后全部通过（首次运行中 `cli-management-download` 一项计时用例偶发失败，单独重跑通过）
 
 ## 4. 设置页分组、播报与文案 〔前端｜4h｜前置 3〕
 
-- [ ] 4.1 `cli-update-layout.ts`：分区顺序加入「由原渠道管理」；播报分别统计；徽标只计「可更新」
-- [ ] 4.2 `cli-update-page.tsx`：`channel` 行显示本地版本与原渠道说明，展开给出说明与官方链接，无「需要更新」字样、箭头和「更新」按钮
-- [ ] 4.3 `i18n-messages.ts` 中英文文案；布局与播报单元测试
+- [x] 4.1 `cli-update-layout.ts`：分区顺序加入「由原渠道管理」；播报分别统计；徽标只计「可更新」
+  - 分区顺序来自 `CLI_UPDATE_GROUPS`；播报新增「N 个由原渠道管理」；`navIndicator` 只计 updatable，channel 算作已有结果
+- [x] 4.2 `cli-update-page.tsx`：`channel` 行显示本地版本与原渠道说明，展开给出说明与官方链接，无「需要更新」字样、箭头和「更新」按钮
+  - `channelLabel()`：APP_MANAGED →「随 Codex 应用更新」，WinGet/Scoop/Nix →「由 … 管理」，NO_RELEASE_SOURCE →「没有可用的发布源，请按原渠道更新」；channel 行与 manual 共用「查看方法」展开
+  - `tests/cli-update-page.test.tsx` 新增模拟用例：分区为「由原渠道管理、已是最新、下载设置」，Codex 行为「0.171.0-alpha.13 · 随 Codex 应用更新」，无箭头、无 WinGet、无「更新」与「全部更新」，展开显示 Host 说明与「官方说明」
+- [x] 4.3 `i18n-messages.ts` 中英文文案；布局与播报单元测试
+  - 新增 7 条字典项；`operation-error.ts` 为应用内置 CLI 的 Host 说明加英文模式；`tests/cli-update-layout.test.ts` 新增中英文播报断言；Client 三个测试文件 381 项通过
 
 ## 5. 文档与规格 〔产品｜2h｜前置 4〕
 
-- [ ] 5.1 README、`doc/feature-details.md`、`doc/design.md` 中关于手动更新分组的描述同步
-- [ ] 5.2 `corepack pnpm spec validate v0.9.4-cli-update-windows-misreport-leeyl --strict` 与 `corepack pnpm spec:check`
+- [x] 5.1 README、`doc/feature-details.md`、`doc/design.md` 中关于手动更新分组的描述同步
+  - `doc/feature-details.md` 第 69 行、`doc/design.md` 分区说明已改为六组并说明新分组；README 只写「检查、全部更新」等概括，没有分组描述，不需要改
+- [x] 5.2 `corepack pnpm spec validate v0.9.4-cli-update-windows-misreport-leeyl --strict` 与 `corepack pnpm spec:check`
+  - 变更严格校验通过；`spec:check` 脚本内部调用裸 `pnpm`，本机 shell 没有，改用等价 `corepack pnpm exec pmspec validate --all --strict --no-interactive`（结果见 6.1）
 
 ## 6. 验收 〔测试｜4h｜前置 4〕
 
-- [ ] 6.1 自动检查：关联单元测试、`pnpm typecheck`、`pnpm lint`（error 为 0、无新增 warning）、`pnpm format:check`、`pnpm build:preview`
-- [ ] 6.2 Windows 实机：OpenCode、Qoder、Qoder CN、TRAE CN 未安装时进入「未安装」；MSIX 版 Codex 进入「由原渠道管理」并显示「随 Codex 应用更新」；缓存记录与界面一致
-- [ ] 6.3 macOS 回归：「更新 CLI」页分组与播报正常，npm、Homebrew、自带更新的 CLI 行为不变
+- [x] 6.1 自动检查：关联单元测试、`pnpm typecheck`、`pnpm lint`（error 为 0、无新增 warning）、`pnpm format:check`、`pnpm build:preview`
+  - `corepack pnpm typecheck` 通过；`corepack pnpm lint` 0 error，334 warning 均不在本次改动行（逐行比对 `git diff -U0 main`）
+  - `corepack pnpm build:preview` 通过，隔离包 `.cache/preview-package`
+  - 全量 `corepack pnpm test`（2026-11-24）：367 文件通过、1 失败、4 跳过；9058 项通过、1 失败、15 跳过。唯一失败是「持续有真实字节仍受两小时总预算约束」，与本次改动无关（下载代码与该测试文件未改，11-17 在 main 上已记录同一偶发失败），单独连跑 3 次均通过
+  - `corepack pnpm exec pmspec validate --all --strict --no-interactive`：37/37 通过
+  - `pnpm format:check` 未全部通过：被标记的已改动源码与测试文件在 main 上本就不符合 Prettier（逐个用 `git show main:<文件> | prettier --check` 核对），按仓库规则不整文件重排；改动前合规的 `tests/cli-update-layout.test.ts` 与新增测试已格式化；新规格文件沿用仓库规格的标题空行风格，未格式化
+- [ ] 6.2 （未执行：需远端 Windows 机器上四个 CLI 未安装、已装 MSIX 版 Codex）Windows 实机：OpenCode、Qoder、Qoder CN、TRAE CN 未安装时进入「未安装」；MSIX 版 Codex 进入「由原渠道管理」并显示「随 Codex 应用更新」；缓存记录与界面一致
+- [ ] 6.3 （未执行：需在 Desktop 上加载预览包实机查看）macOS 回归：「更新 CLI」页分组与播报正常，npm、Homebrew、自带更新的 CLI 行为不变
 
 ## 跟进
 

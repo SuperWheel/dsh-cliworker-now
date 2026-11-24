@@ -29,10 +29,20 @@ export class WindowsCliInstallationError extends Error {
 
 /** A completed desktop/PATH search found no CLI; absence is not a broken installation. */
 export class WindowsCliNotFoundError extends WindowsCliInstallationError {
-  constructor(cli: 'zcode' | 'opencode' | 'codebuddy' | QoderCliId) {
-    super(`${cli === 'codebuddy' ? 'CodeBuddy' : cli === 'zcode' ? 'ZCode' : cli === 'qoder' ? 'Qoder' : cli === 'qodercn' ? 'Qoder CN' : 'OpenCode'}${cli === 'qoder' || cli === 'qodercn' ? '' : ' CLI'} 未找到，请配置 ${cli}Executable`)
+  /** Stable marker shared with the update check and post-install recheck: absence, not a broken install. */
+  readonly reason = 'not-installed' as const
+  constructor(cli: 'zcode' | 'opencode' | 'codebuddy' | 'traecn' | QoderCliId) {
+    const label = { codebuddy: 'CodeBuddy CLI', zcode: 'ZCode CLI', opencode: 'OpenCode CLI', qoder: 'Qoder', qodercn: 'Qoder CN', traecn: 'TRAE CN' }[cli]
+    super(`${label} 未找到，请配置 ${cli}Executable`)
     this.name = 'WindowsCliNotFoundError'
   }
+}
+
+/** A probe proved the CLI absent (missing file, PATH miss or a completed search); every other failure is a broken install. */
+export function confirmedAbsent(error: unknown): boolean {
+  if (error instanceof WindowsCliNotFoundError) return true
+  const { code, reason } = (error ?? {}) as { code?: string; reason?: string }
+  return ['ENOENT', 'ENOTDIR', 'SUBPROCESS_EXECUTABLE_NOT_FOUND'].includes(code ?? '') || reason === 'not-installed'
 }
 
 type WindowsEnvironment = WindowsPathOptions
