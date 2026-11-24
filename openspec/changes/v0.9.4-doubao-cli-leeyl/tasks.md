@@ -107,7 +107,7 @@
 
 - [ ] 7.1 macOS 隔离包：派遣、实时过程、续聊、停止、模型与强度、各档位、生图落盘，检查事件、退出码与产物
   - 2026-11-24 新增 `scripts/smoke-doubao.ts` 与 `pnpm smoke:doubao`。按用例保存 Worker 历史并从磁盘回读；默认执行除生图外的用例。带提示词的用例和隔离包复核留待指挥执行，7.1 保持未勾选。
-  - `corepack pnpm smoke:doubao --catalog-only` 实测账号通过验证、目录 14 个模型、模型轮次 0。回读证据 `.test-data/doubao-smoke/run-4aWd2E/report.json`，运行目录 0700、报告 0600。
+  - `corepack pnpm smoke:doubao --catalog-only` 实测账号通过验证、目录 14 个模型、模型轮次 0。回读证据 `.test-data/doubao-smoke/run-4aWd2E/report.json`（worktree 移除前已复制到 `cliworker-now-test/test/2026-11-24-doubao-acceptance/source-run-4aWd2E/`），运行目录 0700、报告 0600。
   - `corepack pnpm typecheck`、`corepack pnpm lint`、`corepack pnpm exec prettier --check scripts/smoke-doubao.ts` 与 `corepack pnpm smoke:doubao --help` 均通过。Lint 0 错误、334 条存量警告，新脚本无警告。
   - 2026-11-24 真实模型冒烟（macOS、豆包 2.37.2、个人账号、免费额度；证据副本在 `/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-11-24-doubao-acceptance/`，目录 0700，已核对不含用户 ID 与设备 ID）。前两轮暴露并修复三处问题：豆包拒绝 socket 形式的 stdin（改接 `/dev/null`）；完成消息去掉开头空行后与增量对不上被判失败（改为诊断）；只传 `-C` 时模型把文件写进豆包自己的会话目录（提示词前加工作目录说明）
   - 源码运行 `run-9bSvHR`：账号已验证、目录 14 个模型；marker（默认模型、仅工作区）SUCCESS，续聊沿用同一会话 ID SUCCESS；artifact（自动审批）工作区内 `out.txt` 落盘且内容为随机标记；model-effort 选豆包 2.1 Lite（`seed-lite-7b`）、强度 low，回读到实际参数 `--model seed-lite-7b --effort low`，SUCCESS
