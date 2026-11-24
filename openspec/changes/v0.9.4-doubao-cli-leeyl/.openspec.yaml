@@ -3,6 +3,8 @@ pm:
   version: 0.9.4
   creator: leeyl
   creator_name: Leeyl
+  requirement: REQ-0141
+  prd: doc/prd/2026-11-22-v0.9.4-doubao-cli-PRD.md
   previous_names:
     - vnext-doubao-cli-leeyl
 schema: pmspec
