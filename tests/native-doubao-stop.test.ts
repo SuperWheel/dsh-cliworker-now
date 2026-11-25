@@ -16,6 +16,7 @@ import type { SubprocessHandle } from '@deepseek-ai/dsh-subprocess'
 import { WorkerRuntime } from '../src/host/runtime.ts'
 import { WorkerStorage } from '../src/host/storage.ts'
 import { DEFAULT_CONFIG, type ProcessBackend } from '../src/host/process.ts'
+import { doubaoProcessGate } from '../src/host/doubao-process-gate.mjs'
 
 // 模拟 CLI 和模型目录。macOS 的指定用例使用 SDK 的实际进程组管理器，其余用例注入进程范围观测。
 vi.mock('../src/host/cli-account-binding.ts', () => ({ readCliAccountBinding: async () => 'sim-binding' }))
@@ -32,7 +33,11 @@ vi.mock('../src/host/adapters.ts', async (importOriginal) => ({
   resolveCliExecutable: async (_cli: string, _backend: unknown, config: typeof DEFAULT_CONFIG) =>
     config.doubaoExecutable!,
 }))
-afterEach(() => vi.unstubAllEnvs())
+afterEach(() => {
+  // Each case shuts down its simulated Host and cleans up its processes.
+  doubaoProcessGate.recoverCleanup()
+  vi.unstubAllEnvs()
+})
 
 // The simulated CLI waits for EOF and only publishes init once the SIGINT handler is installed.
 const fixture = `#!/usr/bin/env node

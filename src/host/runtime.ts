@@ -76,7 +76,13 @@ import { effectiveHermesHome } from './hermes-account-context.ts'
 import { NativeTimelineReprojector } from './native-timeline-reprojection.ts'
 import { projectPublicToolCall } from './public-tool-projection.ts'
 import { WorkerStorage } from './storage.ts'
-import { authorizeSelection, ACCOUNT_CHANGED } from './authorized-catalog.ts'
+import {
+  authorizeSelection,
+  reuseDoubaoSelection,
+  ACCOUNT_CHANGED,
+  type AuthorizedSelection,
+} from './authorized-catalog.ts'
+import { doubaoProcessGate } from './doubao-process-gate.mjs'
 import { ownAccountBusy as accountBusy } from './own-account-lease.mjs'
 import { LAST_TOOL_FAILED } from './native-tool-outcomes.mjs'
 import { codexRouteEnvironment, readCliAccountBinding } from './cli-account-binding.ts'
@@ -125,6 +131,7 @@ interface Task {
   done: Promise<Worker>
   settle: (worker: Worker) => void
   admission: Promise<string>
+  doubaoAdmission?: AuthorizedSelection
   admissionFailure?: { error: unknown }
   queuedFollowupId?: string
   priority?: boolean
@@ -1201,6 +1208,7 @@ export class WorkerRuntime {
       throw new Error('此 CLI 还有运行或排队中的任务，请等待结束后再解除暂停')
     this.storage.clearCleanupBlock(cli)
     this.catalogBlocked.delete(cli)
+    if (cli === 'doubao') doubaoProcessGate.recoverCleanup()
     this.drain()
     this.changed()
   }
@@ -1915,6 +1923,7 @@ export class WorkerRuntime {
     submissionId?: string,
     attachments?: readonly NativeAttachment[],
     bindNewName?: (worker: Worker, signal: AbortSignal) => Promise<void>,
+    doubaoAdmission?: AuthorizedSelection,
   ): Submission {
     if (this.disposed) throw new Error('CLI Worker is shutting down')
     if (this.blocked) throw new Error(this.blocked)
@@ -2088,6 +2097,7 @@ export class WorkerRuntime {
       done,
       settle,
       admission,
+      doubaoAdmission,
       queuedFollowupId: queuedAdmission?.id,
       priority: queuedAdmission?.priority,
       generation: queuedAdmission?.priority
@@ -2633,6 +2643,8 @@ export class WorkerRuntime {
     let releaseFailed = false
     let summaryConflict: string | undefined
     let release: (() => void | Promise<void>) | undefined
+    let doubaoLaunch: Awaited<ReturnType<typeof doubaoProcessGate.acquire>> | undefined
+    let doubaoStartupTimer: ReturnType<typeof setTimeout> | undefined
     let quiescent = false
     let metadataReady = false
     let busyAccount = false
@@ -2648,8 +2660,35 @@ export class WorkerRuntime {
       // Every turn follows the own account signed in now; the selected model and
       // effort are authorized again under it (continue-tasks-across-account-changes).
       const continuing = !!previousBinding || !!resumeConversation
-      const authorize = () =>
-        authorizeSelection(worker.preference, this.backend, this.config, directory, controller.signal, admitted)
+      const resolveExecutable = () =>
+        resolveCliExecutable(cliOf(worker.preference), this.backend, this.config, controller.signal)
+      let reusedExecutable: string | undefined
+      const authorize = async () => {
+        const admission = task.doubaoAdmission
+        if (doubao && admission) {
+          const proof = await reuseDoubaoSelection(
+            admission,
+            worker.preference,
+            this.backend,
+            this.config,
+            directory,
+            controller.signal,
+            admitted,
+          )
+          if (proof && (await resolveExecutable()) === proof.executable && Date.now() < proof.expiresAt) {
+            reusedExecutable = proof.executable
+            return admission
+          }
+        }
+        return authorizeSelection(
+          worker.preference,
+          this.backend,
+          this.config,
+          directory,
+          controller.signal,
+          admitted,
+        )
+      }
       let authorized: Awaited<ReturnType<typeof authorize>>
       try {
         authorized = await authorize()
@@ -2691,12 +2730,7 @@ export class WorkerRuntime {
       )
         throw new CarryoverRequiredError()
       this.assertCliEnabled(cliOf(worker.preference))
-      const executable = await resolveCliExecutable(
-        cliOf(worker.preference),
-        this.backend,
-        this.config,
-        controller.signal,
-      )
+      const executable = reusedExecutable ?? (await resolveExecutable())
       controller.signal.throwIfAborted()
       await assertFirstPartyConfiguration(cliOf(worker.preference), directory, controller.signal)
       metadataReady = true
@@ -2839,6 +2873,7 @@ export class WorkerRuntime {
         answerApproval = execution.answerApproval as typeof answerApproval
       if ('holdIdle' in execution && typeof execution.holdIdle === 'function')
         holdRunnerIdle = execution.holdIdle as typeof holdRunnerIdle
+      if (doubao) doubaoLaunch = await doubaoProcessGate.acquire(executable, controller.signal)
       controller.signal.throwIfAborted()
       if (
         binding !==
@@ -2873,6 +2908,13 @@ export class WorkerRuntime {
       }
       task.spawnAttempted = true
       spawned = true
+      const doubaoStarted = () => {
+        if (!doubaoStartupTimer) return
+        clearTimeout(doubaoStartupTimer)
+        doubaoStartupTimer = undefined
+        void doubaoLaunch?.started(execution.argv.at(-1)!).catch(() => undefined)
+      }
+      if (doubaoLaunch) doubaoStartupTimer = setTimeout(doubaoStarted, 3_000)
       handle = await spawnManagedAgent(this.backend, {
         argv: execution.argv,
         env: 'env' in execution ? execution.env : undefined,
@@ -2912,6 +2954,7 @@ export class WorkerRuntime {
         if (!stream) throw new Error('CLI pipe unavailable')
         const decoder = new StringDecoder('utf8')
         for await (const chunk of stream) {
+          if (doubaoStartupTimer && !isError && chunk.length) doubaoStarted()
           touchIdle?.()
           totalBytes += Buffer.byteLength(chunk)
           // The native bridge already bounds what it shows; its cumulative bytes are statistics only.
@@ -3025,6 +3068,17 @@ export class WorkerRuntime {
           this.markCleanupBlocked(error)
         }
         await Promise.allSettled([...readers, handle.done])
+      }
+      clearTimeout(doubaoStartupTimer)
+      try {
+        await doubaoLaunch?.finish({
+          launched: spawned,
+          confirmExit: doubaoStopConfirmed,
+          cleanupUnconfirmed: !!handle && !quiescent,
+        })
+      } catch {
+        // A known detached service still running cannot confirm a successful stop.
+        doubaoStopConfirmed = false
       }
       // Preserve only this process's observed AGY text when its aggregate is
       // unsuccessful or absent. Native result text can include older turns.

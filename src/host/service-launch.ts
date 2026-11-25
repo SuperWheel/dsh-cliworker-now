@@ -79,7 +79,7 @@ export async function launch(
   // An existing task continues under the own account signed in now; a new task's
   // choice is authorized again under it when the account changed after the choice.
   const expected = workerId ? undefined : this.selectionBindings?.get(preference)
-  const { binding, preference: authorizedPreference } = await this.authorizeChoice(
+  const authorized = await this.authorizeChoice(
     preference,
     this.backend,
     this.options,
@@ -87,6 +87,7 @@ export async function launch(
     signal,
     expected,
   )
+  const { binding, preference: authorizedPreference } = authorized
   if (authorizedPreference.model !== preference.model) throw new Error('模型与思考强度不匹配，请重新选择')
   if (!workerId) await this.dshSubagents.readDirectoryNames(agent.id, signal)
   signal.throwIfAborted()
@@ -143,6 +144,7 @@ export async function launch(
                 }
               }
             : undefined,
+          workerId && 'doubao' in authorized && authorized.doubao ? authorized : undefined,
         )
         submission = submitted
         const admittedPermission = (permission = this.permissionReceipt(agent, submitted.worker))

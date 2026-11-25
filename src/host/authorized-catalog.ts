@@ -11,6 +11,14 @@ import type { ProcessBackend, RuntimeConfig } from './process.ts'
 
 export const ACCOUNT_CHANGED = '账号已变更，请重新选择或新建任务'
 
+export interface AuthorizedCatalog {
+  catalog: Catalog
+  binding: string
+  doubao?: { executable: string; project: string; expiresAt: number; sourceRevision?: number }
+}
+
+export type AuthorizedSelection = AuthorizedCatalog & { preference: Preference }
+
 /** Private authorization state: never spread this object into a Remote response. */
 export async function authorizedCatalog(
   cli: CliId,
@@ -19,7 +27,7 @@ export async function authorizedCatalog(
   project: string,
   signal: AbortSignal,
   expected?: string,
-): Promise<{ catalog: Catalog; binding: string }> {
+): Promise<AuthorizedCatalog> {
   try {
     return await authorizedCatalogOnce(cli, backend, config, project, signal, expected)
   } catch (error) {
@@ -38,9 +46,10 @@ async function authorizedCatalogOnce(
   project: string,
   signal: AbortSignal,
   expected?: string,
-): Promise<{ catalog: Catalog; binding: string }> {
+): Promise<AuthorizedCatalog> {
   if (cli === 'doubao') {
     const executable = await resolveCliExecutable(cli, backend, config, signal)
+    const sourceRevision = config.cliExecutablePaths?.revision(cli)
     const readBinding = () => readCliAccountBinding(cli, backend, config, project, signal).catch(error => {
       signal.throwIfAborted()
       if (!(error instanceof CliAccountBindingError)) throw error
@@ -54,7 +63,11 @@ async function authorizedCatalogOnce(
     const catalog = await discoverDoubaoCatalog(backend, config, executable, project, signal)
     if (binding !== await readBinding()) throw new Error(ACCOUNT_CHANGED)
     if (!catalog.models.length) throw new Error('暂无可确认的可用模型，请登录或刷新')
-    return { catalog, binding }
+    return {
+      catalog,
+      binding,
+      doubao: { executable, project, expiresAt: Date.now() + 5_000, sourceRevision },
+    }
   }
   // traecn uses the normal before/after auth.json binding checks; no Qoder SDK snapshot.
   const discover = async () => {
@@ -93,8 +106,38 @@ export async function authorizeSelection(
   project: string,
   signal: AbortSignal,
   expected?: string,
-) {
+): Promise<AuthorizedSelection> {
   const result = await authorizedCatalog(cliOf(preference), backend, config, project, signal, expected)
   validatePreference(preference, result.catalog)
   return { ...result, preference: resolveModel(preference, result.catalog.models) }
+}
+
+/** Consulted only by the run that received this private follow-up admission. */
+export async function reuseDoubaoSelection(
+  admission: AuthorizedSelection,
+  preference: Preference,
+  backend: ProcessBackend,
+  config: RuntimeConfig,
+  project: string,
+  signal: AbortSignal,
+  expected: string,
+) {
+  const proof = admission.doubao
+  if (
+    !proof ||
+    proof.project !== project ||
+    Date.now() >= proof.expiresAt ||
+    config.cliExecutablePaths?.revision('doubao') !== proof.sourceRevision ||
+    admission.binding !== expected ||
+    cliOf(preference) !== 'doubao' ||
+    admission.preference.model !== preference.model ||
+    admission.preference.effort !== preference.effort
+  )
+    return
+  const binding = await readCliAccountBinding('doubao', backend, config, project, signal).catch((error) => {
+    if (!(error instanceof CliAccountBindingError)) throw error
+    return undefined
+  })
+  if (binding !== expected) throw new Error(ACCOUNT_CHANGED)
+  return proof
 }

@@ -1764,3 +1764,4 @@ agy 的 `run_command` 带必填参数 `WaitMsBeforeAsync`，命令超过该时�
 - 通道评估排除了 Fullstop000/doubao-cli 的私有接口、dsh-doubao-painter 的桌面 CDP 通道和 ai4j 的火山方舟 API。官方远程派发服务也超出 Worker 的进程生命周期。
 - 第一档「询问」由 Host 按平台映射：macOS/Linux 用 `ask_always`，Windows 用 `ask_risky`。工作区内的改动和命令可直接执行，Windows 也不拦截工作区外写入。本轮正常退出后一次询问被拒操作，允许后在同一会话以 `always_allow` 重做，整轮自动放行。其余两档对应 `always_allow` 和原生绕过参数。不支持规划模式，云端工具过程在事件流中不可见。
 - runner 每轮在提示词中明确项目工作目录，避免豆包把工作区理解为原生会话目录。收到 `tool_use` 时结束尚未完成的正文块。后续增量与完整消息对齐时忽略前导空白，仍不匹配时记诊断，最终答复取成功终态的 `result.content`。见 [豆包 CLI 原生协议](protocols/doubao-protocol.md)与[变更设计](../openspec/changes/v0.9.4-doubao-cli-leeyl/design.md)。
+- 豆包探测和 Worker 启动经过 Host 内同一个进程门控。探测串行，Worker 仅在启动阶段独占。下一次调用等待的集合只收录已退出调用的服务。探测的门控等待有独立上限，服务超时留诊断后继续。受理时取得的目录仅供同一次续聊短时复用，启动前仍回读账号标记并核对程序入口。

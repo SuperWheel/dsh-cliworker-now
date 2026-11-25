@@ -27,7 +27,17 @@ import { supportsNativeSteering } from '../src/shared/running-message.ts'
 import { CLI_LABELS, CLI_SHORT_NAMES } from '../src/shared/types.ts'
 import { cliLevelOptions, runsUnderViewOnly } from '../src/shared/worker-permissions.ts'
 
-// Simulated files, process streams and catalog. No native CLI or account is used.
+// 模拟文件、进程流和目录。这些安装、账号及目录用例没有共享服务；竞态另有模拟用例。
+vi.mock('../src/host/doubao-process-gate.mjs', async (original) => {
+  const actual = await original<typeof import('../src/host/doubao-process-gate.mjs')>()
+  const gate = new actual.DoubaoProcessGate(async () => new Set())
+  return {
+    ...actual,
+    doubaoProcessGate: {
+      acquire: (executable: string, signal: AbortSignal) => gate.acquire(executable, signal, false),
+    },
+  }
+})
 let root: string
 const signal = () => new AbortController().signal
 const file = (path: string, contents: string) => {

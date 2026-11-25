@@ -27,6 +27,17 @@ vi.mock('../src/host/authorized-catalog.ts', () => ({
     binding: '模拟账号', preference, catalog: { models: [{ id: preference.model, defaultEffort: 'high' }] },
   }),
 }))
+vi.mock('../src/host/doubao-process-gate.mjs', async (original) => {
+  const actual = await original<typeof import('../src/host/doubao-process-gate.mjs')>()
+  const gate = new actual.DoubaoProcessGate(async () => new Set())
+  return {
+    ...actual,
+    // The fake Worker never starts a background service.
+    doubaoProcessGate: {
+      acquire: (executable: string, signal: AbortSignal) => gate.acquire(executable, signal, false),
+    },
+  }
+})
 vi.mock('../src/host/adapters.ts', async original => ({
   ...(await original<object>()),
   resolveCliExecutable: async () => '/模拟-cli',

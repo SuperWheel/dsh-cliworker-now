@@ -39,7 +39,15 @@ import { randomUUID } from 'node:crypto'
 import { StringDecoder } from 'node:string_decoder'
 import { stripVTControlCharacters } from 'node:util'
 import { DoubaoInstallationError } from './doubao-installation.ts'
-import { captureCatalogMetadata, classifyDoubaoAccount, readDoubaoAccount, configuredCliExecutable, executableFor, resolveCliExecutable } from './adapters.ts'
+import {
+  captureCatalogMetadata,
+  classifyDoubaoAccount,
+  DoubaoProbeError,
+  readDoubaoAccount,
+  configuredCliExecutable,
+  executableFor,
+  resolveCliExecutable,
+} from './adapters.ts'
 import {
   cleanupCauseText,
   METADATA_EXIT_GRACE_MS,
@@ -562,7 +570,15 @@ export class AccountManager {
     if (held) return held
     const timer = new AbortController()
     // Qoder's native account budget includes its acknowledged session teardown.
-    const timeout = setTimeout(() => timer.abort(), isWorkBuddyCli(cli) ? 25_000 : (cli === 'qoder' || cli === 'qodercn' || cli === 'codebuddy') ? 15_000 : STATUS_TIMEOUT)
+    const timeoutMs =
+      cli === 'doubao'
+        ? 35_000
+        : isWorkBuddyCli(cli)
+          ? 25_000
+          : cli === 'qoder' || cli === 'qodercn' || cli === 'codebuddy'
+            ? 15_000
+            : STATUS_TIMEOUT
+    const timeout = setTimeout(() => timer.abort(), timeoutMs)
     timeout.unref?.()
     const control = AbortSignal.any([signal, this.controller.signal, timer.signal])
     let installed = false
@@ -792,8 +808,14 @@ export class AccountManager {
       }
       if (error instanceof DoubaoInstallationError)
         return { cli, installed: error.installed, state: error.reason === 'not-installed' ? 'unconfigured' : 'unavailable', summary: error.message, actions: [] }
-      if (cli === 'doubao' && installed)
-        return { cli, installed, ...classifyDoubaoAccount(null, ''), actions: this.backend.spawnTerminal ? actionsFor(cli, this.config) : [] }
+      if (cli === 'doubao' && (installed || error instanceof DoubaoProbeError))
+        return {
+          cli,
+          installed,
+          ...classifyDoubaoAccount(null, ''),
+          ...(error instanceof DoubaoProbeError ? { summary: error.message } : {}),
+          actions: this.backend.spawnTerminal ? actionsFor(cli, this.config) : [],
+        }
       if (error instanceof WindowsCliNotFoundError)
         return { cli, installed: false, state: 'unconfigured', summary: error.message, actions: [] }
       if (error instanceof WindowsCliInstallationError)

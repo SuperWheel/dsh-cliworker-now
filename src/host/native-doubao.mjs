@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { cutBytes, nativeApprovalRequest } from './native-transport.mjs'
+import { doubaoProcessGate } from './doubao-process-gate.mjs'
 
 const fail = (message) => new Error(`豆包 CLI：${message}`)
 const sessionId = (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id)
@@ -446,11 +447,20 @@ async function runTurn(config, io, firstStep, denied) {
   }
 }
 
+async function runSettledTurn(config, io, firstStep, denied) {
+  const lease = await doubaoProcessGate.acquire(config.argv[0], io.signal)
+  try {
+    return await runTurn(config, io, firstStep, denied)
+  } finally {
+    await lease.finish()
+  }
+}
+
 export async function runNativeDoubao(config, io) {
   // argv is the Host's resolved native tier, including on resumed runs.
   const ask = config.argv[1] === '--permission-mode' && ['ask_always', 'ask_risky'].includes(config.argv[2])
   const denied = ask ? deniedOperations() : undefined
-  const first = await runTurn(config, io, 0, denied)
+  const first = await runSettledTurn(config, io, 0, denied)
   const limit = config.maxLineBytes
   const stopWithFirstResult = (error) =>
     io.result('ERROR', finalMessage(first, limit, 'ERROR', error), error, 'response')
@@ -469,7 +479,7 @@ export async function runNativeDoubao(config, io) {
       io.event({ kind: 'status', text: '正在同一会话以自动审批重做被拒操作' })
       let redo
       try {
-        redo = await runTurn(
+        redo = await runSettledTurn(
           {
             ...config,
             conversationId: first.session,

@@ -1,5 +1,6 @@
 import { spawnProbe } from '../probe-process.ts'
-import { doubaoEnvironment, inspectDoubaoEntry, parseDoubaoVersion, supportedDoubaoVersion } from '../doubao-installation.ts'
+import { inspectDoubaoEntry, parseDoubaoVersion, supportedDoubaoVersion } from '../doubao-installation.ts'
+import { readDoubaoVersion } from '../adapters.ts'
 import { codebuddyEnvironment } from '../codebuddy-account.ts'
 import { isMusl, qoderPlatform, selectQoderFile } from './artifacts/platform.ts'
 import { StringDecoder } from 'node:string_decoder'
@@ -125,7 +126,14 @@ export async function currentVersion(cli: ActiveCliId, identity: InstallationIde
   if (cli === 'doubao') {
     if (background) return
     const entry = inspectDoubaoEntry(identity.executable)
-    const raw = await captureReadOnly(backend, config, [entry.executable, '--version'], signal, false, doubaoEnvironment(), timeoutMs)
+    const raw = await readDoubaoVersion(
+      backend,
+      { ...config, maxRunBytes: 64 * 1024 },
+      entry.executable,
+      homedir(),
+      signal,
+      timeoutMs,
+    )
     return parseDoubaoVersion(raw)
   }
   if (validVersion(identity.manifestVersion) && !(verifyNpm && identity.source === 'npm')) return identity.manifestVersion

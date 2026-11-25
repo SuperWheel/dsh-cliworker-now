@@ -169,4 +169,12 @@
 - [x] 9.5 文档：`doc/protocols/doubao-protocol.md`、README、`doc/usage-details*.md` 的第一档说明改为「询问」
   - 中英文 README、使用细节、协议第 4 节及设计说明已更新。早期探测和验收段落保留当时的档位名。
 - [ ] 9.6 Worker 框续聊启动前探测偶发超时：查明豆包连续探测被共享服务拒绝的条件，修复（如等待上一探测的服务进程退出、探测失败重试一次、减少重复探测）并补回归测试与 Desktop 复测
-  - 2026-11-25 发现，详见 9.4 证据；待用户确认修复方案。
+  - 2026-11-25 只读复核 `ask-level/desktop/` 下 `followup-probe-argv.txt`、`native-ipc-excerpt.log`、`worker.events.jsonl`。三次原生拒绝时相邻前端启动间隔约 0.76–0.82 秒。约 1.92 秒间隔的目录探测启动了新服务。Worker 框续聊经 `service-launch` 调用 `authorizeChoice`，排队启动后 `runtime` 再调用 `authorizeSelection`，两处原先各运行一次登录和目录探测。
+  - 用户复核记录：Desktop 外经插件连续探测 4 轮均通过，直接连续探测及两条运行时间重叠的目录探测也成功。Desktop 的退出窗口竞态仍需在 Desktop 上复验。
+  - 修订后探测共用 Host 门控，Worker 只独占到首段 stdout 或启动约 3 秒。运行中的 Worker 与探测、其他目录的 Worker 可并行。macOS／Linux 依据进程关系及 PID／起始时间区分 Worker 服务，只等待已退出调用留下的服务。已识别的服务等至 5 秒仍未退出时记诊断并继续。不可识别时最多等 2 秒，探测在门控上的等待另设 6.5 秒上限。
+  - 已启动的探测仅在无输出超时时重试一次，取消时停止。只有同一次续聊可复用 5 秒内的受理结果，仍核对程序入口与账号标记。停止仍按进程范围退出及已识别服务的退出证据判断。
+  - 上轮 macOS `doubao --version` 回读 2.37.2。本轮真实 `ps` 核对模拟进程的桥接祖先、脱离后的重新挂靠及服务退出。
+  - 修订后执行 `corepack pnpm test --maxWorkers=6 <关联文件>`，75 个文件通过，2580 条通过、1 条跳过。包含并发 Worker、运行中探测、等待上限、超限继续、多个已退出调用、单次重试及账号回读的模拟回归，以及两组 `native-doubao`、Harness Service、adapters、授权目录等关联测试。命令与结果见 worktree 内 `.test-data/doubao-9-6-revision-vitest.log`。
+  - 最后复跑豆包、停止、Worker 目标及 Harness Service 重点用例，6 个文件 124 条通过。记录见 `.test-data/doubao-9-6-revision-focused.log`。
+  - `corepack pnpm build:preview`、`corepack pnpm typecheck`、本变更的 OpenSpec 严格校验通过。`corepack pnpm lint` 为 0 错误、334 条存量警告，改动源码无新增警告。仅检查改动文件的 `corepack pnpm exec prettier --check` 返回 1，7 个文件在 HEAD 已有格式告警，保留无关段落原格式。
+  - 真实 Desktop 复测、真实模型和 Windows／Linux 实机复测未执行。9.6 保持未勾选。

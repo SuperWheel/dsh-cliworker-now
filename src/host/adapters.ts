@@ -10,10 +10,12 @@ import {
   supportedDoubaoVersion,
 } from './doubao-installation.ts'
 import { parseDoubaoCatalog } from './doubao-catalog.ts'
+import { doubaoProcessGate } from './doubao-process-gate.mjs'
 import type { AccountStatus } from '../shared/accounts.ts'
 import { abortable, spawnProbe } from './probe-process.ts'
 import { discoverCodebuddyModels } from './codebuddy-account.ts'
 import { StringDecoder } from 'node:string_decoder'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { isWorkBuddyCli, workbuddyVariant } from './workbuddy-variant.ts'
 import { findWorkBuddyWindowsCandidates, resolveWorkBuddyInstallation, WorkBuddyUnavailableError } from './workbuddy-installation.ts'
 import { readWorkBuddyMetadata } from './workbuddy-metadata.ts'
@@ -160,9 +162,10 @@ async function captureCliMetadata(
   signal: AbortSignal,
   env?: Record<string, string>,
   channel: 'stdout' | 'stderr' = 'stdout',
+  onOutput?: () => void,
 ) {
   signal.throwIfAborted()
-  const control = AbortSignal.any([signal, AbortSignal.timeout(15000)])
+  const control = onOutput ? signal : AbortSignal.any([signal, AbortSignal.timeout(15000)])
   const process = await spawnProbe(backend, {
     argv,
     cwd,
@@ -179,6 +182,7 @@ async function captureCliMetadata(
     // A multi-byte UTF-8 character may be split across chunks.
     const decoder = new StringDecoder('utf8')
     for await (const chunk of stream) {
+      if (chunk.length) onOutput?.()
       if (measure) bytes += Buffer.byteLength(chunk)
       if (bytes > config.maxRunBytes) throw new Error('CLI discovery output too large')
       if (keep) output += decoder.write(chunk)
@@ -218,6 +222,93 @@ async function captureCliMetadata(
 }
 const capture = captureCatalogMetadata
 
+export class DoubaoProbeError extends Error {}
+
+async function captureDoubaoMetadata(
+  backend: ProcessBackend,
+  config: RuntimeConfig,
+  argv: [string, ...string[]],
+  cwd: string,
+  signal: AbortSignal,
+  stage: '登录检查' | '模型目录' | '版本检查',
+  timeoutMs: number,
+  channel: 'stdout' | 'stderr' = 'stdout',
+) {
+  for (let attempt = 0; ; attempt++) {
+    // Bound lock queueing and service observation independently of the native command.
+    const gateTimeout = new AbortController()
+    const gateTimer = setTimeout(() => gateTimeout.abort(), 6_500)
+    const lease = await doubaoProcessGate
+      .acquire(argv[0], AbortSignal.any([signal, gateTimeout.signal]), stage !== '版本检查')
+      .catch((error) => {
+        signal.throwIfAborted()
+        if (gateTimeout.signal.aborted)
+          throw new DoubaoProbeError(`豆包 CLI ${stage}前等待启动超时，请稍后重试`)
+        throw error
+      })
+      .finally(() => clearTimeout(gateTimer))
+    const timeout = new AbortController()
+    const timer = setTimeout(() => timeout.abort(), timeoutMs)
+    let received = false
+    let cleanupUnconfirmed = false
+    const control = AbortSignal.any([signal, timeout.signal])
+    try {
+      return await captureCliMetadata(
+        backend,
+        config,
+        argv,
+        cwd,
+        control,
+        doubaoEnvironment(),
+        channel,
+        () => {
+          received = true
+        },
+      )
+    } catch (error) {
+      // A failed range cleanup always wins over cancellation or the probe timeout.
+      if (error instanceof ProcessCleanupUnconfirmedError) {
+        cleanupUnconfirmed = true
+        throw new ProcessCleanupUnconfirmedError({ cause: new Error(`豆包 CLI ${stage}进程退出未经确认`) })
+      }
+      signal.throwIfAborted()
+      if (!timeout.signal.aborted) throw new DoubaoProbeError(`豆包 CLI ${stage}失败`)
+      if (attempt || received) throw new DoubaoProbeError(`豆包 CLI ${stage}超时，请稍后重试`)
+    } finally {
+      clearTimeout(timer)
+      await lease.finish({ cleanupUnconfirmed })
+    }
+    // The next acquisition also waits for this attempt's service to settle.
+    try {
+      await sleep(200, undefined, { signal })
+    } catch (error) {
+      signal.throwIfAborted()
+      throw error
+    }
+  }
+}
+
+export async function readDoubaoVersion(
+  backend: ProcessBackend,
+  config: RuntimeConfig,
+  executable: string,
+  cwd: string,
+  signal: AbortSignal,
+  timeoutMs = 15_000,
+) {
+  const { output, exitCode } = await captureDoubaoMetadata(
+    backend,
+    config,
+    [executable, '--version'],
+    cwd,
+    signal,
+    '版本检查',
+    timeoutMs,
+  )
+  if (exitCode !== 0) throw new DoubaoProbeError('豆包 CLI 版本检查失败')
+  return output
+}
+
 export function classifyDoubaoAccount(exitCode: number | null, stderr: string): Pick<AccountStatus, 'state' | 'summary' | 'verification'> {
   if (exitCode === 0) return { state: 'authenticated', summary: '已登录', verification: 'cli' }
   for (const line of stderr.split(/\r?\n/)) {
@@ -239,15 +330,32 @@ export async function readDoubaoAccount(
   backend: ProcessBackend, config: RuntimeConfig, executable: string, cwd: string, signal: AbortSignal,
 ) {
   // Successful stdout carries personal IDs. Drain it as raw bytes.
-  const { output, exitCode } = await captureCliMetadata(backend, { ...config, maxRunBytes: 64 * 1024 },
-    [executable, 'auth', 'status', '--verify'], cwd, AbortSignal.any([signal, AbortSignal.timeout(10_000)]), doubaoEnvironment(), 'stderr')
+  const { output, exitCode } = await captureDoubaoMetadata(
+    backend,
+    { ...config, maxRunBytes: 64 * 1024 },
+    [executable, 'auth', 'status', '--verify'],
+    cwd,
+    signal,
+    '登录检查',
+    10_000,
+    'stderr',
+  )
   return classifyDoubaoAccount(exitCode, output)
 }
 export async function discoverDoubaoCatalog(
   backend: ProcessBackend, config: RuntimeConfig, executable: string, cwd: string, signal: AbortSignal,
 ): Promise<Catalog> {
-  const raw = await capture(backend, config, [executable, 'model', 'list', '--json'], cwd, signal, doubaoEnvironment())
-  return { cli: 'doubao', models: parseDoubaoCatalog(raw), notice: '豆包 CLI 原生账号模型目录' }
+  const { output, exitCode } = await captureDoubaoMetadata(
+    backend,
+    config,
+    [executable, 'model', 'list', '--json'],
+    cwd,
+    signal,
+    '模型目录',
+    15_000,
+  )
+  if (exitCode !== 0) throw new DoubaoProbeError('豆包 CLI 模型目录查询失败，请在原生终端检查')
+  return { cli: 'doubao', models: parseDoubaoCatalog(output), notice: '豆包 CLI 原生账号模型目录' }
 }
 
 export async function catalogFor(
@@ -851,8 +959,13 @@ async function resolveUncachedCliExecutable(
     const entry = inspectDoubaoEntry(resolved)
     // Management retains the selected launcher to prove the original npm prefix.
     if (management) return resolved
-    const raw = await capture(backend, config, [entry.executable, '--version'],
-      machineDirectory(config.stateDirectory), signal, doubaoEnvironment())
+    const raw = await readDoubaoVersion(
+      backend,
+      config,
+      entry.executable,
+      machineDirectory(config.stateDirectory),
+      signal,
+    )
     const version = parseDoubaoVersion(raw)
     if (!version) throw new DoubaoInstallationError(DOUBAO_WRONG_ENTRY, false)
     if (!supportedDoubaoVersion(version)) throw new DoubaoInstallationError(DOUBAO_OLD_VERSION, true)
