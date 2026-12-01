@@ -169,10 +169,12 @@ it('normalizes the official npm launcher and updates its existing npm prefix (si
     }),
   )
   const identity = (await identifyInstallation('doubao', f.backend, config, signal()))!
+  // classifyInstallation reports npm prefixes with forward slashes on every platform.
+  const prefix = npm.prefix.replace(/\\/g, '/')
   expect(identity).toMatchObject({
     source: 'npm',
     executable: npm.launcher,
-    prefix: npm.prefix,
+    prefix,
     packageRoot: npm.pkg,
     updateRoot: doubaoAppRoot(),
   })
@@ -193,7 +195,7 @@ it('normalizes the official npm launcher and updates its existing npm prefix (si
     'install',
     '--global',
     '--prefix',
-    npm.prefix,
+    prefix,
     artifact,
     '--registry',
     'https://registry.npmjs.org/',

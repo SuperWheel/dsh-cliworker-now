@@ -369,6 +369,9 @@ function doubaoStream(config, io, diagnosticLimit, nextStep, denied) {
     get terminal() {
       return terminal
     },
+    get openTools() {
+      return tools.size
+    },
   }
 }
 
@@ -427,6 +430,8 @@ async function runTurn(config, io, firstStep, denied) {
       throw fail(errorDetail(result, diagnosticLimit))
     if (result.subtype !== 'success' || result.is_error !== false) throw fail('未识别的 result 终态')
     if (exit.exitCode !== 0) throw fail(`进程非零退出（${exit.exitCode ?? exit.signal}）`)
+    // A tool call without its own result cannot be reported as a finished step.
+    if (stream.openTools) throw fail('原生任务结束时仍有未完成工具')
     if (result.result?.type !== 'text' || typeof result.result.content !== 'string')
       throw fail('终态缺少正文')
     const nativeDenials = Array.isArray(result.permission_denials) ? result.permission_denials : []

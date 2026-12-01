@@ -34,7 +34,7 @@
 | Host | `src/host/authorized-catalog.ts` | 解析 `model list --json` |
 | Host | `cli-native-capabilities.mjs` | 原生能力类别：file-read、file-write、search、shell；技能目录待核实后再登记 |
 | Host | CLI 更新模块 | 原地更新：npm 启动器加启动器自装主程序，遵守「只在原安装上更新」 |
-| Client | `icons.tsx`、`assets/doubao.png`、i18n | 图标与限制说明 |
+| Client | `icons.tsx`、`assets/doubao.png`、i18n | 图标与设置页文案（不另加限制说明） |
 | 构建 | `scripts/build.mjs` | `native-doubao.mjs` 进入运行资源清单 |
 
 ## 程序发现与启动
@@ -115,7 +115,7 @@
 
 `result` 只有 `log_id`、`message_id`，没有 token 或额度数据，用量保持「未公开」。额度耗尽、限流、未登录时的报错形态未实测（不能人为触发额度耗尽；未登录需退出用户账号，未经授权不做），出现时按未知错误显示 `errors[]` 原文。
 
-## 已知限制（界面如实标注）
+## 已知限制（写入协议文档与使用说明，界面不另加说明）
 
 - 云端工具（生图、生视频、联网等）的过程在事件流中不可见。
 - 不支持规划模式、分支、运行中引导；「询问」档是拒后询问：本轮结束后才问，允许后同会话以自动审批重做。

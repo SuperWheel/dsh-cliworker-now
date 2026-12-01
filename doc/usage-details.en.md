@@ -68,7 +68,7 @@ An integrated adapter does not mean every model, subscription or platform has be
 | Qoder CN           | 1.1.74                        | Its own account and 15-model catalog checked on Windows; Qwen3.8-Flash / low passed generation, file tools, same-session continuation and in-run cancellation; a separate normal new-chat dispatch and native child UI check also passed; other models and the Mac runtime remain untested                             |
 | CodeBuddy Code     | 2.181.0                       | Native ACP added in v0.8.8; macOS live checks (free model `hy4free`) are recorded in the [change tasks](../openspec/archives/add-codebuddy-cli/tasks.md); International site, enterprise domain, iOA and Windows remain unverified                                                                                     |
 | TRAE CN            | 0.213.1                       | Preliminary macOS protocol probes on 2026-11-07: 18-model catalog and glm-5.3-flash file tools, commands, load, cancel and fork; plugin/Desktop and Windows acceptance remain unverified; see integration tasks                                                                                                        |
-| Doubao CLI         | 2.37.2                        | Native macOS probes covered personal sign-in status, the model catalog, events, continuation, permissions, stopping and file artifacts. Windows probes covered native permission differences in 2.37.2 and 2.38.1. The new Ask flow and Linux still need live verification.                                            |
+| Doubao CLI         | 2.37.2                        | Native macOS probes covered personal sign-in status, the model catalog, events, continuation, permissions, stopping and file artifacts. Windows probes covered native permission differences in 2.37.2 and 2.38.1. Ask approval and denial were verified live on macOS and Windows; Linux still needs live verification.                                            |
 
 MiMo refers to [XiaomiMiMo/MiMo-Code](https://github.com/XiaomiMiMo/MiMo-Code). Hermes Agent replaced the old external Harness CLI adapter; DeepSeek Harness remains the plugin's host.
 
@@ -176,7 +176,7 @@ Run `npm i -g @bytedance/doubao-cli` to install the official `doubao` command. T
 - The Worker names the project path at the start of every prompt so Doubao can resolve references to the workspace, current directory and relative paths.
 - Models and reasoning efforts come from the current account's `model list --json` catalog. The plugin passes your selection, and the native events provide no confirmation of the model or effort actually used.
 - Plan mode, conversation forks and in-run steering are unavailable. The Worker shows local tool steps from the event stream. Cloud image generation, video generation and web tool activity are invisible there.
-- Live verification is pending for the new Ask flow on macOS and Windows, Linux operation, quota exhaustion, rate limiting and the signed-out error format. See the [Doubao CLI protocol and verification notes (Chinese)](protocols/doubao-protocol.md).
+- Live verification is pending for Linux operation, quota exhaustion, rate limiting and the signed-out error format. See the [Doubao CLI protocol and verification notes (Chinese)](protocols/doubao-protocol.md).
 
 ### Claude Code with CC Switch
 

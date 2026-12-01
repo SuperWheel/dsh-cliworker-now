@@ -48,7 +48,7 @@
 | Qoder CN       | 1.1.74                       | Windows 自身账号及 15 项动态模型目录已核验；Qwen3.8-Flash / low 的生成、文件工具、同会话续聊与运行中取消通过；另在正常新对话中实际派遣并完成原生子会话界面检查，其他模型和 Mac 运行时未实测            |
 | CodeBuddy Code | 2.181.0                      | v0.8.8 新增原生 ACP；macOS 真实验收（免费模型 `hy4free`）见 [变更任务](../openspec/archives/add-codebuddy-cli/tasks.md)；国际站、企业域、iOA 与 Windows 未验收                                         |
 | TRAE CN        | 0.213.1                      | 2026-11-07 macOS 前置协议探测：18 项模型目录及 glm-5.3-flash 读写、命令、恢复、取消和分支；插件/Desktop 与 Windows 未验收，见本次接入任务                                                              |
-| 豆包 CLI       | 2.37.2                       | macOS 原生 CLI 已探测个人账号、模型目录、事件流、续聊、权限、停止和文件产物。Windows 2.37.2/2.38.1 已探测原生权限差异。新版拒后询问和 Linux 实机待验。                                                 |
+| 豆包 CLI       | 2.37.2                       | macOS 原生 CLI 已探测个人账号、模型目录、事件流、续聊、权限、停止和文件产物。Windows 2.37.2/2.38.1 已探测原生权限差异。macOS 与 Windows「询问」的允许和拒绝已实测，Linux 实机待验。                                                 |
 
 v0.7.10 的新任务改用各 CLI 原生双向协议：Codex app-server、Claude/Antigravity stream-json 输入输出、Kimi/Grok ACP、ZCode app-server、OpenCode/MiMo HTTP+SSE、Hermes Runs API；Pi/OMP 保持原生 RPC。旧任务仍按创建时的通路恢复会话，不静默改换模型或协议。上表保留历史执行证据，新通路的实际验证范围见 [原生通信说明](protocols/native-protocols.md) 与 [验收记录](tasks.md)。
 
@@ -159,7 +159,7 @@ Qoder 设置中的单次目录加载会合并账号与模型查询，减少重�
 - Worker 每轮在提示词开头明确指定项目路径，用于说明工作区、当前目录和相对路径的含义。
 - 模型与强度来自当前账号的 `model list --json`。插件按选择传参，原生事件不返回实际使用的模型或强度。
 - 不支持规划模式、会话分支或运行中引导。Worker 只显示事件流中的本地工具步骤，云端生图、生视频和联网过程不可见。
-- 新版「询问」的 macOS 与 Windows 实机流程、Linux 实机、额度耗尽、限流及未登录的实际报错形态待验证。事件字段和实测范围见 [豆包 CLI 原生协议](protocols/doubao-protocol.md)。
+- Linux 实机、额度耗尽、限流及未登录的实际报错形态待验证。事件字段和实测范围见 [豆包 CLI 原生协议](protocols/doubao-protocol.md)。
 
 ### Claude Code 与 CC Switch
 

@@ -189,3 +189,8 @@
   - Windows Desktop（2026-12-01，Windows IP 已由 172.22.84.183 改为 192.168.1.148，按原主机密钥核对为同一台机器，`.test-data/windows-remote/config*.json` 已更新）：由 main `71289bb` 打测试包 `dsh-cliworker-now-71289bb7.tgz`（SHA-256 `851739bf…5ebe8c`，1,403 个文件），上传到 `%LOCALAPPDATA%\cliworker-now-remote\2026-12-01-doubao-windows-desktop\` 后哈希一致；原 0.9.3 profile 备份在同目录 `profile-before\`（1,397 个文件）；Desktop 自带 `dsh.cmd plugin --profile desktop add --save-exact` 安装完成，已装 1,403 个文件，构建标记哈希 `eb0060d2…0f657b2` 与 Mac 相同，`client.js` 不含已删文字
   - Windows 实机（SSH 转发 Host Web UI，内置浏览器）：豆包设置页副标题为「管理账号与模型偏好」、已登录，模型下拉 16 项、无报错，设置项说明只剩「新对话沿用的默认模型」，提示区为空；截图 `cliworker-now-test/test/2026-12-01-doubao-windows-desktop/windows-doubao-settings.jpg`。该项目原无豆包偏好，未做保存测试以免新增设置（保存路径已在 Mac 实测）；Windows 上没有豆包 Worker 卡片可看，卡片改动由单测与 Mac 覆盖
   - 未执行：全量 vitest；Linux
+- [x] 9.8 发布验收补漏：成功终态仍有未配对工具时不得报告成功；Windows 安装识别测试的路径分隔符
+  - 2026-12-01 附录 B 核对（Codex gpt-6.2-sol high，只读）指出 `src/host/native-doubao.mjs` 在 `result` 到达时不检查未收到 `tool_result` 的调用，可直接报告成功，与接入流程 8.3 节「缺少工具终态时不能报告成功」冲突。已照 Claude runner 的做法，成功终态时仍有未配对工具即判失败「原生任务结束时仍有未完成工具」；`tests/native-doubao.test.ts` 新增模拟用例，修复前失败、修复后通过；豆包 4 个测试文件 98 条通过
+  - 续聊历史重放：2026-11-22 原生续聊流 `probe/p2.jsonl` 从新的 `system/init` 开始，只含新一轮的 Edit、Bash 与正文，不重放历史；写入协议文档与规格
+  - v0.9.4 Windows 远程隔离检查（run `93bfe5e9`）中 `tests/doubao-integration.test.ts` 1 条失败：`classifyInstallation` 在所有平台以 `/` 返回 npm prefix，测试按 `\` 期望。生产代码经 `samePath`、`win32.join` 比较，不受影响；测试改按现有约定比较，macOS 24 条通过
+  - 规格补「豆包能力边界」（不注入 DSH 工具桥、不传附件、原生技能／记忆／子任务由豆包管理）及工具缺少结果的场景；提案形态判定改为不涉及国内版与国际版；设计、协议、中英文使用说明的「询问」实测状态与 Desktop 复测状态同步

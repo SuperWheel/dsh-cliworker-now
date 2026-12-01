@@ -478,6 +478,7 @@ it.each([
   ['output after terminal', [init, success, delta('late')], '终态后'],
   ['second terminal', [init, success, success], '终态后'],
   ['unknown terminal', [init, { ...success, subtype: 'future' }], '未识别'],
+  ['tool without its result', [init, tool('sim-open', 'Bash'), success], '仍有未完成工具'],
 ] as const)('fails on %s', async (_name, records, message) => {
   expect((await simulate([...records])).result).toMatchObject({
     status: 'ERROR',

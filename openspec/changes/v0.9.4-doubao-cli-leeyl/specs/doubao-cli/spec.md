@@ -75,7 +75,7 @@
 - **THEN** 不启动重做轮，Worker 报告用户停止，没有残留进程
 
 ### Requirement: 豆包 stream-json 会话
-runner SHALL 以 `-C <工作目录> [--resume <id>] -p <提示词> --output-format stream-json` 启动，并解析事件：`system/init` 提供会话 ID；`tool_use` 与 `tool_result` 对应工具事件；`text_delta` 对应正文增量；`result` 对应终态。续聊时 init 中的会话 ID MUST 与请求 ID 一致。缺少 init、出现未知终态或解析失败时，本轮 MUST 以错误结束，不伪造过程。
+runner SHALL 以 `-C <工作目录> [--resume <id>] -p <提示词> --output-format stream-json` 启动，并解析事件：`system/init` 提供会话 ID；`tool_use` 与 `tool_result` 对应工具事件；`text_delta` 对应正文增量；`result` 对应终态。续聊时 init 中的会话 ID MUST 与请求 ID 一致。缺少 init、出现未知终态或解析失败时，本轮 MUST 以错误结束，不伪造过程。成功终态到达时仍有工具调用没有对应的 `tool_result`，本轮 MUST 以错误结束，不报告成功。豆包续聊的事件流只含新一轮内容，不重放历史（2026-11-22 原生探测 `probe/p2.jsonl`）。
 
 #### Scenario: 正常完成
 - **WHEN** 事件流以 `result` 结束，且 `subtype` 为 `success`、`is_error` 为 false
@@ -84,6 +84,17 @@ runner SHALL 以 `-C <工作目录> [--resume <id>] -p <提示词> --output-form
 #### Scenario: 续聊会话不一致
 - **WHEN** `--resume A` 的事件流 init 返回会话 ID B
 - **THEN** 本轮失败并提示会话不一致，不把 B 当作 A 的延续
+
+#### Scenario: 工具缺少结果
+- **WHEN** 事件流中某个 `tool_use` 始终没有对应的 `tool_result`，随后到达成功终态
+- **THEN** 本轮以「原生任务结束时仍有未完成工具」失败
+
+### Requirement: 豆包能力边界
+豆包 Worker SHALL 只使用豆包自身的工具与技能。插件 MUST NOT 向豆包注入 DSH 工具桥（没有已确认的临时工具接入口），MUST NOT 传递 DSH 附件（豆包不在原生附件支持表中）。豆包的原生技能、记忆与子任务由豆包自行管理，插件不改写其配置；事件流中没有对应事件时 Worker 不显示这些过程。技能目录位置待核实，未登记前不进入原生能力清单。
+
+#### Scenario: 带附件派遣
+- **WHEN** 主 Agent 向豆包 Worker 派遣并附带附件
+- **THEN** 附件不会传给豆包，豆包只按提示词在工作目录中工作
 
 ### Requirement: 豆包云端工具的如实展示
 云端工具（如 `seedream-55` 生图）的调用不出现在 stream-json 中。界面 SHALL 只显示事件流中真实存在的本地步骤与正文，MUST NOT 合成云端工具步骤或进度。这项限制写入协议文档与使用说明（`doc/usage-details.md`），设置页与 Worker 卡片 MUST NOT 另加说明文字（2026-12-01 用户要求）。
