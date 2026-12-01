@@ -270,6 +270,8 @@ beforeEach(() => {
   ])
     vi.stubEnv(name, '')
   vi.stubEnv('ZCODE_DATA_BASE_DIR', fixture.home)
+  // Linux resolves Doubao's data root from $HOME, so keep it inside the fixture too.
+  vi.stubEnv('HOME', fixture.home)
   vi.stubEnv('LOCALAPPDATA', join(fixture.home, 'Local'))
   vi.stubEnv('QODER_CONFIG_DIR', join(fixture.home, '.qoder'))
   vi.stubEnv('TRAE_HOME', join(fixture.home, '.trae'))
