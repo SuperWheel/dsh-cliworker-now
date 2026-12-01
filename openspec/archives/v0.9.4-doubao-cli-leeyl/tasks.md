@@ -217,4 +217,6 @@
   - macOS 豆包 2.37.2：`run-lPPtau` 中 catalog（16 个模型）、marker、followup、artifact、model-effort、ask-allow、ask-deny 通过；`run-BT4PCm` 补跑 auto-outside、stop 通过
   - Windows 豆包 2.38.1：`run-24W7yG` 默认 9 个用例全部通过
   - 首轮及一次重跑共 3 次失败，均为豆包进程退出码 3、`auth_unavailable: 无法连接身份验证服务`（Windows 03:57:16 followup、macOS 03:57:47 ask-allow 获批后的重做轮、macOS 04:00:36 auto-outside，UTC）。3 次都发生在两台设备同时使用同一豆包账号期间，单独运行时未出现；原因未确认，记入协议文档。证据：`2026-12-01-v0.9.4-release-acceptance/mac-smoke/`、`windows-smoke/` 与 `smoke-doubao-*.log`
-- [ ] 10.5 推送、GitHub Release、npm 发布与回读（待用户批准）
+- [x] 10.5 推送、GitHub Release、npm 发布与回读
+  - 2026-12-01 用户批准后推送 main 与标签 `v0.9.4`（`3f8af841`）；GitHub Release「dsh-cliworker-now v0.9.4」附安装包与 `SHA256SUMS.txt`，附件下载回读 SHA-256 `fbe187ae…e13739` 与本地一致；npm 经网页二次确认发布 `dsh-cliworker-now@0.9.4`（发布输出 `+ dsh-cliworker-now@0.9.4`，shasum `386cba6d…3acf34b` 与本地安装包 SHA-1 一致）。按用户要求未轮询 registry 回读固定版本元数据
+  - GitHub CI：Windows native runtime 通过（run 46574286164）；Linux checks 59 项失败（run 46574286189；v0.9.3 为 56 项），差异为 Hermes 接管计时用例波动，加 1 项新失败：`tests/cli-account-binding.test.ts` 的豆包「未登录应拒绝」用例，测试只模拟了 `homedir()`，Linux 上豆包登录标记取 `$HOME/.local/share`，前一条用例把标记写进了运行机真实 HOME。属测试隔离问题，产品代码不受影响
