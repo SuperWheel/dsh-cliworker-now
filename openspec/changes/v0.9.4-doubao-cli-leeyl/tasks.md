@@ -126,7 +126,7 @@
   - 续聊：在 Worker 窗口续聊改为 `DESKTOP_7c41e9_FOLLOWUP`，沿用同一会话 ID，第一次 Write 因未先读被豆包判失败并如实显示，随后 Read、Write、Bash 完成，文件内容已更新
   - 停止：切到「仅工作区」后发 `sleep 90 && echo done > doubao-stop-check.txt`，进程参数含 `--permission-mode ask_always`；sleep 运行中点停止，界面「已停止」，Worker 状态 interrupted，没有残留的豆包或 sleep 进程，目标文件未生成；主 Agent 识别为手动停止，只读核查后未续派
   - 证据：`/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-11-24-doubao-acceptance/desktop-main-a777438/`（Worker 记录、事件、原始帧与产物，已核对不含用户 ID 与设备 ID）；验收后退出 Desktop 并用 `open -a` 正常重新打开
-- [ ] 7.3 Windows（部分完成：插件运行时真实用例通过；原验收未覆盖新版「询问」档，见 9.4；Windows Desktop 界面未测）
+- [x] 7.3 Windows（插件运行时真实用例、「询问」档与 Windows Desktop 均已验收；停止按规格报告「停止未经豆包确认」）
   - 2026-11-24 环境：Win11 测试机，豆包 2.37.2 按用户要求装在 D 盘（本体 `D:\Software\doubao-cli\doubao_cli`，C 盘 `%LOCALAPPDATA%\doubao_cli` 为指向它的目录联接；npm 启动器 `--prefix D:\Software\doubao-cli\npm`）。Windows 直连 CDN 13 分钟卡在 126MB，改在 Mac 断点续传下载官方 win-x64 包，sha256 与 artifacts.json 一致（76f4ee62…），放进 `app\downloads\<sha256>` 由安装脚本校验后使用。用户本人扫码登录（`doubao login --qr=png`），首次二维码过期，第二次成功。
   - 运行方式：仓库源码（HEAD + 本次冒烟脚本改动）传到 Windows，冻结安装依赖后用 tsx 跑 `scripts/smoke-doubao.ts`，走真实 WorkerRuntime、原生桥与 dsh-subprocess-local；非 Desktop 网关。
   - 通过：目录读取 14 个模型（run-OUAkuA、run-FIRfff）；标记、续聊同会话（run-OCVY9V）；写文件并用 `node -e` 读回、模型/强度 argv、自动审批越界写入与联网、完全权限越界写入与联网、停止（run-K11kXL，5 次模型调用，全部通过）。
@@ -136,6 +136,8 @@
   - 其他：登录后约 1 分钟内的第一次目录读取失败一次（run-6QYpUT，脚本只记阶段 `model list --json`，未复现）；一次写文件用例因模型把 `</content>` 写进文件而失败（run-OCVY9V，模型输出问题，重跑通过）。从 SSH 会话直接运行豆包会报 `overlapped stdin handles are not supported`，插件以 Node 拉起（stdin ignore 或 pipe）不受影响。
   - 2.38.1 复测（用户要求，同日）：npmmirror 未同步 2.38.1，Windows npm 会把官方地址改写到镜像，改为传入 Mac 从官方源取得的 npm 包（sha512 与 registry 一致）和官方 win-x64 包（sha256 e906cae4… 与清单一致），`--prefix D:\Software\doubao-cli\npm` 原地更新，仍在 D 盘。直接探测：`ask_always` 仍 `invalid_arguments` 退出 2；`ask_risky` 仍无沙箱（越界写、联网成功）；`always_allow`、完全权限正常。插件冒烟一次跑通全部 9 项（run-3h4UM5，7 次模型调用）。另清理了首次中断安装在 C 盘 `%APPDATA%\npm` 留下的 2.37.2 启动器（29KB）和一个空暂存目录。Mac 仍为 2.37.2，未更新。
   - 证据：`/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-11-24-doubao-windows/`（doubao-smoke/run-*、win-smoke-*.log）；官方包备份 `/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/backup/2026-11-24-doubao-cli-win/`。
+  - 2026-12-01 Windows Desktop（DSH 0.2.2-rc.5，豆包 2.38.1，原生安装器装入 v0.9.4 发布包 `fbe187ae…`）：在 `live-codex` 工作区主对话派遣豆包，问题卡片列出原生目录模型，选「豆包 2.1 Lite」、Low、不用角色预设；Worker `doubao-1` 卡片显示豆包图标与 `seed-lite-7b · Low`、无说明行，按主对话预设以「自动审批」运行，Write、Bash 两步 COMPLETED 后 SUCCESS；Worker 框续聊沿用同一原生会话 `38457588…`（两轮原始帧首行相同），Bash 追加第二行后 SUCCESS。Windows 上读回文件 31 字节、内容为两行随机标记，结束后无残留豆包进程；项目偏好写入 `seed-lite-7b` / `low`。派遣提交到 CLI 连接约 28 秒（登录与目录探测）。证据：`cliworker-now-test/test/2026-12-01-v0.9.4-release-acceptance/windows-desktop/`（`worker.events.jsonl`、`nonce.txt`、`update-cli.jpg`）
+  - 同日插件运行时冒烟（43e361d）：`run-24W7yG` 默认 9 个用例全部通过（9 次模型调用），`stop` 仍为「停止未经豆包确认」、进程全部结束
 - [ ] 7.4 Linux（未执行：本项目暂无 Linux 实机验收环境）
 
 ## 8. 文档同步与归档 〔产品｜4h｜前置 7,9〕
@@ -144,7 +146,10 @@
   - 2026-11-24 新增 `doc/protocols/doubao-protocol.md`（启动器、argv、stdin 接 `/dev/null`、提示词前置工作目录、事件映射与正文分段、错误、三档权限与默认沙箱联网、SIGINT 停止确认、隐私边界），`doc/protocols/native-protocols.md` 与 `doc/README.md` 加入索引；README 中英文、`doc/usage-details.md` 与英文版、`doc/design.md`、AGENTS.md 支持列表加入豆包 CLI
 - [x] 8.2 接入流程 1.5 节示例与 1.4 节豆包条目更新为 2.37.2 的现状
   - `doc/knowledge/cli-integration/new-cli-onboarding.md`：首次应用改为「豆包 CLI 当时暂缓」；1.4 节写明 `DOUBAO_CLI_NO_UPDATE_CHECK=1`、npm 启动器指向主程序、2.37.2 个人账号与 `stream-json` 重新取证；1.5 节纯文本阻断条件注明 2.31.3 当时暂缓、2.37.2 已满足
-- [ ] 8.3 附录 B 逐项核对，`pnpm spec:check`，归档
+- [x] 8.3 附录 B 逐项核对，`pnpm spec:check`，归档
+  - 2026-12-01 Codex（gpt-6.2-sol high，只读）按接入流程附录 B 核对 15 项：满足 6 项、不适用 1 项（图形化登录，豆包用原生扫码终端）、部分满足 8 项。发布前须补齐的 3 项已处理：工具缺少结果仍报成功（9.8 修复并补用例）；规格与提案的形态判定、能力边界及过时的实测状态（9.8 同步）；Desktop 三处图标明暗核对（设置列表与标题、Worker 卡片已在 macOS Desktop 明暗两种主题下截图，选择器图标由 `tests/panel.test.tsx` 覆盖，截图在 `2026-12-01-v0.9.4-release-acceptance/mac-desktop/`）
+  - 保留未验证：1.7 的报错形态、7.4 的 Linux 实机；经插件退出与换号的真实回读未做（会退出用户账号，未经授权）；仓库内 PRD 草稿保留立项时的界面方案，界面要求以规格为准
+  - 全量严格校验与归档结果见第 10 节
 
 ## 9. 「询问」档：拒后询问 〔后端｜8h｜前置 7〕
 
@@ -194,3 +199,22 @@
   - 续聊历史重放：2026-11-22 原生续聊流 `probe/p2.jsonl` 从新的 `system/init` 开始，只含新一轮的 Edit、Bash 与正文，不重放历史；写入协议文档与规格
   - v0.9.4 Windows 远程隔离检查（run `93bfe5e9`）中 `tests/doubao-integration.test.ts` 1 条失败：`classifyInstallation` 在所有平台以 `/` 返回 npm prefix，测试按 `\` 期望。生产代码经 `samePath`、`win32.join` 比较，不受影响；测试改按现有约定比较，macOS 24 条通过
   - 规格补「豆包能力边界」（不注入 DSH 工具桥、不传附件、原生技能／记忆／子任务由豆包管理）及工具缺少结果的场景；提案形态判定改为不涉及国内版与国际版；设计、协议、中英文使用说明的「询问」实测状态与 Desktop 复测状态同步
+
+## 10. v0.9.4 发布验收 〔测试｜6h｜前置 7,8,9〕
+
+- [x] 10.1 自动检查与 Windows 远程隔离检查
+  - 版本号 0.9.4（`521bb87c`）。macOS 全量 vitest（521bb87c）9,181 通过、5 失败、15 跳过，运行时与 Windows 远程检查的构建并行；4 个失败文件单独重跑后豆包停止、WorkBuddy、ZCode 通过，下载总时限用例空闲时单独重跑两次 18/18 通过。`corepack pnpm typecheck`、OpenSpec 全量严格校验 36/36、`git diff --check origin/main...HEAD`、lint（0 错误、334 条存量警告）通过；格式检查报的文件在 main 上已不合规，本版未新增
+  - Windows 远程 `93bfe5e9`（521bb87c）仅 `tests/doubao-integration.test.ts` 1 条失败，见 9.8；修复后 `8f19e74f`（43e361d）全部通过：冻结依赖、安装包解包、契约类型、类型检查、32 个 Windows CI 文件 1,059 通过 8 跳过、安装包 Host 加载
+  - 日志：仓库内 `.test-data/release-v0.9.4/`
+- [x] 10.2 正式构建、安装包与隔离安装
+  - 退出 Mac Desktop 后 `corepack pnpm build`；与远程检查的隔离预览包比对，`lib` 1,179 个、`runtime-host` 218 个文件一致，仅 `lib/client.js(.map)` 的打包器 `//#region` 路径注释不同。`artifacts/dsh-cliworker-now-0.9.4-verification.json` 记录比对与界面核对，`scripts/package-release.mjs` 生成公开包，`npm pack` 得 `dsh-cliworker-now-0.9.4.tgz`：1,403 个文件，SHA-256 `fbe187ae27b96528d34b4baea7d5aaaa969064cd6e65e31bb5f411af92e13739`
+  - 包内容扫描：无 `.env`、日志、密钥文件，无私人路径、邮箱、内网地址或令牌形态字符串；公开 `package.json` 的 repository、homepage、bugs 指向 `SuperWheel/dsh-cliworker-now`，无 scripts
+  - 官方 dsh 0.2.2-rc.5 在全新隔离 HOME/DSH_HOME 的 web profile 安装：退出 0，版本 0.9.4，1,403 个文件与包内逐字节一致，`lib` 与 `runtime-host` 1,397 个文件与正式构建一致；临时 profile 已删除，日志 `2026-12-01-v0.9.4-release-acceptance/isolated-install/install.log`
+- [x] 10.3 macOS 与 Windows Desktop
+  - macOS（正式构建链接，经内置浏览器直连 Host Web UI 只读核对）：插件 v0.9.4、6/6 组件运行中，输入栏可编辑，18 个 CLI 设置页均显示状态，思考强度下无提示文字，「更新 CLI」检查完成（14 个可更新、3 个最新、1 个未安装）
+  - Windows（原生安装器装入发布包，原 profile 备份 1,408 个文件在 `%LOCALAPPDATA%\cliworker-now-remote\2026-12-01-v0.9.4-release\profile-before\`）：1,403 个文件，Host、Client 与构建标记哈希与 macOS 正式构建相同；插件 v0.9.4、6/6 组件运行中，18 个 CLI 设置页显示状态，「更新 CLI」检查完成（17 个可更新、豆包归入「由原渠道管理」：这台机器的豆包装在 D 盘并经联接挂到 C 盘，插件不识别为 npm 安装）。豆包派遣与续聊见 7.3
+- [x] 10.4 豆包真实冒烟（发布候选源码 43e361d）
+  - macOS 豆包 2.37.2：`run-lPPtau` 中 catalog（16 个模型）、marker、followup、artifact、model-effort、ask-allow、ask-deny 通过；`run-BT4PCm` 补跑 auto-outside、stop 通过
+  - Windows 豆包 2.38.1：`run-24W7yG` 默认 9 个用例全部通过
+  - 首轮及一次重跑共 3 次失败，均为豆包进程退出码 3、`auth_unavailable: 无法连接身份验证服务`（Windows 03:57:16 followup、macOS 03:57:47 ask-allow 获批后的重做轮、macOS 04:00:36 auto-outside，UTC）。3 次都发生在两台设备同时使用同一豆包账号期间，单独运行时未出现；原因未确认，记入协议文档。证据：`2026-12-01-v0.9.4-release-acceptance/mac-smoke/`、`windows-smoke/` 与 `smoke-doubao-*.log`
+- [ ] 10.5 推送、GitHub Release、npm 发布与回读（待用户批准）
