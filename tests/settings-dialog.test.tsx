@@ -1530,7 +1530,7 @@ it('shows the Doubao CLI account state without extra capability or version notes
   expect(t.button('豆包 CLI 设置').findByType('img').props.src).toContain('doubao.png')
   expect(visibleText(accountSummary(t.r))).toContain('尚未登录或账号不符合要求 · 模拟原生原因')
   expect(t.text()).toContain('管理账号与模型偏好')
-  for (const text of ['最近检查版本', '版本未知', '云端工具', '不支持规划模式', '原生回读', '询问被拒操作'])
+  for (const text of ['最近检查版本', '版本未知', '云端工具', '不支持规划模式', '原生回读', '询问被拒操作', '仅提供当前模型支持的选项'])
     expect(t.text()).not.toContain(text)
   expect(t.button('账号终端')).toBeUndefined()
   await t.click('登录 / 切换账号')

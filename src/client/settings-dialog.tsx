@@ -1559,7 +1559,6 @@ function CliSettings({
           <label className="cwn-setting-row">
             <span className="cwn-setting-row-text">
               <span>{t('思考强度')}</span>
-              <span className="cwn-setting-description">{t('仅提供当前模型支持的选项')}</span>
             </span>
             <NativeChoice
               label={t('默认思考强度')}

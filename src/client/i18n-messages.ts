@@ -520,7 +520,6 @@ export const en = {
   '项目默认设置': 'Project defaults',
   '正在读取 {cli} 模型…': 'Loading {cli} models…',
   '新对话沿用的默认模型': 'Default model for new conversations',
-  '仅提供当前模型支持的选项': 'Only options supported by the current model are shown',
   '正在保存默认设置…': 'Saving defaults…',
   '智能体设置': 'Agent settings',
   'CLI 连接': 'CLI connections',

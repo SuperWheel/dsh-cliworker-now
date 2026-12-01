@@ -185,4 +185,5 @@
   - 删去：Worker 卡片的「云端工具…只显示本地步骤」；设置页副标题的三条限制说明（改用通用的「管理账号与模型偏好」）；「已安装 · 版本未知／最近检查版本」状态行（版本在「更新 CLI」页显示，未安装时的安装提示保留）；思考强度下的「所选模型与强度没有原生回读」。对应 i18n 条目与 `.cwn-worker-note` 样式一并删除；规格「豆包云端工具的如实展示」「豆包设置页、图标与更新」同步改为设置页与卡片不另加说明
   - 验证：`tests/panel.test.tsx`、`tests/settings-dialog.test.tsx`、`tests/settings-catalog-cache.test.ts` 共 451 条通过；`corepack pnpm typecheck` 通过；`corepack pnpm lint` 0 错误、334 条存量警告；`format:check` 报的 7 个文件在改动前已不合规，未整体格式化；`corepack pnpm build:preview` 与 `corepack pnpm build` 通过（日志 `.test-data/doubao-fix-build*.log`）
   - Desktop 实机（2026-12-01，macOS，豆包 2.37.2，重启 Desktop 后经内置浏览器直连 Host Web UI）：豆包设置页副标题为「管理账号与模型偏好」，无版本状态行与限制说明；默认模型下拉 16 项，与 `doubao model list --json` 一致；强度改为 Medium 再改回 Low 均保存成功、无报错；Worker 卡片 `doubao-1` 无说明行
+  - 用户随后要求（2026-12-01）：所有 CLI 设置页思考强度下的「仅提供当前模型支持的选项」一并删除（含英文译文；`doc/usage-details.md` 的功能描述保留）。`tests/settings-dialog.test.tsx`、`tests/panel.test.tsx`、`tests/client-i18n.test.tsx` 共 454 条通过，typecheck、lint（0 错误）、`corepack pnpm build` 通过；这一项未在 Desktop 实机复看，需重启 Desktop 后生效
   - 未执行：Windows Desktop 界面复测；全量 vitest
