@@ -255,3 +255,17 @@ it('does not extend self-verified discovery bypass to other CLIs or allow stale 
   input.discover.mockResolvedValueOnce({ catalog: { ...catalog, cli: 'qoder', models: [] }, binding: 'synthetic-binding' })
   await expect(f.cache.get(input)).rejects.toThrow('来源已变化')
 })
+it('模拟：豆包目录结果带私有启动凭证时只缓存目录与账号绑定', async () => {
+  const f = fixture()
+  const doubaoCatalog: Catalog = { ...structuredClone(catalog), cli: 'doubao' }
+  const proof = { executable: '/synthetic/doubao', project: f.root, expiresAt: Date.now() + 5_000, sourceRevision: 0 }
+  const input = {
+    ...f.input,
+    cli: 'doubao' as const,
+    discover: vi.fn(async () => ({ catalog: structuredClone(doubaoCatalog), binding: 'synthetic-binding', doubao: proof })),
+  }
+  expect((await f.cache.get(input)).catalog).toEqual(doubaoCatalog)
+  const saved = JSON.parse(readFileSync(f.file(), 'utf8'))
+  expect(Object.keys(saved).sort()).toEqual(['binding', 'catalog', 'key', 'policy'])
+  expect(new SettingsCatalogCache(f.root).display(f.root, 'doubao', 'synthetic-binding')).toEqual(doubaoCatalog)
+})

@@ -131,7 +131,8 @@ export class SettingsCatalogCache {
     const cli = result.catalog.cli
     if (this.revision(cli) !== revision) throw new Error('模型来源已变化，请刷新重试')
     const key = this.key(project, cli)
-    const entry = schema.parse({ policy: 1, key, ...result })
+    // Callers may pass a wider result (Doubao adds its private launch proof); only the catalog and binding are cached.
+    const entry = schema.parse({ policy: 1, key, catalog: result.catalog, binding: result.binding })
     const serialized = JSON.stringify(entry)
     if (Buffer.byteLength(serialized) > MAX_BYTES) throw new Error('模型目录过大，请检查 CLI 配置')
     if (JSON.stringify(this.previous(key)) !== serialized) {

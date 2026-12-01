@@ -4,15 +4,7 @@
  * still shows readable Chinese. `{name}` placeholders follow Harness locale
  * interpolation and must match between the two languages.
  */
-export const DOUBAO_CLOUD_TOOLS_NOTICE = '云端工具（生图、生视频、联网等）的过程不在事件流中，Worker 只显示本地步骤'
-
 export const en = {
-  [DOUBAO_CLOUD_TOOLS_NOTICE]: 'The event stream omits cloud tool activity (image generation, video generation, web access, and more). The Worker only shows local steps.',
-  '不支持规划模式、对话分支和运行中引导': 'Plan mode, conversation forks, and steering while running are unavailable.',
-  '所选模型与强度没有原生回读': 'Doubao CLI does not report back which model and reasoning effort it used.',
-  '「询问」档在本轮结束后询问被拒操作，允许后在同一会话以自动审批重做': 'Ask lists denied operations at the end of the turn. If you approve, Doubao retries them in the same session with auto-approval.',
-  '已安装 · 最近检查版本 {version}': 'Installed · Last checked version {version}',
-  '已安装 · 版本未知': 'Installed · Version unknown',
   '豆包直接执行工作区内的改动和命令。需要确认的操作会在本轮被拒绝，包括删除、下载并执行，以及在 macOS 上写入工作区外的文件。Windows 版没有沙箱，工作区外写入会直接执行。本轮结束后会列出被拒操作并询问你。允许后在同一会话重做，重做的整轮都会自动放行。': "Doubao runs workspace edits and commands directly. During the turn it denies operations that need confirmation, including deletion, downloading and running code, and writing outside the workspace on macOS. Doubao's Windows version has no sandbox and allows outside writes. After the turn, you can review the denied operations. If you approve, the entire retry turn in the same session is auto-approved.",
   '由豆包 CLI 自行判断并自动放行所有操作，包括写入工作区外的文件和联网；不会询问你。': 'Doubao CLI decides automatically and allows all operations, including writes outside the workspace and network access, without asking.',
   '使用豆包 CLI 原生完全权限，跳过审批和沙箱，允许不受限的文件和网络访问。': 'Use Doubao CLI full access. This bypasses approvals and the sandbox and grants unrestricted file and network access.',

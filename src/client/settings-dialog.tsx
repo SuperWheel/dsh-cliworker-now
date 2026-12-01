@@ -44,7 +44,6 @@ import { settingsCacheMetadata, settingsDisplayPool, type SettingsDisplayCache,
   type SettingsCatalog as Catalog, type SettingsAccountEntry as AccountEntry, type SettingsCatalogEntry,
 } from './settings-display-cache.ts'
 import { effortLabel, t, useT } from './i18n.ts'
-import { DOUBAO_CLOUD_TOOLS_NOTICE } from './i18n-messages.ts'
 import { hostText } from './operation-error.ts'
 import type { SettingsCacheMetadata } from '../shared/settings-cache.ts'
 import type { ConnectionCacheInfo } from '../shared/settings-connection.ts'
@@ -592,7 +591,6 @@ function OpenSettingsDialog({
   }, [accounts, catalogEntries, expiryTick])
 
   const openAccount = page === 'cli' ? accounts[cli] : undefined
-  const doubaoInstallation = cli === 'doubao' ? updates.snapshot?.entries.find(entry => entry.cli === 'doubao') : undefined
   useEffect(() => {
     // Only Hosts without connection snapshots: their cached summary has no handles.
     if (connectionsSupported.current) return
@@ -784,7 +782,6 @@ function OpenSettingsDialog({
             cli={cli}
             enabled={enabled?.[cli]}
             account={accounts[cli]}
-            lastCheckedVersion={doubaoInstallation?.installed ? doubaoInstallation.currentVersion : undefined}
             warmCatalogs={warmCatalogs}
             catalogEntry={catalogEntries[cli]}
             preferenceSaves={preferenceSaves}
@@ -908,7 +905,6 @@ function CliSettings({
   cli,
   enabled,
   account,
-  lastCheckedVersion,
   warmCatalogs,
   catalogEntry,
   preferenceSaves,
@@ -931,7 +927,6 @@ function CliSettings({
   cli: CliId
   enabled?: boolean
   account?: AccountEntry
-  lastCheckedVersion?: string
   warmCatalogs: boolean
   catalogEntry?: SettingsCatalogEntry
   preferenceSaves: SettingsPreferenceSaves
@@ -1290,17 +1285,7 @@ function CliSettings({
           <BrandIcon cli={cli} size={40} />
           <div>
             <h2>{CLI_LABELS[cli]}</h2>
-            {cli === 'doubao' ? (
-              <>
-                <p className="cwn-cli-subtitle">{t(DOUBAO_CLOUD_TOOLS_NOTICE)}</p>
-                <p className="cwn-cli-subtitle">{t('不支持规划模式、对话分支和运行中引导')}</p>
-                <p className="cwn-cli-subtitle">
-                  {t('「询问」档在本轮结束后询问被拒操作，允许后在同一会话以自动审批重做')}
-                </p>
-              </>
-            ) : (
-              <p className="cwn-cli-subtitle">{isWorkBuddy(cli) ? t(WORKBUDDY_EXPERIMENTAL_NOTICE) : t('管理账号与模型偏好')}</p>
-            )}
+            <p className="cwn-cli-subtitle">{isWorkBuddy(cli) ? t(WORKBUDDY_EXPERIMENTAL_NOTICE) : t('管理账号与模型偏好')}</p>
           </div>
         </div>
         <div className="cwn-cli-toggle">
@@ -1404,13 +1389,10 @@ function CliSettings({
               accountAction('manage')}
           </div>
         </div>
-        {cli === 'doubao' && enabled === true && !settingsError && !account?.error && account?.data && (
+        {cli === 'doubao' && enabled === true && !settingsError && !account?.error &&
+          account?.data && !account.data.installed && account.data.state === 'unconfigured' && (
           <p className="cwn-settings-notice cwn-setting-description" role="status">
-            {account.data.installed
-              ? (lastCheckedVersion
-                ? t('已安装 · 最近检查版本 {version}', { version: lastCheckedVersion })
-                : t('已安装 · 版本未知'))
-              : account.data.state === 'unconfigured' ? hostText(account.data.summary) : null}
+            {hostText(account.data.summary)}
           </p>
         )}
         {enabled === true && !settingsError && !account?.error && account?.data?.installationNotice && (
@@ -1578,7 +1560,6 @@ function CliSettings({
             <span className="cwn-setting-row-text">
               <span>{t('思考强度')}</span>
               <span className="cwn-setting-description">{t('仅提供当前模型支持的选项')}</span>
-              {cli === 'doubao' && <span className="cwn-setting-description">{t('所选模型与强度没有原生回读')}</span>}
             </span>
             <NativeChoice
               label={t('默认思考强度')}

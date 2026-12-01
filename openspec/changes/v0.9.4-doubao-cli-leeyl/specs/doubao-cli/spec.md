@@ -86,7 +86,7 @@ runner SHALL 以 `-C <工作目录> [--resume <id>] -p <提示词> --output-form
 - **THEN** 本轮失败并提示会话不一致，不把 B 当作 A 的延续
 
 ### Requirement: 豆包云端工具的如实展示
-云端工具（如 `seedream-55` 生图）的调用不出现在 stream-json 中。界面 SHALL 只显示事件流中真实存在的本地步骤与正文，MUST NOT 合成云端工具步骤或进度。设置页与 Worker 卡片 SHALL 说明「云端工具过程不可见」。
+云端工具（如 `seedream-55` 生图）的调用不出现在 stream-json 中。界面 SHALL 只显示事件流中真实存在的本地步骤与正文，MUST NOT 合成云端工具步骤或进度。这项限制写入协议文档与使用说明（`doc/usage-details.md`），设置页与 Worker 卡片 MUST NOT 另加说明文字（2026-12-01 用户要求）。
 
 #### Scenario: 生图任务
 - **WHEN** 豆包读取 `seedream-55` 技能后生图，并用 Bash 下载到工作区
@@ -111,11 +111,11 @@ runner SHALL 把原生错误（`login_required`、`conflict`、`invalid_argument
 - **THEN** 按未知错误显示 CLI 原文，不改写成额度或登录问题
 
 ### Requirement: 豆包设置页、图标与更新
-设置页 SHALL 显示豆包 CLI 的安装状态、版本、账号状态，以及「云端工具过程不可见」「不支持规划模式」等已知限制；图标 SHALL 取自豆包官方素材，并在明暗主题下核对。「更新 CLI」页 SHALL 在原安装上更新 npm 启动器与主程序，不另装一份；更新 MUST NOT 作废账号与模型缓存。
+设置页 SHALL 与其他 CLI 一致：显示账号状态与模型偏好，未安装时显示安装提示，副标题沿用「管理账号与模型偏好」；版本号在「更新 CLI」页显示。已知限制写入协议文档与使用说明，设置页 MUST NOT 另加限制说明或版本状态行（2026-12-01 用户要求）。图标 SHALL 取自豆包官方素材，并在明暗主题下核对。「更新 CLI」页 SHALL 在原安装上更新 npm 启动器与主程序，不另装一份；更新 MUST NOT 作废账号与模型缓存。
 
 #### Scenario: 打开设置页
 - **WHEN** 用户打开 CLI Worker 设置
-- **THEN** 看到豆包 CLI 条目、版本号、账号状态与已知限制说明，明暗主题下图标清晰
+- **THEN** 看到豆包 CLI 条目与账号状态，没有额外的限制说明或版本状态行，明暗主题下图标清晰
 
 #### Scenario: 原地更新
 - **WHEN** 用户在「更新 CLI」页更新豆包 CLI

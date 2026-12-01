@@ -1192,15 +1192,14 @@ it('simplifies a historical full model route in task cards and the composer with
   expect(t.text()).not.toContain('account:bigmodel')
 })
 
-it('shows the Doubao CLI group icon and the cloud tool limitation on its Worker card (simulated)', async () => {
+it('shows the Doubao CLI group icon without an extra note on its Worker card (simulated)', async () => {
   const doubaoWorker: Worker = { ...workers[0]!, preference: { cli: 'doubao', model: 'fixture', effort: 'low' } }
   const t = await setup(false, undefined, [doubaoWorker, workers[1]!])
   const heading = t.r.root.findAllByProps({ className: 'cwn-cli-heading' })
     .find(node => node.findAllByType('strong').some(label => label.children.includes('豆包 CLI')))
   expect(heading?.findByType('img').props.src).toContain('doubao.png')
-  const note = t.r.root.findByProps({ 'data-worker-id': 'a' }).findByProps({ className: 'cwn-worker-note' })
-  expect(note.children).toEqual(['云端工具（生图、生视频、联网等）的过程不在事件流中，Worker 只显示本地步骤'])
-  expect(t.r.root.findByProps({ 'data-worker-id': 'b' }).findAllByProps({ className: 'cwn-worker-note' })).toHaveLength(0)
+  expect(t.r.root.findByProps({ 'data-worker-id': 'a' }).findAllByProps({ className: 'cwn-worker-note' })).toHaveLength(0)
+  expect(t.text()).not.toContain('云端工具')
   await t.select('a')
   await t.push('a')
   await t.click('模型与强度')
