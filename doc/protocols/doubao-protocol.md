@@ -1,6 +1,6 @@
 # 豆包 CLI 原生协议与权限
 
-前置探测使用 macOS 上的官方 `@bytedance/doubao-cli` 2.37.2。2026-11-22 实测个人账号通过验证，2026-11-24 补测权限、错误和停止。原生 CLI 探测、插件模拟测试和真实 Worker 验收的证据见 [接入设计](../../openspec/changes/v0.9.4-doubao-cli-leeyl/design.md)与[任务清单](../../openspec/changes/v0.9.4-doubao-cli-leeyl/tasks.md)。
+前置探测使用 macOS 上的官方 `@bytedance/doubao-cli` 2.37.2。2026-11-22 实测个人账号通过验证，2026-11-24 补测权限、错误和停止。原生 CLI 探测、插件模拟测试和真实 Worker 验收的证据见 [接入设计](../../openspec/archives/v0.9.4-doubao-cli-leeyl/design.md)与[任务清单](../../openspec/archives/v0.9.4-doubao-cli-leeyl/tasks.md)。
 
 ## 1. 身份、安装与发现
 
@@ -103,7 +103,7 @@ Windows 上 Node 发送的 SIGINT 等同终止进程，豆包给不出 `cancelle
 
 ## 7. 验证边界
 
-- macOS 2.37.2 已有原生个人账号、模型目录、事件流、同会话恢复、权限探测、进程退出与实际文件产物的记录。插件的真实账号和目录已有只读验收记录，真实 Worker 轮次、Desktop 和原地更新的进度以[任务清单](../../openspec/changes/v0.9.4-doubao-cli-leeyl/tasks.md)为准。
+- macOS 2.37.2 已有原生个人账号、模型目录、事件流、同会话恢复、权限探测、进程退出与实际文件产物的记录。插件的真实账号和目录已有只读验收记录，真实 Worker 轮次、Desktop 和原地更新的进度以[任务清单](../../openspec/archives/v0.9.4-doubao-cli-leeyl/tasks.md)为准。
 - Windows 实机（2.37.2、2.38.1）已用插件运行时完成真实验收：目录、派遣、续聊、写文件、模型/强度、自动审批、完全权限、「询问」的允许与拒绝及停止通过，原生权限差异见第 4 节。Windows Desktop 已核对设置页（2026-12-01），Worker 卡片、Desktop 内端到端派遣与偏好保存待实机验收。
 - Linux 实机、额度耗尽、限流、未登录的实际报错形态，均待验证。
 - 2026-12-01 发布验收中，macOS 与 Windows 同时用同一豆包账号运行时，豆包 3 次以退出码 3 结束并报 `auth_unavailable: 无法连接身份验证服务`，单独运行时未出现，原因未确认。Worker 按原生报错显示为失败。
