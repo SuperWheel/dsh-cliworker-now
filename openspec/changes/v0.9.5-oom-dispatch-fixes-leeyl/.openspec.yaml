@@ -1,0 +1,10 @@
+pm:
+  title: 修复 Windows 渲染进程 OOM 与 Worker 派遣调度边界问题
+  version: 0.9.5
+  creator: leeyl
+  creator_name: Leeyl
+  requirement: REQ-0143
+  prd: doc/prd/2026-12-03-v0.9.5-REQ-0143.md
+  previous_names: []
+schema: pmspec
+created: 2026-12-03
