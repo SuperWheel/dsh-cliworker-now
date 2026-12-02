@@ -62,7 +62,40 @@ export const inject = [
   'uiConversation',
   'uiSession',
 ]
-export function apply(ctx: Context): void {
+const installationKey = Symbol.for('dsh-cliworker-now.client.installation')
+type Installation = { generation: symbol; release: () => Promise<void> }
+
+export async function apply(ctx: Context): Promise<void> {
+  const renderer = globalThis as typeof globalThis & { [installationKey]?: Installation }
+  const previous = renderer[installationKey]?.release()
+  const generation = Symbol()
+  let cleanup: Promise<void> | undefined
+  const child = ctx.plugin({
+    name: ID,
+    inject,
+    async apply(scope: Context) {
+      if (previous) await previous
+      if (!cleanup && renderer[installationKey]?.generation === generation) installClient(scope)
+    },
+  })
+  async function dispose() {
+    // Cordis also owns the child. Join an unload already started by the parent,
+    // and retain the predecessor barrier if a waiting generation is superseded.
+    try {
+      await child.dispose()
+      while (child.inertia) await child.inertia
+      await previous
+    } finally {
+      if (renderer[installationKey]?.generation === generation) delete renderer[installationKey]
+    }
+  }
+  const release = () => (cleanup ??= dispose())
+  renderer[installationKey] = { generation, release }
+  ctx.effect(() => release, 'cliworker:window-installation')
+  await child
+}
+
+function installClient(ctx: Context): void {
   installClientLocale(ctx)
   // A live enable/disable swaps the native UI sources and can blank the page; see root-recovery.ts.
   ctx.effect(

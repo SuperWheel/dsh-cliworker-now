@@ -44,7 +44,7 @@ dsh-cliworker-now is a **multi-CLI agent plugin for DeepSeek Harness**, shown in
 <table>
 <tr>
 <td width="50%" valign="top">🧭 <b>One conversation, 18 CLIs</b><br>Say "use Codex to check the login logic" to dispatch; the sidebar groups agents by CLI, with search and status filters</td>
-<td width="50%" valign="top">💬 <b>Child sessions that feel native</b><br>Every agent is a full Harness conversation: live process, usage and context, with queueing, stop and follow-up</td>
+<td width="50%" valign="top">💬 <b>Child sessions that feel native</b><br>Every agent is a full Harness conversation: live process, usage and context, with queueing, stop and follow-up. Expand “Think” to read long CLI reasoning summaries in a scrollable area</td>
 </tr>
 <tr>
 <td width="50%" valign="top">🧩 <b>Native capabilities kept</b><br>Each CLI uses its own protocol, login, tools and skills; Codex Computer Use and Antigravity image generation work as usual</td>

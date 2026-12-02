@@ -44,7 +44,7 @@ dsh-cliworker-now 是 DeepSeek Harness 的**多 CLI 智能体插件**，安装�
 <table>
 <tr>
 <td width="50%" valign="top">🧭 <b>一个主对话，指挥 18 种 CLI</b><br>说一句「用 Codex 检查登录逻辑」就能派遣；侧栏按 CLI 分组，可搜索、按状态筛选</td>
-<td width="50%" valign="top">💬 <b>原生体验的子会话</b><br>每个智能体都是完整的 Harness 对话：实时过程、用量与上下文，可排队、停止、续聊</td>
+<td width="50%" valign="top">💬 <b>原生体验的子会话</b><br>每个智能体都是完整的 Harness 对话：实时过程、用量与上下文，可排队、停止、续聊。展开「思考」即可在限高区域内滚动阅读 CLI 公开的长摘要</td>
 </tr>
 <tr>
 <td width="50%" valign="top">🧩 <b>原生能力全保留</b><br>各 CLI 用自己的协议、登录、工具和 skill；Codex 的 Computer Use、Antigravity 生图照常可用</td>
