@@ -229,7 +229,7 @@ async function fixture() {
     chooseQoderVariant: vi.fn(async () => 'qoder'),
     launch,
     continueWorker: followup,
-    runtime: { resolveWorker },
+    runtime: { resolveWorker, initialTransport: () => 'legacy' },
     disposed: new AbortController(),
   })
   ;service['host'].registerTools()

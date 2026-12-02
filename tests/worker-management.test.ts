@@ -445,6 +445,7 @@ describe('explicit legacy restart Remote', () => {
       f.project,
       f.signal,
       undefined,
+      f.agent,
     )
     const fresh = f.runtime.get('parent', receipt.workerId)
     expect(fresh).toMatchObject({

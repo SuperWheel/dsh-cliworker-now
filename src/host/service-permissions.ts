@@ -151,11 +151,12 @@ export async function decideNativeApproval(
   const context = { worker: workerName(worker), cli: CLI_LABELS[cli], project: worker.project }
   const control = AbortSignal.any([signal, this.disposed.signal])
   const surface = this.runQuestionSessions?.get(worker.runId)
-  if (surface === parent.id || (!surface && this.runOrigins?.get(worker.runId ?? '') === 'agent')) {
+  const askParent = async (): Promise<NativeApprovalDecision> => {
+    control.throwIfAborted()
+    const questions = parent.ctx.get('userQuestions')
+    if (!questions) return { decision: 'deny', source: 'unavailable' }
     const response = await waitForInput(
-      parent.ctx
-        .get('userQuestions')!
-        .ask({ agent: parent, signal: control, questions: [approvalQuestion(request, context)] }),
+      questions.ask({ agent: parent, signal: control, questions: [approvalQuestion(request, context)] }),
       control,
     )
     return decisionFromAnswer(
@@ -163,19 +164,29 @@ export async function decideNativeApproval(
       response.answers.find((item) => item.id === 'cliworker_approval'),
     )
   }
-  const binding = worker.harnessConversation
-  const child = this.ctx.agents.get((surface ?? binding?.sessionId) as Agent['id'])
+  if (surface === parent.id || (!surface && this.runOrigins?.get(worker.runId ?? '') === 'agent'))
+    return askParent()
+  const child = this.ctx.agents.get((surface ?? worker.harnessConversation?.sessionId) as Agent['id'])
   const approval = child?.ctx.get('approval')
-  if (!child || !approval) return { decision: 'deny', source: 'unavailable' }
-  // The parent may have switched presets since preparation: ask with its policy now.
-  if (approval.overrideOf(child.session) !== 'ask') setApprovalPolicy(child.session, 'ask')
-  const outcome = await approval.request({
-    agent: child,
-    toolName: `cliworker:${cli}`,
-    reason: approvalPrompt(request, context),
-    signal: control,
-  })
-  return decisionFromOutcome(outcome)
+  if (child && approval) {
+    // The parent's current policy decides the tier. Only delivery moves between surfaces.
+    if (approval.overrideOf(child.session) !== 'ask') setApprovalPolicy(child.session, 'ask')
+    try {
+      const outcome = await approval.request({
+        agent: child,
+        toolName: `cliworker:${cli}`,
+        reason: approvalPrompt(request, context),
+        signal: control,
+      })
+      if (outcome !== 'unavailable') return decisionFromOutcome(outcome)
+    } catch (error) {
+      // DSH rejects an idle window before recording a request. Audit write failures
+      // after a decision must not lead to asking the user a second time.
+      if (this.ctx.agents.get(child.id) === child && !String(error).includes('outside an open turn'))
+        throw error
+    }
+  }
+  return surface ? askParent() : { decision: 'deny', source: 'unavailable' }
 }
 
 /**

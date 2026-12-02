@@ -5,6 +5,27 @@ import { join, resolve } from 'node:path'
 export const OWN_ACCOUNT_BUSY = '账号正被使用，请稍后刷新'
 /** Another run or catalog read holds this account exclusively. */
 export const ownAccountBusy = (error) => error instanceof Error && error.message === OWN_ACCOUNT_BUSY
+// The private root stays out of error messages, logs and the public job record.
+const busyRoots = new WeakMap()
+function busyLease(root) {
+  const error = new Error(OWN_ACCOUNT_BUSY)
+  busyRoots.set(error, root)
+  return error
+}
+
+/** A busy error from this Host can retry the lease check without rerunning catalog discovery. */
+export async function stillHoldsAccountLease(error) {
+  const root = busyRoots.get(error)
+  if (!root) return false
+  try {
+    await assertOwnAccountLeaseIdle(root)
+    return false
+  } catch (cause) {
+    if (ownAccountBusy(cause)) return true
+    throw cause
+  }
+}
+
 const nonceValid = (value) => typeof value === 'string' && /^[a-f0-9-]{36}$/.test(value)
 async function privateRoot(root) {
   const info = await lstat(root)
@@ -26,7 +47,7 @@ export async function assertOwnAccountLeaseIdle(root) {
     if (error?.code === 'ENOENT') return
     throw error
   }
-  throw new Error(OWN_ACCOUNT_BUSY)
+  throw busyLease(root)
 }
 export async function acquireOwnAccountLease(root, nonce) {
   if (!nonceValid(nonce)) throw new Error('Invalid account lease')
@@ -45,7 +66,7 @@ export async function acquireOwnAccountLease(root, nonce) {
     await rename(pending, lock)
   } catch (error) {
     await rm(pending, { recursive: true, force: true })
-    if (error?.code === 'EEXIST' || error?.code === 'ENOTEMPTY') throw new Error(OWN_ACCOUNT_BUSY)
+    if (error?.code === 'EEXIST' || error?.code === 'ENOTEMPTY') throw busyLease(root)
     throw error
   }
 }

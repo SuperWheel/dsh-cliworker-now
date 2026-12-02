@@ -7,7 +7,14 @@ import { visibleModelChoices } from '../shared/model-presentation.ts'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { SubprocessExecutableNotFoundError } from '@deepseek-ai/dsh-subprocess'
 import type { AskUserQuestionItem } from '@deepseek-ai/dsh-user-questions/types'
-import { CLI_LABELS, cliOf, workerName, effortLabel, type CliId } from '../shared/types.ts'
+import {
+  CLI_LABELS,
+  cliOf,
+  workerName,
+  effortLabel,
+  type CliId,
+  type WorkerInitiator,
+} from '../shared/types.ts'
 import { readRoleAnswer, roleQuestion } from './roles.ts'
 import { ProcessCleanupUnconfirmedError } from './process.ts'
 import { validatePreference, configuredCliExecutable, resolveCliExecutable } from './adapters.ts'
@@ -55,8 +62,7 @@ export async function siblingDispatch(
     worker &&
     (this.runQuestionSessions?.get(worker.runId) ??
       (this.runOrigins?.get(worker.runId) === 'agent' ? parent.id : caller.id))
-  const questionAgent = surface ? this.ctx.agents.get(surface as Agent['id']) : parent
-  if (!questionAgent) throw new Error('发起者当前轮的询问会话不可用；任务尚未创建')
+  const questionAgent = (surface && this.ctx.agents.get(surface as Agent['id'])) || parent
   const label = worker
     ? workerName(worker)
     : (await readDshChildren(this.ctx.get('sessionQuery'), parent.id, signal)).find(
@@ -70,6 +76,45 @@ export async function siblingDispatch(
       name: label || caller.id,
     },
   }
+}
+
+/** Retry only an undeliverable selection. A user's answer or cancellation is final. */
+async function askDispatchQuestions(
+  host: ServiceContext,
+  parent: Agent,
+  surface: Agent,
+  questions: AskUserQuestionItem[],
+  signal: AbortSignal,
+  initiator?: WorkerInitiator,
+) {
+  const ask = async (agent: Agent, items: AskUserQuestionItem[]) => {
+    signal.throwIfAborted()
+    const service = agent.ctx.get('userQuestions')
+    if (!service) return
+    try {
+      return await waitForInput(service.ask({ agent, signal, questions: items }), signal)
+    } catch (error) {
+      signal.throwIfAborted()
+      const code = (error as { code?: string })?.code
+      if (!['CALLER_NOT_LIVE', 'DELEGATED_CALLER', 'NO_PROVIDER'].includes(code ?? '')) throw error
+    }
+  }
+  if (surface !== parent) {
+    const response = await ask(surface, questions)
+    if (response) return response
+  }
+  const labelled = initiator
+    ? questions.map((question) => ({ ...question, question: `来自 ${initiator.name}：${question.question}` }))
+    : questions
+  const response = await ask(parent, labelled)
+  if (response) return response
+  const reason = '原审批窗口不可用，已拒绝'
+  const worker = initiator?.kind === 'worker' && host.runtime.storage.workers.get(initiator.id)
+  if (worker && worker.parentSessionId === parent.id) {
+    host.runtime.storage.append(worker, { kind: 'status', text: reason })
+    host.runtime.changed()
+  }
+  throw new Error(reason)
 }
 
 /** Read installation paths without saving discovery or opening a native account/model process. */
@@ -117,6 +162,7 @@ export async function chooseQoderVariant(
   callerSignal: AbortSignal,
   name: string,
   questionAgent = agent,
+  initiator?: WorkerInitiator,
 ) {
   const signal = AbortSignal.any([callerSignal, this.disposed.signal])
   signal.throwIfAborted()
@@ -144,20 +190,20 @@ export async function chooseQoderVariant(
     if (resolution.status === 'resolved' && (resolution.cli === 'qoder' || resolution.cli === 'qodercn'))
       cli = resolution.cli
     else if (resolution.status === 'ambiguous') {
-      const response = await waitForInput(
-        questionAgent.ctx.get('userQuestions')!.ask({
-          agent: questionAgent,
-          signal,
-          questions: [
-            {
-              id: 'cliworker_qoder_variant',
-              header: 'Qoder 版本',
-              question: '检测到 Qoder 和 Qoder CN，请选择本次使用的版本',
-              options: [{ label: 'Qoder' }, { label: 'Qoder CN' }],
-            },
-          ],
-        }),
+      const response = await askDispatchQuestions(
+        this,
+        agent,
+        questionAgent,
+        [
+          {
+            id: 'cliworker_qoder_variant',
+            header: 'Qoder 版本',
+            question: '检测到 Qoder 和 Qoder CN，请选择本次使用的版本',
+            options: [{ label: 'Qoder' }, { label: 'Qoder CN' }],
+          },
+        ],
         signal,
+        initiator,
       )
       signal.throwIfAborted()
       const answer = response.answers.find((item) => item.id === 'cliworker_qoder_variant')
@@ -189,6 +235,7 @@ export async function chooseWorkBuddyVariant(
   callerSignal: AbortSignal,
   name: string,
   questionAgent = agent,
+  initiator?: WorkerInitiator,
 ) {
   const signal = AbortSignal.any([callerSignal, this.disposed.signal])
   signal.throwIfAborted()
@@ -215,20 +262,20 @@ export async function chooseWorkBuddyVariant(
     let cli: 'workbuddycn' | 'workbuddy'
     if (resolution.status === 'resolved' && isWorkBuddyCli(resolution.cli)) cli = resolution.cli
     else if (resolution.status === 'ambiguous') {
-      const response = await waitForInput(
-        questionAgent.ctx.get('userQuestions')!.ask({
-          agent: questionAgent,
-          signal,
-          questions: [
-            {
-              id: 'cliworker_workbuddy_variant',
-              header: 'WorkBuddy 版本',
-              question: '检测到 WorkBuddy CN 和 WorkBuddy（国际版），请选择本次使用的版本',
-              options: [{ label: 'WorkBuddy CN' }, { label: 'WorkBuddy（国际版）' }],
-            },
-          ],
-        }),
+      const response = await askDispatchQuestions(
+        this,
+        agent,
+        questionAgent,
+        [
+          {
+            id: 'cliworker_workbuddy_variant',
+            header: 'WorkBuddy 版本',
+            question: '检测到 WorkBuddy CN 和 WorkBuddy（国际版），请选择本次使用的版本',
+            options: [{ label: 'WorkBuddy CN' }, { label: 'WorkBuddy（国际版）' }],
+          },
+        ],
         signal,
+        initiator,
       )
       signal.throwIfAborted()
       const answer = response.answers.find((item) => item.id === 'cliworker_workbuddy_variant')
@@ -266,6 +313,7 @@ export async function chooseDispatch(
   callerSignal: AbortSignal,
   cli: CliId,
   questionAgent = agent,
+  initiator?: WorkerInitiator,
 ): Promise<DispatchSetup> {
   const signal = AbortSignal.any([callerSignal, this.disposed.signal])
   signal.throwIfAborted()
@@ -302,8 +350,18 @@ export async function chooseDispatch(
           held = false
         }
         this.settingsCatalogs ??= new SettingsCatalogCache(this.runtime.storage.directory)
-        const catalogRevision = this.settingsCatalogs.revision(cli)
-        const queried = await this.queryCatalog(cli, this.backend, this.options, project, signal)
+        let catalogRevision = this.settingsCatalogs.revision(cli)
+        const paths = this.options?.cliExecutablePaths
+        let pathRevision = paths?.revision(cli)
+        const queried = await this.queryCatalog(
+          cli,
+          this.backend,
+          this.options,
+          project,
+          signal,
+          undefined,
+          agent,
+        )
         const { catalog } = queried
         let { binding } = queried
         signal.throwIfAborted()
@@ -325,9 +383,13 @@ export async function chooseDispatch(
         const ask = async (questions: AskUserQuestionItem[]) => {
           signal.throwIfAborted()
           asked = true
-          const response = await waitForInput(
-            questionAgent.ctx.get('userQuestions')!.ask({ agent: questionAgent, signal, questions }),
+          const response = await askDispatchQuestions(
+            this,
+            agent,
+            questionAgent,
+            questions,
             signal,
+            initiator,
           )
           signal.throwIfAborted()
           this.runtime.assertCliEnabled(cli)
@@ -410,6 +472,8 @@ export async function chooseDispatch(
         // A remembered answer is never execution authority. Detect changes during any
         // question; an unasked setup was just checked, and launch checks it again.
         if (asked) {
+          catalogRevision = this.settingsCatalogs.revision(cli)
+          pathRevision = paths?.revision(cli)
           const checked = await this.authorizeChoice(
             setup.preference,
             this.backend,
@@ -417,6 +481,7 @@ export async function chooseDispatch(
             project,
             signal,
             binding,
+            agent,
           )
           if (checked.preference.model !== setup.preference.model)
             throw new Error('模型与思考强度已变更，请重新选择')
@@ -429,9 +494,22 @@ export async function chooseDispatch(
         if (this.project(agent) !== project) throw new Error('项目已变更，请重新选择')
         if (selected) this.runtime.storage.setDispatchSetup(project, setup)
         if (current !== setup) this.runtime.storage.setConversationSetup(agent.id, project, setup)
-        ;(this.selectionBindings ??= new WeakMap()).set(setup.preference, binding)
-        ;(this.selectionProjects ??= new WeakMap()).set(setup.preference, project)
-        return setup
+        // resolveCliExecutable records its first auto-discovery in the empty path store.
+        // Manual choices and subsequent revisions still require full authorization.
+        if (pathRevision === 0 && paths?.revision(cli) === 1 && paths.read(cli)?.mode === 'auto')
+          pathRevision = 1
+        const preference = { ...setup.preference }
+        this.selectionProofs.set(preference, {
+          parent: agent.id,
+          project,
+          cli,
+          model: preference.model,
+          effort: preference.effort,
+          binding,
+          catalogRevision,
+          pathRevision,
+        })
+        return { ...setup, preference }
       } finally {
         if (held) release()
       }

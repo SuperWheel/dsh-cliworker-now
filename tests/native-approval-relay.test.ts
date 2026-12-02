@@ -547,9 +547,44 @@ describe('DSH tool approvals from the tool bridge follow the turn origin', () =>
     })
     const raise = (next: () => Promise<any>, extra: Record<string, unknown> = {}) =>
       service['host'].answerHarnessApproval({ agent: child, toolName: 'bash', callId: 'cliworker:cwn-harness-1', ...escalation, ...extra }, next)
-    return { events, worker, task, ask, child, raise }
+    return { events, worker, task, ask, child, parent, service, raise }
   }
 
+  it.each(['missing', 'no-service', 'unavailable', 'rejected', 'both-missing'] as const)(
+    'handles sibling approval delivery when %s',
+    async (scenario) => {
+      const f = setup('agent')
+      f.worker.runInitiator = 'subagent'
+      const agent = {
+        id: 'W1',
+        session: {},
+        ctx: {
+          get: () =>
+            scenario === 'no-service'
+              ? undefined
+              : {
+                  overrideOf: () => 'ask',
+                  request: async () => (scenario === 'rejected' ? 'rejected' : 'unavailable'),
+                },
+        },
+      }
+      const agents = new Map<string, unknown>()
+      if (scenario !== 'both-missing') agents.set('parent', f.parent)
+      if (scenario !== 'missing' && scenario !== 'both-missing') agents.set('W1', agent)
+      Object.assign(f.service['host'], { ctx: { agents }, runQuestionSessions: new Map([['run-1', 'W1']]) })
+      const outcome = await f.raise(vi.fn())
+      if (scenario === 'both-missing') {
+        expect(outcome).toBe('unavailable')
+        expect(f.events.at(-1).text).toContain('原审批窗口不可用，已拒绝')
+      } else if (scenario === 'rejected') {
+        expect(outcome).toBe('rejected')
+        expect(f.ask).not.toHaveBeenCalled()
+      } else {
+        expect(outcome).toBe('allowed-once')
+        expect(f.ask.mock.calls[0]![0].questions[0].question).toContain('pi-2')
+      }
+    },
+  )
   it('a parent-started turn asks on the parent page with the tool and command, and records it', async () => {
     const f = setup('agent')
     const next = vi.fn(async () => 'unavailable')

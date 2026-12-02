@@ -128,9 +128,17 @@ describe('direct children dispatch siblings under the main conversation', () => 
   })
   it('counts six unfinished initiator records per main, excluding main dispatches and terminal states', async () => {
     const f = await fixture()
-    for (let i = 0; i < 6; i++) f.workers.set(`s${i}`, { id: `s${i}`, parentSessionId: 'main', status: i % 2 ? 'queued' : 'running', initiator: { kind: 'subagent', id: 'other', name: 'Other' } })
+    for (let i = 0; i < 6; i++)
+      f.workers.set(`s${i}`, {
+        id: `s${i}`,
+        parentSessionId: 'main',
+        runInitiator: 'subagent',
+        status: i % 2 ? 'queued' : 'running',
+        initiator: { kind: 'subagent', id: 'other', name: 'Other' },
+      })
     await expect(f.start()).rejects.toThrow('已达上限')
     expect(f.chooseDispatch).not.toHaveBeenCalled(); expect(f.launch).not.toHaveBeenCalled()
+    await expect(f.call('cliworker_followup', { worker_id: 's0', prompt: 'test' })).rejects.toThrow('已达上限')
     await f.start({}, f.parent)
     f.workers.get('s0').status = 'completed'
     f.workers.set('other', { parentSessionId: 'elsewhere', status: 'running', initiator: {} })

@@ -1,3 +1,4 @@
+import { readOnlyDispatchError } from './read-only-dispatch.ts'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { workerName } from '../shared/types.ts'
 import { assertDshAgentName } from '../shared/agent-names.ts'
@@ -79,17 +80,22 @@ export function registerTools(this: ServiceContext): void {
             this.assertExecution(parent, true)
             const { questionAgent, initiator } = await this.siblingDispatch(exec.agent, parent, exec.signal)
             let cli = requireCliName(args.cli)
+            if (args.read_only) {
+              const transport = cli === 'kimi' ? (this.runtime.initialTransport(cli) ?? null) : undefined
+              const reason = readOnlyDispatchError(cli, transport)
+              if (reason) throw new Error(reason)
+            }
             if (isGenericWorkBuddyName(args.cli))
-              cli = await this.chooseWorkBuddyVariant(parent, exec.signal, args.cli, questionAgent)
+              cli = await this.chooseWorkBuddyVariant(parent, exec.signal, args.cli, questionAgent, initiator)
             if (isGenericQoderName(args.cli))
-              cli = await this.chooseQoderVariant(parent, exec.signal, args.cli, questionAgent)
+              cli = await this.chooseQoderVariant(parent, exec.signal, args.cli, questionAgent, initiator)
             const agentName = args.agent_name === undefined ? undefined : assertDshAgentName(args.agent_name)
-            if (cli === 'kimi' && args.read_only) throw new Error('Kimi 非交互模式不支持只读派遣')
             const setup = await this.chooseDispatch(
               parent,
               AbortSignal.any([exec.signal, this.disposed.signal]),
               cli,
               questionAgent,
+              ...(initiator ? ([initiator] as const) : []),
             )
             exec.signal.throwIfAborted()
             return this.launch(
@@ -175,7 +181,21 @@ export function registerTools(this: ServiceContext): void {
           isConcurrencySafe: () => true,
           execute: async (args, exec) => {
             if (!exec.agent) throw new Error('A parent Agent is required')
-            const agent = exec.agent
+            const agent = await this.dispatchSubject(exec.agent)
+            if (agent !== exec.agent) {
+              this.assertExecution(agent, true)
+              const { initiator, questionAgent } = await this.siblingDispatch(exec.agent, agent, exec.signal)
+              const target = this.runtime.resolveWorker(agent.id, args.worker_id, args.worker_name)
+              return this.continueWorker(
+                agent.id,
+                target.id,
+                args.prompt,
+                exec.signal,
+                'agent',
+                initiator,
+                questionAgent.id,
+              )
+            }
             const target = await this.dshFallback(
               agent.id,
               args,

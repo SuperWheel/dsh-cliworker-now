@@ -125,6 +125,7 @@ const runningMessageSchema = z
   })
   .strict()
 const workerSchema = z.object({
+  runInitiator: z.enum(['agent', 'user', 'subagent']).optional(),
   initiator: z.object({ kind: z.enum(['worker', 'subagent']), id: z.string().min(1), name: z.string().min(1) }).optional(),
   id: z.uuid(),
   parentSessionId: z.string().min(1),
