@@ -12,6 +12,7 @@ const jsonTextBytes = (text: string) => Buffer.byteLength(JSON.stringify(text)) 
 /** Bound descriptions when generating the receipt. The Worker keeps the original text. */
 function summary(text: string, budget: number): string {
   if (text.length <= budget && jsonTextBytes(text) <= budget) return text
+  if (budget < Buffer.byteLength('…')) return ''
   let head = ''
   let remaining = budget - Buffer.byteLength('…')
   for (const char of text) {
@@ -26,6 +27,7 @@ function responseTail(text: string, budget: number): string {
   if (text.length <= budget && jsonTextBytes(text) <= budget) return text
   const marker = (bytes: number) => `（前 ${bytes} 字节已省略，完整回复见 Worker 记录）`
   let omitted = Buffer.byteLength(text)
+  if (Buffer.byteLength(marker(omitted)) > budget) return summary('…', budget)
   let start = text.length
   let used = 0
   while (start > 0) {
@@ -54,22 +56,13 @@ export function workerJobOutcome(
   const status =
     worker.status === 'completed' ? 'completed' : worker.status === 'interrupted' ? 'killed' : 'failed'
   const stopped = isUserInterrupted(worker)
-  const notice =
-    worker.status === 'completed' && worker.resultNotice ? summary(worker.resultNotice, 300) : undefined
-  const error = worker.error === undefined ? undefined : summary(worker.error, 480)
-  // Keep the merge instruction intact even for a very long private copy path.
-  const isolation = worker.isolation
-    ? isolationGuidance({
-        ...worker,
-        isolation: { ...worker.isolation, path: summary(worker.isolation.path, 180) },
-      })
-    : undefined
-  const metadata = {
+  const isolation = isolationGuidance(worker)
+  const makeMetadata = (task: string, error?: string, notice?: string) => ({
     cli: cliOf(worker.preference),
     workerId: worker.id,
     agentName: workerName(worker),
     runId: worker.runId,
-    task: summary(prompt.slice(0, 300), 800),
+    task,
     status: worker.status,
     error,
     notice,
@@ -84,15 +77,39 @@ export function workerJobOutcome(
       ]
         .filter(Boolean)
         .join(' ') || undefined,
+  })
+  const notice = worker.status === 'completed' ? worker.resultNotice : undefined
+  let metadata = makeMetadata(prompt, worker.error, notice)
+  // dsh-tool-jobs adds this line after serializing our result.
+  const overheadBytes = () => {
+    const suffix = '\n[status: ' + status + (metadata.error === undefined ? '' : ', ' + metadata.error) + ']'
+    return Buffer.byteLength(
+      JSON.stringify({ ...metadata, response: worker.lastResult === undefined ? undefined : '' }) + suffix,
+    )
   }
-  // dsh-tool-jobs adds this line inside the producer's byte cap after serializing the result.
-  const suffix = '\n[status: ' + status + (error === undefined ? '' : ', ' + error) + ']'
-  const overhead = Buffer.byteLength(JSON.stringify({ ...metadata, response: '' }) + suffix)
+  let overhead = overheadBytes()
+  const responseText = worker.lastResult ?? ''
+  const remaining = JOB_OUTPUT_BYTES - overhead
+  if (
+    (responseText.length > remaining || jsonTextBytes(responseText) > remaining) &&
+    Buffer.byteLength(JSON.stringify(metadata)) > 3000
+  ) {
+    // Reserve identity, path and instructions first. A notice appears in both notice and guidance.
+    const empty = makeMetadata('', worker.error === undefined ? undefined : '', notice ? '…' : notice)
+    const available = Math.max(0, 3000 - Buffer.byteLength(JSON.stringify(empty)))
+    const share = Math.floor(available / (1 + Number(worker.error !== undefined) + (notice ? 2 : 0)))
+    metadata = makeMetadata(
+      summary(prompt, share),
+      worker.error === undefined ? undefined : summary(worker.error, share),
+      notice === undefined ? undefined : summary(notice, share),
+    )
+    overhead = overheadBytes()
+  }
   const response =
     worker.lastResult === undefined ? undefined : responseTail(worker.lastResult, JOB_OUTPUT_BYTES - overhead)
   return {
     status,
-    detail: error,
+    detail: metadata.error,
     result: JSON.stringify({ ...metadata, response }),
   } as const
 }

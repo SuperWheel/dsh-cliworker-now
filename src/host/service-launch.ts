@@ -1,5 +1,5 @@
 import { CliAccountBindingError } from './cli-account-binding.ts'
-import { followupDirectory } from './followup-directory.ts'
+import { prepareFollowupCopy } from './followup-directory.ts'
 import { publishSiblingOutsideTool } from './harness-model-guard.ts'
 import type { NativeAttachment } from './native-attachments.mjs'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -75,7 +75,10 @@ export async function launch(
   const project = this.project(agent)
   if (proof && proof.project !== project) throw new Error('项目已变更，请重新选择')
   if (previous?.isolation && previous.project !== project) throw new Error('项目已变更，请在原项目继续')
-  const directory = previous?.isolation ? await followupDirectory(this.runtime, previous, signal) : project
+  await using copy = previous?.isolation
+    ? await prepareFollowupCopy(this.runtime, previous, signal)
+    : undefined
+  const directory = previous?.isolation?.path ?? project
   const cli = cliOf(preference)
   let currentBinding: string | undefined
   if (
@@ -167,6 +170,7 @@ export async function launch(
             : undefined,
           workerId && 'doubao' in authorized && authorized.doubao ? authorized : undefined,
         )
+        copy?.admit()
         submission = submitted
         const admittedPermission = (permission = this.permissionReceipt(agent, submitted.worker))
         // Approvals of this exact turn surface where it was started.

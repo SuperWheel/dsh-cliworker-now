@@ -48,17 +48,34 @@ export function installHarnessReasoningRecords(
   return ctx.slots.inject(body as never, () => {
     // Chat registers the official content factory and the priority-100 default
     // from the same Cordis context. Priority alone cannot identify the owner.
-    const [factory] = ctx.slots.snapshot(`factory:${content}`)
-    const chat = factory?.type === 'factory' ? factory.registrant : undefined
-    if (
-      ctx.slots
+    const Body = (props: ReasoningBodyProps) => <HarnessReasoningRecords {...props} bindings={bindings} />
+    let unregister: (() => void) | undefined
+    let disposed = false
+    const sync = () => {
+      if (disposed) return
+      const [factory] = ctx.slots.snapshot(`factory:${content}`)
+      const chat = factory?.type === 'factory' ? factory.registrant : undefined
+      const occupied = ctx.slots
         .entries(body as never)
-        .some((entry) => !chat || entry.registrant !== chat || entry.options.priority !== 100)
-    )
-      return () => {}
-    return ctx.slots.register({ name: body, priority: 99 } as never, (props: ReasoningBodyProps) => (
-      <HarnessReasoningRecords {...props} bindings={bindings} />
-    ))
+        .some(
+          (entry) =>
+            entry.component !== Body &&
+            (!chat || entry.registrant !== chat || entry.options.priority !== 100),
+        )
+      if (occupied) {
+        unregister?.()
+        unregister = undefined
+      } else {
+        unregister ??= ctx.slots.register({ name: body, priority: 99 } as never, Body)
+      }
+    }
+    sync()
+    const unsubscribe = ctx.slots.subscribe(body as never, sync)
+    return () => {
+      disposed = true
+      unsubscribe()
+      unregister?.()
+    }
   })
 }
 

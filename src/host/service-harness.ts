@@ -23,9 +23,9 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { setApprovalPolicy } from '@deepseek-ai/dsh-user-approval'
 import { workerApproval } from './native-approval-policy.ts'
-import { cliOf, type Worker } from '../shared/types.ts'
+import { active, cliOf, type Worker } from '../shared/types.ts'
 import { machineDirectory as resolveMachineDirectory, projectDirectory } from './process.ts'
-import { askRunsAsPlan, type WorkerPermissionState } from '../shared/worker-permissions.ts'
+import { workerLaunchMode, type WorkerPermissionState } from '../shared/worker-permissions.ts'
 import { failure } from './service-errors.ts'
 import type { ServiceContext } from './service-context.ts'
 
@@ -134,8 +134,11 @@ export function waitHarnessRun(
       if (consume) this.completedRuns.read(worker.id, runId)
       return structuredClone(outcome)
     })
-  if (worker.runId === runId && ['queued', 'running', 'stopping'].includes(worker.status))
-    return Promise.reject(new Error('无法接管缺少完成凭据的运行，请等待现有任务结束'))
+  if (worker.id === record.workerId && worker.runId === runId) {
+    if (active(worker.status))
+      return Promise.reject(new Error('无法接管缺少完成凭据的运行，请等待现有任务结束'))
+    return Promise.resolve(structuredClone(worker))
+  }
   return Promise.reject(new Error('原生会话目标轮次已变化，未重放任务'))
 }
 
@@ -555,7 +558,7 @@ export function registerConversationBridge(host: ServiceContext) {
           // A first item that runs as plan follows the launch, not the stored mode.
           native: nativeCliCapabilities({
             cli,
-            mode: input.access === 'read-only' && askRunsAsPlan(cli) ? 'plan' : worker.mode,
+            mode: workerLaunchMode(worker, input.access),
             access: input.access,
             mcpServers: await nativeCliMcpServers(cli, worker.project),
           }),

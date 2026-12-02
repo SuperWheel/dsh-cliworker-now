@@ -24,7 +24,13 @@ import { WorkerStorage } from '../src/host/storage.ts'
 import { DEFAULT_CONFIG, ProcessCleanupUnconfirmedError, type ProcessBackend } from '../src/host/process.ts'
 import { authorizeSelection } from '../src/host/authorized-catalog.ts'
 import { CARRYOVER_FAILED_NOTICE, type Worker } from '../src/shared/types.ts'
-import { OWN_ACCOUNT_BUSY } from '../src/host/own-account-lease.mjs'
+import { withinCliTool } from '../src/host/harness-model-guard.ts'
+import {
+  assertOwnAccountLeaseIdle,
+  acquireOwnAccountLease,
+  releaseOwnAccountLease,
+  OWN_ACCOUNT_BUSY,
+} from '../src/host/own-account-lease.mjs'
 import { readCliAccountBinding } from '../src/host/cli-account-binding.ts'
 import { extendedLaunch } from '../src/host/extended-adapters.ts'
 
@@ -228,7 +234,45 @@ function fixture(
   return { runtime, storage, directory, worker, calls, service, start, queue, items, ready }
 }
 
-it('projects the exact completed run once after a second run is admitted', async () => {
+it('refuses an uncached Pi catalog wait on the tool caller’s own OAuth lease', async () => {
+  const f = fixture({ cli: 'pi' })
+  const nonce = randomUUID()
+  vi.mocked(extendedLaunch).mockResolvedValue({
+    argv: ['/synthetic/native-rpc'],
+    env: { ELECTRON_RUN_AS_NODE: '1' },
+    leaseDirectory: f.directory,
+    activate: () => acquireOwnAccountLease(f.directory, nonce),
+    cleanup: () => releaseOwnAccountLease(f.directory, nonce),
+  })
+  const task = f.start()
+  const call = await f.ready(1)
+  const host = f.service['host']
+  const control = new AbortController()
+  const start = vi.fn((job) => job.run())
+  const owner = { id: 'parent', ctx: { get: () => ({ start }) } }
+  host.freshCatalog = async () => {
+    await assertOwnAccountLeaseIdle(f.directory)
+    throw new Error('expected the running fixture to hold its OAuth lease')
+  }
+  try {
+    const wait = withinCliTool(task.worker.runId, () =>
+      host.queryCatalog('pi', {}, {}, f.directory, control.signal, undefined, owner),
+    )
+    const limit = setTimeout(() => control.abort(new Error('simulated self-wait timeout')), 250)
+    try {
+      await expect(wait).rejects.toThrow('同一账号正被发起者占用')
+    } finally {
+      clearTimeout(limit)
+    }
+    expect(start).not.toHaveBeenCalled()
+  } finally {
+    control.abort()
+    call.finish()
+    await task.done
+  }
+})
+
+it('projects a retained old run once and the current terminal run after cache loss', async () => {
   const f = fixture()
   const signal = new AbortController().signal
   const record = { parentSessionId: 'parent', workerId: f.worker.id, sessionId: 'synthetic-child' }
@@ -250,7 +294,14 @@ it('projects the exact completed run once after a second run is admitted', async
   const attached = host.waitHarnessRun(record, second.runId)
   f.calls[1]!.finish('SUCCESS', 'second outcome')
   await expect(attached).resolves.toMatchObject({ runId: second.runId, lastResult: 'second outcome' })
-  await expect(host.waitHarnessRun(record, second.runId)).rejects.toThrow('未重放任务')
+  const restored = JSON.parse(readFileSync(join(f.directory, f.worker.id + '.worker.json'), 'utf8'))
+  const coldHost = hostServiceFixture({ runtime: { get: () => restored } })['host']
+  for (const reader of [host, coldHost]) {
+    const snapshot = await reader.waitHarnessRun(record, second.runId)
+    expect(snapshot).toMatchObject({ runId: second.runId, lastResult: 'second outcome' })
+    expect(snapshot).not.toBe(restored)
+    await expect(reader.waitHarnessRun(record, first.runId)).rejects.toThrow('未重放任务')
+  }
   expect(f.calls).toHaveLength(2)
 })
 

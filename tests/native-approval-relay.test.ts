@@ -573,7 +573,8 @@ describe('DSH tool approvals from the tool bridge follow the turn origin', () =>
       if (scenario !== 'missing' && scenario !== 'both-missing') agents.set('W1', agent)
       Object.assign(f.service['host'], { ctx: { agents }, runQuestionSessions: new Map([['run-1', 'W1']]) })
       const outcome = await f.raise(vi.fn())
-      if (scenario === 'both-missing') {
+      if (scenario === 'both-missing' || scenario === 'unavailable') {
+        expect(f.ask).not.toHaveBeenCalled()
         expect(outcome).toBe('unavailable')
         expect(f.events.at(-1).text).toContain('原审批窗口不可用，已拒绝')
       } else if (scenario === 'rejected') {
@@ -585,6 +586,41 @@ describe('DSH tool approvals from the tool bridge follow the turn origin', () =>
       }
     },
   )
+  it.each(['asked-failed', 'decided-failed', 'answerer-failed'] as const)(
+    'uses the child audit boundary when %s',
+    async (scenario) => {
+      const f = setup('agent')
+      f.worker.runInitiator = 'subagent'
+      const session = { seq: 3 }
+      const agents = new Map<string, unknown>([['parent', f.parent]])
+      agents.set('W1', {
+        session,
+        ctx: {
+          get: () => ({
+            overrideOf: () => 'ask',
+            request: async () => {
+              if (scenario === 'asked-failed') throw new Error('simulated approval/asked write failure')
+              session.seq++
+              agents.delete('W1')
+              if (scenario === 'answerer-failed') return 'unavailable'
+              throw new Error('simulated approval/decided write failure after user rejection')
+            },
+          }),
+        },
+      })
+      Object.assign(f.service['host'], { ctx: { agents }, runQuestionSessions: new Map([['run-1', 'W1']]) })
+      const outcome = await f.raise(vi.fn())
+      if (scenario === 'asked-failed') {
+        expect(outcome).toBe('allowed-once')
+        expect(f.ask).toHaveBeenCalledOnce()
+      } else {
+        expect(f.ask).not.toHaveBeenCalled()
+        expect(outcome).toBe('unavailable')
+        expect(f.events.at(-1).text).toContain('已拒绝')
+      }
+    },
+  )
+
   it('a parent-started turn asks on the parent page with the tool and command, and records it', async () => {
     const f = setup('agent')
     const next = vi.fn(async () => 'unavailable')

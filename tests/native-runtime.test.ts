@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import type { SubprocessHandle, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
+import { authorizeSelection } from '../src/host/authorized-catalog.ts'
 import { WorkerRuntime } from '../src/host/runtime.ts'
 import { WorkerStorage } from '../src/host/storage.ts'
 import { DEFAULT_CONFIG, type ProcessBackend } from '../src/host/process.ts'
@@ -26,7 +27,7 @@ vi.mock('../src/host/cli-account-binding.ts', () => ({
 }))
 vi.mock('../src/host/authorized-catalog.ts', () => ({
   ACCOUNT_CHANGED: 'account changed',
-  authorizeSelection: async (preference: unknown) => ({ binding: 'synthetic-account', preference }),
+  authorizeSelection: vi.fn(async (preference: unknown) => ({ binding: 'synthetic-account', preference })),
 }))
 vi.mock('../src/host/claude-own-route.ts', () => ({
   readClaudeOwnRoute: async () => ({ kind: 'proxy' }),
@@ -282,11 +283,24 @@ it('keeps the run occupied until its native Harness tool lease has drained', asy
   expect((await submission.done).status).toBe('completed')
   expect([preparations, cleanups]).toEqual([1, 1])
 })
+it('refuses a regular dispatch when the host enters plan mode during authorization', async () => {
+  const f = setup()
+  let plan = false
+  f.runtime.setAccessSnapshot(() =>
+    plan ? { access: 'read-only', label: '规划模式' } : { access: 'danger-full-access', label: '完全权限' },
+  )
+  vi.mocked(authorizeSelection).mockImplementationOnce(async (preference) => {
+    plan = true
+    return { binding: 'synthetic-account', preference } as Awaited<ReturnType<typeof authorizeSelection>>
+  })
+  const result = await f.runtime.submit('parent', f.project, 'synthetic', 'first', pref, 'accept-edits').done
+  expect(result.status).toBe('failed')
+  expect(result.error).toContain('权限')
+  expect(f.calls).toHaveLength(0)
+})
 it('hands the bridge preparation and the launch one tier snapshot', async () => {
   const f = setup()
-  const tiers = ['danger-full-access', 'workspace-write'] as const
-  let reads = 0
-  f.runtime.setAccessSnapshot(() => ({ access: tiers[reads++]!, label: 'SIMULATED' }))
+  f.runtime.setAccessSnapshot(() => ({ access: 'danger-full-access', label: 'SIMULATED' }))
   const prepared: unknown[] = []
   f.runtime.setHarnessPreparation(async (_worker, _signal, input) => {
     prepared.push(input.access)
@@ -294,7 +308,6 @@ it('hands the bridge preparation and the launch one tier snapshot', async () => 
   })
   const result = await f.runtime.submit('parent', f.project, 'synthetic', 'first', pref, 'accept-edits').done
   expect(result.status).toBe('completed')
-  expect(reads).toBe(1)
   expect(prepared).toEqual(['danger-full-access'])
   expect(f.requests[0].access).toBe('danger-full-access')
 })

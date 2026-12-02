@@ -50,7 +50,7 @@ vi.mock('../src/host/isolated-workspace.ts', async (original) => {
 })
 
 // Change the main file immediately after its real copy, at a deterministic point in each attempt.
-const mutation = vi.hoisted(() => ({ file: '', remaining: 0 }))
+const mutation = vi.hoisted(() => ({ file: '', remaining: 0, change: 'append' }))
 vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof import('node:fs/promises')>()
   return {
@@ -59,7 +59,12 @@ vi.mock('node:fs/promises', async (original) => {
       await fs.copyFile(...args)
       if (args[0] === mutation.file && mutation.remaining > 0) {
         mutation.remaining--
-        await fs.appendFile(mutation.file, 'updated\n')
+        if (mutation.change === 'chmod') await fs.chmod(mutation.file, 0o755)
+        else if (mutation.change === 'rewrite') {
+          const original = await fs.readFile(mutation.file, 'utf8')
+          await fs.writeFile(mutation.file, original.toUpperCase())
+          await fs.utimes(mutation.file, 1_700_000_000, 1_700_000_000)
+        } else await fs.appendFile(mutation.file, 'updated\n')
       }
     },
   }
@@ -67,6 +72,7 @@ vi.mock('node:fs/promises', async (original) => {
 
 const cleanups: (() => void | Promise<void>)[] = []
 afterEach(async () => {
+  mutation.change = 'append'
   copying.mode = 'real'
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
   bindings.directories.length = 0
@@ -136,6 +142,7 @@ describe('scheduling with the isolated-copy switch', () => {
       const b = runtime.submit('p', project, 'b', 'b', pref, 'accept-edits')
       await until(() => expect(backend.calls).toHaveLength(2))
       expect(backend.calls.map((call) => call.spec.cwd)).toEqual([project, project])
+      for (const { spec } of backend.calls) expect(spec.argv[spec.argv.indexOf('--mode') + 1]).toBe('plan')
       expect(existsSync(join(state, 'isolated'))).toBe(false)
       backend.finish(0, 'a')
       backend.finish(1, 'b')
@@ -151,6 +158,44 @@ describe('scheduling with the isolated-copy switch', () => {
       await until(() => expect(backend.calls).toHaveLength(4))
       backend.finish(3, 'r')
       await reader.done
+    },
+  )
+
+  it('serializes two Kimi workspace editors with a read-only tier in the same repository', async () => {
+    const { runtime, backend, project } = setup(false)
+    mkdirSync(join(project, '.git'))
+    runtime.setAccessSnapshot(() => ({ access: 'read-only', label: '仅工作区编辑' }))
+    const kimi = { model: 'fixture-model', effort: 'default', cli: 'kimi' } as const
+    const first = runtime.submit('p', project, 'a', 'edit', kimi, 'accept-edits')
+    await until(() => expect(backend.calls).toHaveLength(1))
+    const second = runtime.submit('p', project, 'b', 'edit', kimi, 'accept-edits')
+    await tick()
+    expect(second.worker.status).toBe('queued')
+    expect(backend.calls).toHaveLength(1)
+    await runtime.stop('p', first.worker.id)
+    await until(() => expect(backend.calls).toHaveLength(2))
+    await runtime.stop('p', second.worker.id)
+  })
+
+  it.skipIf(process.platform === 'win32').each(['chmod', 'rewrite'])(
+    'retries a copy after a source %s with unchanged mtime',
+    async (change) => {
+      const { project, state } = setup(true)
+      mutation.file = join(project, 'src', 'a.ts')
+      mutation.change = change
+      mutation.remaining = 1
+      const { createIsolatedWorkspace, isolationRoot } = await import('../src/host/isolated-workspace.ts')
+      const { stat, chmod, utimes } = await import('node:fs/promises')
+      await chmod(mutation.file, 0o644)
+      await utimes(mutation.file, 1_700_000_000, 1_700_000_000)
+      const copy = await createIsolatedWorkspace({
+        project,
+        root: isolationRoot(state),
+        workerId: randomUUID(),
+      })
+      const copied = join(copy.path, 'src', 'a.ts')
+      expect((await stat(copied)).mode & 0o777).toBe(change === 'chmod' ? 0o755 : 0o644)
+      expect(readFileSync(copied, 'utf8')).toBe(readFileSync(mutation.file, 'utf8'))
     },
   )
 
@@ -363,6 +408,49 @@ describe('copy lifecycle', () => {
     backend.finish(2, 'conversation-b')
     await completed
   })
+
+  it.each(['deny', 'cancel', 'publish', 'existing'] as const)(
+    'preserves the pre-admission copy state after %s',
+    async (scenario) => {
+      const { runtime, backend, project, state, a, b, copy } = await isolatedWorker()
+      backend.finish(0, 'a')
+      backend.finish(1, 'conversation-b')
+      await Promise.all([a.done, b.done])
+      if (scenario !== 'existing') await runtime.discardIsolation('p', b.worker.id)
+      const before = structuredClone(b.worker.isolation)
+      const controller = new AbortController()
+      const host = hostServiceFixture({
+        runtime,
+        project: () => project,
+        assertAccessSupported: vi.fn(),
+        assertExecution: vi.fn(),
+        accounts: { isBusy: () => false },
+        authorizeChoice: async () => {
+          expect(existsSync(copy)).toBe(true)
+          if (scenario === 'cancel') controller.abort(new Error('simulated cancel'))
+          else if (scenario !== 'publish') throw new Error('simulated denial')
+          return { binding: 'synthetic-own-account', preference: pref }
+        },
+      })['host']
+      const agent = {
+        id: 'p',
+        ctx: {
+          get: () => ({
+            start: () => {
+              throw new Error('simulated publish failure')
+            },
+          }),
+        },
+      }
+      await expect(
+        host.launch(agent, 'b', 'continue', pref, 'accept-edits', b.worker.id, undefined, controller.signal),
+      ).rejects.toThrow('simulated')
+      expect(existsSync(copy)).toBe(scenario === 'existing')
+      expect(JSON.parse(readFileSync(join(state, b.worker.id + '.worker.json'), 'utf8')).isolation).toEqual(
+        before,
+      )
+    },
+  )
 
   it('returns follow-ups to the same copy until it is merged, then recreates it at the same path', async () => {
     const { runtime, backend, project, a, b, copy } = await isolatedWorker()

@@ -928,6 +928,7 @@ it('bounds generated metadata with maximum names, escaped descriptions and a lon
   await job.host.launch(job.parent, 'test', '\u0001'.repeat(300), f.setup.preference, 'accept-edits')
   const { response, ...metadata } = JSON.parse((await job.outcome()).result)
   expect(response).toBe('完整短回复')
+  expect(metadata.guidance).toContain('/目录'.repeat(300))
   expect(metadata.guidance).toContain('cliworker_merge')
   expect(Buffer.byteLength(JSON.stringify(metadata))).toBeLessThanOrEqual(3000)
 })

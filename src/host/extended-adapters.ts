@@ -222,6 +222,7 @@ export async function extendedLaunch(
     return {
       argv,
       env,
+      ...('leaseDirectory' in launch ? { leaseDirectory: launch.leaseDirectory } : {}),
       ...('activate' in launch && launch.activate ? { activate: launch.activate } : {}),
       ...('steer' in launch && launch.steer ? { steer: launch.steer } : {}),
       ...('stop' in launch && launch.stop ? { stop: launch.stop } : {}),
