@@ -342,6 +342,15 @@ function lockOwnerAlive(pid: number, path: string, startedAt: (pid: number) => n
   return started === undefined || started <= written + LOCK_CLOCK_SLACK_MS
 }
 
+const accountEpoch = z.string().min(1).max(256)
+const accountRecord = z
+  .object({
+    policy: z.literal(1),
+    binding: accountEpoch.optional(),
+    rebound: z.object({ conversationId: z.string().min(1).max(1024), binding: accountEpoch }).optional(),
+  })
+  .refine((record) => !!(record.binding || record.rebound))
+
 /** One host owns a private store; a live second host cannot resume the same CLI session. */
 export class WorkerStorage {
   readonly workers = new Map<string, Worker>()
@@ -353,18 +362,28 @@ export class WorkerStorage {
   private general: StoredGeneralSettings = {}
   private presets: RolePreset[] = []
   /** Account epochs live outside public Worker records and event/history responses. */
-  accountBinding(id: string): string | undefined {
+  accountState(id: string): z.infer<typeof accountRecord> | undefined {
     z.uuid().parse(id)
     const path = join(this.directory, `${id}.account-binding.json`)
     if (!existsSync(path)) return undefined
-    return z
-      .object({ policy: z.literal(1), binding: z.string().min(1).max(256) })
-      .parse(JSON.parse(readFileSync(path, 'utf8'))).binding
+    return accountRecord.parse(JSON.parse(readFileSync(path, 'utf8')))
+  }
+  accountBinding(id: string): string | undefined {
+    return this.accountState(id)?.binding
   }
   bindAccount(id: string, binding: string): void {
-    z.uuid().parse(id)
-    z.string().min(1).max(256).parse(binding)
-    atomicJSON(join(this.directory, `${id}.account-binding.json`), { policy: 1, binding })
+    const previous = this.accountState(id)
+    atomicJSON(join(this.directory, `${id}.account-binding.json`), {
+      ...previous,
+      policy: 1,
+      binding: accountEpoch.parse(binding),
+    })
+  }
+  setReboundAccount(id: string, rebound?: NonNullable<z.infer<typeof accountRecord>['rebound']>): void {
+    const previous = this.accountState(id)
+    const path = join(this.directory, `${id}.account-binding.json`)
+    if (!previous?.binding && !rebound) rmSync(path, { force: true })
+    else atomicJSON(path, accountRecord.parse({ ...previous, policy: 1, rebound }))
   }
   /** Private quarantine survives Host restart; absence alone means no recorded quarantine. */
   cleanupBlockState(cli?: CliId): 'none' | 'blocked' | 'invalid' {

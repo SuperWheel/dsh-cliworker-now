@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { hostServiceFixture } from './fixtures/host-service.ts'
 import { randomUUID } from 'node:crypto'
 import {
   createUserMessage,
@@ -484,6 +485,27 @@ describe('native CLI conversation admission', () => {
     await f.ensure()
     expect(f.ctx.subagents.startContinuable).toHaveBeenCalledTimes(1)
     expect(f.listeners.size).toBe(0)
+  })
+
+  it('finishes a late R1 display from its retained outcome while R2 is running', async () => {
+    const f = fixture()
+    const host = hostServiceFixture({ runtime: { get: f.deps.getWorker } })['host']
+    vi.mocked(f.deps.wait).mockImplementation((record, runId, consume) =>
+      host.waitHarnessRun(record, runId, consume),
+    )
+    f.append({ kind: 'assistant', text: 'R1 reply', step: 0 })
+    await f.ensure()
+    host.completedRuns.retain(f.worker)
+    f.worker.runId = randomUUID()
+    f.worker.status = 'running'
+    f.append({ kind: 'assistant', text: 'R2 reply', step: 0 })
+    await f.preStep([f.turnInbox.shift()!])
+    const chunks = await collect(await f.request())
+    expect(chunks).toContainEqual({ type: 'text-delta', index: 0, text: 'R1 reply' })
+    expect(chunks.at(-1)).toEqual({ type: 'finish', reason: { kind: 'stop' } })
+    expect(JSON.stringify(chunks)).not.toContain('R2 reply')
+    expect(f.deps.run).not.toHaveBeenCalled()
+    expect(f.deps.stop).not.toHaveBeenCalled()
   })
 
   it('keeps real text/tool/text order using one run and passive tool history', async () => {

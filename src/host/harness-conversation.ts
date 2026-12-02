@@ -919,7 +919,7 @@ export class HarnessConversationBridge implements HarnessConversationApi {
     const unsubscribe = this.deps.subscribe(() => wake())
     const abort = () => wake()
     signal.addEventListener('abort', abort, { once: true })
-    void this.deps.wait(record, runId).then(
+    void this.deps.wait(record, runId, false).then(
       () => {
         settled = true
         wake()

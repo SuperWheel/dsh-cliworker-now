@@ -144,6 +144,7 @@ interface Task {
   nativeStopRequested?: boolean
   /** Mode the CLI actually launched in this run (仅可查看 → plan). */
   launchMode?: TaskMode
+  accessSnapshot?: { access: NativeAccess; label: string }
   /** Withdraws this run's pending authorization prompts on stop or exit. */
   approvals?: AbortController
   steering: Map<string, { prompt: string; done: Promise<void> }>
@@ -442,7 +443,7 @@ export class WorkerRuntime {
     string,
     Map<string, { generation: number; controller: AbortController; leases: number }>
   >()
-  private stopOperations = new Map<string, Set<symbol>>()
+  private stopOperations = new Map<string, Set<Promise<void>>>()
   /** Merge or discard of a Worker's copy; excludes sends and management. */
   private isolationOperations = new Map<string, { kind: 'merging' | 'discarding'; done: Promise<unknown> }>()
   /** Projects whose main directory a merge is writing. */
@@ -584,19 +585,35 @@ export class WorkerRuntime {
       ...(event.runId === worker.runId && worker.jobId ? { jobId: worker.jobId } : {}),
     }
   }
-  private accepting(id: string): boolean {
-    return [...(this.reservations.get(id)?.values() ?? [])].some((entry) => !entry.controller.signal.aborted)
+  private accepting(id: string, ownId?: string): boolean {
+    return [...(this.reservations.get(id) ?? [])].some(
+      ([requestId, entry]) => requestId !== ownId && !entry.controller.signal.aborted,
+    )
   }
-  private busyReason(worker: Worker, preparationId?: string): WorkerSnapshot['selectedBusyReason'] {
+  private occupied(
+    worker: Worker,
+    preparationId?: string,
+    claim?: QueuedAdmission,
+    submissionId?: string,
+  ): WorkerSnapshot['selectedBusyReason'] {
     if (this.stopOperations.get(worker.id)?.size || worker.status === 'stopping') return 'stopping'
-    if (this.latestPriority.has(worker.id) || this.priorityRunners.has(worker.id)) return 'priority'
+    const priority = this.latestPriority.get(worker.id)
+    if ((priority || this.priorityRunners.has(worker.id)) && !(claim?.priority && priority?.id === claim.id))
+      return 'priority'
+    const dispatch = this.followupDispatches.get(worker.id)
     if (
       (this.preparations.has(worker.id) && this.preparations.get(worker.id)!.id !== preparationId) ||
-      this.followupDispatches.has(worker.id)
-    ) return 'preparing'
+      (dispatch && dispatch !== claim)
+    )
+      return 'preparing'
     if (this.tasks.has(worker.id) || active(worker.status))
       return worker.status === 'queued' ? 'queued' : 'running'
-    if (this.accepting(worker.id)) return 'accepting'
+    if (this.accepting(worker.id, claim?.id ?? submissionId)) return 'accepting'
+    return undefined
+  }
+  private busyReason(worker: Worker, preparationId?: string): WorkerSnapshot['selectedBusyReason'] {
+    const occupied = this.occupied(worker, preparationId)
+    if (occupied) return occupied
     if (this.followups.list(worker.id).some((item) => item.state !== 'paused')) return 'queued'
     return undefined
   }
@@ -606,10 +623,11 @@ export class WorkerRuntime {
     id: string,
     signal: AbortSignal,
     prepare: (signal: AbortSignal, preparationId: string) => Promise<T>,
-    priorityId?: string,
+    claim?: QueuedAdmission,
+    submissionId?: string,
   ): Promise<T> {
     const worker = this.get(parent, id)
-    this.assertManagedIdle(worker, priorityId)
+    this.assertManagedIdle(worker, claim, submissionId)
     this.assertCliEnabled(cliOf(worker.preference))
     signal.throwIfAborted()
     let settle!: () => void
@@ -933,6 +951,8 @@ export class WorkerRuntime {
         let message = this.latestPriority.get(worker.id)!
         try {
           await this.stopCurrent(worker.parentSessionId, worker.id, true)
+          // A newer Stop can overlap the previous cleanup while another priority message is admitted.
+          while (this.stopOperations.has(worker.id)) await Promise.all(this.stopOperations.get(worker.id)!)
           const latest = this.latestPriority.get(worker.id)
           if (!latest) break
           message = latest
@@ -1088,24 +1108,8 @@ export class WorkerRuntime {
     }
   }
   private dispatchFollowup(worker: Worker, explicitlyRetried = false): void {
-    if (
-      this.disposed ||
-      this.blocked ||
-      !this.followupLauncher ||
-      this.followupDispatches.has(worker.id) ||
-      this.preparations.has(worker.id) ||
-      this.latestPriority.has(worker.id) ||
-      this.priorityRunners.has(worker.id) ||
-      this.stopOperations.get(worker.id)?.size ||
-      this.accepting(worker.id)
-    )
-      return
-    if (
-      this.tasks.has(worker.id) ||
-      active(worker.status) ||
-      (!explicitlyRetried && worker.status !== 'completed' && !isUserInterrupted(worker))
-    )
-      return
+    if (this.disposed || this.blocked || !this.followupLauncher || this.occupied(worker)) return
+    if (!explicitlyRetried && worker.status !== 'completed' && !isUserInterrupted(worker)) return
     let item: QueuedFollowup | undefined
     try {
       item = this.followups.claim(worker.id)
@@ -1484,17 +1488,12 @@ export class WorkerRuntime {
     this.changed()
   }
   /** Management cannot hide an in-flight task or a process whose cleanup is unresolved. */
-  private assertManagedIdle(worker: Worker, priorityId?: string): void {
+  private assertManagedIdle(worker: Worker, claim?: QueuedAdmission, submissionId?: string): void {
     if (this.disposed) throw new Error('CLI Worker is shutting down')
     if (this.blocked) throw new Error(this.blocked)
     const blocked = this.catalogBlocked.get(cliOf(worker.preference))
     if (blocked) throw new Error(blocked)
-    if (
-      active(worker.status) ||
-      this.tasks.has(worker.id) ||
-      this.preparations.has(worker.id) ||
-      (this.latestPriority.has(worker.id) && this.latestPriority.get(worker.id)!.id !== priorityId)
-    )
+    if (this.occupied(worker, undefined, claim, submissionId))
       throw new Error('请等待任务结束并完成进程清理后再管理此任务')
     if (this.isolationOperations.has(worker.id)) throw new Error('正在合并或丢弃隔离副本，请稍后再试')
   }
@@ -2159,9 +2158,12 @@ export class WorkerRuntime {
         this.updatePriority(this.get(parent, id), message, 'cancelled', '已停止发送')
       this.latestPriority.delete(id)
     }
-    const token = Symbol('stop'),
-      operations = this.stopOperations.get(id) ?? new Set<symbol>()
-    operations.add(token)
+    const operations = this.stopOperations.get(id) ?? new Set<Promise<void>>()
+    let release!: () => void
+    const barrier = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    operations.add(barrier)
     this.stopOperations.set(id, operations)
     let stopped = this.stopCurrent(parent, id, false, throughGeneration)
     if (persistenceError)
@@ -2174,7 +2176,8 @@ export class WorkerRuntime {
       })
     this.changed()
     return stopped.finally(() => {
-      operations.delete(token)
+      operations.delete(barrier)
+      release()
       if (!operations.size && this.stopOperations.get(id) === operations) this.stopOperations.delete(id)
       this.changed()
       const worker = this.storage.workers.get(id)
@@ -2286,6 +2289,15 @@ export class WorkerRuntime {
         continue
       }
       if (this.running.size >= this.maxConcurrent) break
+      // Pin the launch tier when the slot is granted. Queued turns are checked again on the next drain.
+      try {
+        task.accessSnapshot = this.accessSnapshot?.(task.worker)
+      } catch (error) {
+        this.queue.splice(this.queue.indexOf(task), 1)
+        task.worker.status = 'stopping'
+        void this.finishQueued(task, 'failed', String(error))
+        continue
+      }
       if (task.accountWait) {
         // Our own holder admits the next waiter when it ends; another holder is retried.
         if ([...this.running].some((other) => other.accountKey === task.accountKey)) continue
@@ -2301,7 +2313,7 @@ export class WorkerRuntime {
           other.worker.project === task.worker.project &&
           !other.worker.isolation &&
           !other.isolate &&
-          (other.worker.mode === 'accept-edits' || task.worker.mode === 'accept-edits')
+          (this.writable(other) || this.writable(task))
         if (
           this.mainWrites.has(task.worker.project) ||
           [...this.running].some(conflicts) ||
@@ -2318,6 +2330,12 @@ export class WorkerRuntime {
       })
     }
   }
+  private writable(task: Task): boolean {
+    return (
+      task.worker.mode === 'accept-edits' &&
+      (task.accessSnapshot?.access ?? this.config.access) !== 'read-only'
+    )
+  }
   /**
    * Only a new writer with no native session may move into a copy: CLI
    * sessions are tied to their working directory and cannot change it.
@@ -2326,7 +2344,7 @@ export class WorkerRuntime {
     const worker = task.worker
     return (
       !!this.storage.generalSettings().isolatedParallelWrites &&
-      worker.mode === 'accept-edits' &&
+      this.writable(task) &&
       !task.isolationRefused &&
       !worker.conversationId &&
       !readWorkerForkState(this.storage.directory, worker.id)?.sourceConversationId
@@ -2626,6 +2644,7 @@ export class WorkerRuntime {
           if (left && !worker.previousConversationIds?.includes(left))
             worker.previousConversationIds = [...(worker.previousConversationIds ?? []), left].slice(-64)
           worker.carryoverRunId = worker.runId
+          this.storage.setReboundAccount(worker.id)
           worker.reboundConversationId = undefined
         }
         worker.conversationId = id
@@ -2649,17 +2668,16 @@ export class WorkerRuntime {
     let metadataReady = false
     let busyAccount = false
     let accountRaced = false
-    let rebound = false
     let reboundResume = false
     try {
       let admitted = await task.admission
       const prompt = isolated ? isolationPromptNotice(directory, worker.project) + task.prompt : task.prompt
       task.accountKey = JSON.stringify([cliOf(worker.preference), admitted])
       controller.signal.throwIfAborted()
-      const previousBinding = this.storage.accountBinding(worker.id)
+      const accountState = this.storage.accountState(worker.id)
+      const previousBinding = accountState?.binding
       // Every turn follows the own account signed in now; the selected model and
       // effort are authorized again under it (continue-tasks-across-account-changes).
-      const continuing = !!previousBinding || !!resumeConversation
       const resolveExecutable = () =>
         resolveCliExecutable(cliOf(worker.preference), this.backend, this.config, controller.signal)
       let reusedExecutable: string | undefined
@@ -2709,12 +2727,24 @@ export class WorkerRuntime {
       if (authorizedPreference.model !== worker.preference.model)
         throw new Error('模型与思考强度不匹配，请重新选择')
       controller.signal.throwIfAborted()
-      rebound = continuing && previousBinding !== binding
-      // Kept until the session resumes under this account, so a retry after a
-      // failed carryover can still carry it over.
-      // A pending Claude branch resumes its source; a rejected fork is carried over the same way.
-      if (rebound && resumeConversation) worker.reboundConversationId = resumeConversation
-      reboundResume = !!resumeConversation && worker.reboundConversationId === resumeConversation
+      if (resumeConversation && !task.carryover) {
+        // The last attempted binding may already be B after B failed to resume A's session.
+        // Preserve the pending target until a resume answers or a new session is established.
+        if (worker.reboundConversationId === resumeConversation) {
+          const marker = accountState?.rebound
+          if (marker?.conversationId === resumeConversation) reboundResume = marker.binding === binding
+          else {
+            worker.reboundConversationId = undefined
+            this.storage.setReboundAccount(worker.id)
+            this.storage.save(worker)
+          }
+        } else if (previousBinding !== binding) {
+          this.storage.setReboundAccount(worker.id, { conversationId: resumeConversation, binding })
+          worker.reboundConversationId = resumeConversation
+          this.storage.save(worker)
+          reboundResume = true
+        }
+      }
       if (
         reboundResume &&
         !task.carryover &&
@@ -2735,7 +2765,7 @@ export class WorkerRuntime {
       await assertFirstPartyConfiguration(cliOf(worker.preference), directory, controller.signal)
       metadataReady = true
       // One tier snapshot drives both the launch and the bridge catalog built from it.
-      const snapshot = this.accessSnapshot?.(worker)
+      const snapshot = task.accessSnapshot
       const access = snapshot?.access
       harnessLease = await this.harnessPreparation?.(worker, controller.signal, { submissionId: task.submissionId, isolated, access })
       if (snapshot) this.storage.append(worker, { kind: 'status', text: `本轮权限：${snapshot.label}` })
@@ -3175,7 +3205,8 @@ export class WorkerRuntime {
     )
       return this.carryOver(task, directory, unreachable)
     // The resumed session answered under the current account.
-    if (!task.carryover && reboundResume && (observed || status === 'completed')) {
+    if (!task.carryover && worker.reboundConversationId && (observed || status === 'completed')) {
+      this.storage.setReboundAccount(worker.id)
       worker.reboundConversationId = undefined
       this.storage.save(worker)
     }

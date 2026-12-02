@@ -241,6 +241,23 @@ async function readManifest(paths: WorkspacePaths): Promise<Manifest> {
   return manifestSchema.parse(JSON.parse(await readFile(paths.manifest, 'utf8')))
 }
 
+/** scanTree visits paths in stable order and never follows symbolic links. */
+function copyFingerprint(scanned: Map<string, Scanned>): string {
+  const hash = createHash('sha256')
+  for (const [path, entry] of scanned) {
+    if (entry.kind === 'file') hash.update(JSON.stringify([path, entry.kind, entry.size, entry.mtime]))
+    else if (entry.kind === 'dir') hash.update(JSON.stringify([path, entry.kind]))
+    else if (entry.kind === 'link' && insideTarget(path, entry.target!))
+      hash.update(JSON.stringify([path, entry.kind, entry.target, entry.size, entry.mtime]))
+  }
+  return hash.digest('hex')
+}
+class IsolationSourceChanged extends IsolationUnavailableError {
+  constructor() {
+    super('创建隔离副本期间主目录发生变化')
+  }
+}
+
 /**
  * Copies `project` into this Worker's private workspace and records the
  * baseline. Any failure, limit or cancellation removes the partial copy.
@@ -252,16 +269,28 @@ export async function createIsolatedWorkspace(input: {
   signal?: AbortSignal
   limits?: Partial<typeof ISOLATION_LIMITS>
 }): Promise<{ path: string; skippedLinks: number }> {
+  try {
+    return await copyWorkspace(input)
+  } catch (error) {
+    if (!(error instanceof IsolationSourceChanged)) throw error
+    input.signal?.throwIfAborted()
+    return copyWorkspace(input)
+  }
+}
+
+async function copyWorkspace(input: Parameters<typeof createIsolatedWorkspace>[0]) {
   const limits = { ...ISOLATION_LIMITS, ...input.limits }
   await ensurePrivateDirectory(input.root)
   const paths = workspacePaths(realpathSync(input.root), input.workerId, input.project)
   await rm(paths.directory, { recursive: true, force: true })
   try {
-    const scanned = await scanTree(input.project, {
-      signal: input.signal,
-      maxEntries: limits.maxEntries,
-      maxBytes: limits.maxBytes,
-    })
+    const scan = () =>
+      scanTree(input.project, {
+        signal: input.signal,
+        maxEntries: limits.maxEntries,
+        maxBytes: limits.maxBytes,
+      })
+    const scanned = await scan()
     await mkdir(paths.directory, { mode: 0o700 })
     if (!windows) await chmod(paths.directory, 0o700)
     await mkdir(paths.copy, { recursive: true, mode: 0o700 })
@@ -313,6 +342,8 @@ export async function createIsolatedWorkspace(input: {
       // Sockets, FIFOs and devices are not project content.
     }
     input.signal?.throwIfAborted()
+    if (copyFingerprint(scanned) !== copyFingerprint(await scan())) throw new IsolationSourceChanged()
+    input.signal?.throwIfAborted()
     await writeManifest(paths, {
       version: 1,
       workerId: input.workerId,
@@ -325,6 +356,9 @@ export async function createIsolatedWorkspace(input: {
     return { path: paths.copy, skippedLinks: skippedLinks.length }
   } catch (error) {
     await removeIsolatedWorkspace(input.root, input.workerId)
+    // A scanned path can disappear or change type before the copy or verification walk reaches it.
+    if (['ENOENT', 'ENOTDIR', 'EISDIR'].includes((error as NodeJS.ErrnoException).code ?? ''))
+      throw new IsolationSourceChanged()
     throw error
   }
 }

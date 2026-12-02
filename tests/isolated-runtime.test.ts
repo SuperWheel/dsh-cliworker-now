@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { PassThrough } from 'node:stream'
 import type { SubprocessHandle, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 import type { Agent } from '@deepseek-ai/dsh-agent'
+import { runAccess } from '../src/host/native-approval-policy.ts'
 import { WorkerStorage } from '../src/host/storage.ts'
 import { WorkerRuntime } from './fixtures/legacy-runtime.ts'
 import { DEFAULT_CONFIG, type ProcessBackend } from '../src/host/process.ts'
@@ -43,6 +44,22 @@ vi.mock('../src/host/isolated-workspace.ts', async (original) => {
         })
       }
       return real.createIsolatedWorkspace(input)
+    },
+  }
+})
+
+// Change the main file immediately after its real copy, at a deterministic point in each attempt.
+const mutation = vi.hoisted(() => ({ file: '', remaining: 0 }))
+vi.mock('node:fs/promises', async (original) => {
+  const fs = await original<typeof import('node:fs/promises')>()
+  return {
+    ...fs,
+    copyFile: async (...args: Parameters<typeof fs.copyFile>) => {
+      await fs.copyFile(...args)
+      if (args[0] === mutation.file && mutation.remaining > 0) {
+        mutation.remaining--
+        await fs.appendFile(mutation.file, 'updated\n')
+      }
     },
   }
 })
@@ -101,7 +118,85 @@ const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 const until = (check: () => void) => vi.waitFor(check, { timeout: 5000, interval: 5 })
 const copyOf = (state: string, worker: Worker) => join(realpathSync(join(state, 'isolated')), worker.id, 'copy', 'project')
 
+function followReadOnlyParent(runtime: WorkerRuntime) {
+  runtime.setAccessSnapshot((worker) => ({
+    access: runAccess(worker.mode, worker.level, { sandbox: 'read-only', planMode: false, approval: 'ask' }),
+    label: 'fixture',
+  }))
+}
+
 describe('scheduling with the isolated-copy switch', () => {
+  it.each([false, true])(
+    'admits both workers following read-only access in main (isolation %s)',
+    async (isolated) => {
+      const { runtime, backend, project, state } = setup(isolated)
+      followReadOnlyParent(runtime)
+      const a = runtime.submit('p', project, 'a', 'a', pref, 'accept-edits')
+      const b = runtime.submit('p', project, 'b', 'b', pref, 'accept-edits')
+      await until(() => expect(backend.calls).toHaveLength(2))
+      expect(backend.calls.map((call) => call.spec.cwd)).toEqual([project, project])
+      expect(existsSync(join(state, 'isolated'))).toBe(false)
+      backend.finish(0, 'a')
+      backend.finish(1, 'b')
+      await Promise.all([a.done, b.done])
+      runtime.configureWorkerPermission('p', a.worker.id, 'full')
+      const writer = runtime.submit('p', project, 'a', 'write', pref, 'accept-edits', a.worker.id)
+      const reader = runtime.submit('p', project, 'r', 'read', pref, 'accept-edits')
+      await until(() => expect(backend.calls).toHaveLength(3))
+      expect(reader.worker.status).toBe('queued')
+      expect(reader.worker.isolation).toBeUndefined()
+      backend.finish(2, 'a')
+      await writer.done
+      await until(() => expect(backend.calls).toHaveLength(4))
+      backend.finish(3, 'r')
+      await reader.done
+    },
+  )
+
+  it('isolates an explicitly writable worker under a read-only parent', async () => {
+    const { runtime, backend, project } = setup(true)
+    followReadOnlyParent(runtime)
+    const initial = runtime.submit('p', project, 'writer', 'initial', pref, 'accept-edits')
+    await until(() => expect(backend.calls).toHaveLength(1))
+    await runtime.stop('p', initial.worker.id)
+    runtime.configureWorkerPermission('p', initial.worker.id, 'auto')
+    const reader = runtime.submit('p', project, 'reader', 'read', pref, 'accept-edits')
+    const writer = runtime.submit('p', project, 'writer', 'write', pref, 'accept-edits', initial.worker.id)
+    await until(() => expect(backend.calls).toHaveLength(3))
+    expect(reader.worker.isolation).toBeUndefined()
+    expect(writer.worker.isolation?.state).toBe('ready')
+    expect(backend.calls[2]!.spec.cwd).toBe(writer.worker.isolation?.path)
+    backend.finish(1, 'reader')
+    backend.finish(2, 'writer')
+    await Promise.all([reader.done, writer.done])
+  })
+
+  it.each([1, 2])('rechecks the main tree after copy with %i consecutive changes', async (changes) => {
+    const { runtime, backend, project, state } = setup(true)
+    mutation.file = join(project, 'src', 'a.ts')
+    mutation.remaining = changes
+    const a = runtime.submit('p', project, 'a', 'a', pref, 'accept-edits')
+    await until(() => expect(backend.calls).toHaveLength(1))
+    const b = runtime.submit('p', project, 'b', 'b', pref, 'accept-edits')
+    await until(() => expect(b.worker.isolationNotice || backend.calls.length === 2).toBeTruthy())
+    if (changes === 1) {
+      expect(readFileSync(join(backend.calls[1]!.spec.cwd!, 'src', 'a.ts'), 'utf8')).toBe(
+        readFileSync(mutation.file, 'utf8'),
+      )
+    } else {
+      expect(b.worker.status).toBe('queued')
+      expect(existsSync(join(state, 'isolated', b.worker.id))).toBe(false)
+      expect(backend.calls).toHaveLength(1)
+    }
+    backend.finish(0, 'a')
+    await a.done
+    await until(() => expect(backend.calls).toHaveLength(2))
+    if (changes === 2) expect(backend.calls[1]!.spec.cwd).toBe(project)
+    backend.finish(1, 'b')
+    await b.done
+    expect(mutation.remaining).toBe(0)
+  })
+
   it('keeps same-directory writers serial when the switch is off', async () => {
     const { runtime, backend, project, state } = setup(false)
     expect(runtime.generalSettings().isolatedParallelWrites).toBe(false)

@@ -85,7 +85,7 @@ export interface HarnessConversationDependencies {
     messages?: readonly UserMessage[],
   ): Promise<HarnessConversationRun>
   /** Existing run, including complete history; never launches a task. */
-  wait(record: HarnessConversationRecord, runId: string): Promise<Worker>
+  wait(record: HarnessConversationRecord, runId: string, consume?: boolean): Promise<Worker>
   /** Pin this run: a late native projection abort must never cancel a newer Worker run. */
   stop(record: HarnessConversationRecord, runId: string): Promise<void>
 }

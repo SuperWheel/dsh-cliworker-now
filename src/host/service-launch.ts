@@ -62,7 +62,8 @@ export async function launch(
           origin,
           questionSessionId,
         ),
-      queuedAdmission?.priority ? queuedAdmission.id : undefined,
+      queuedAdmission,
+      submissionId,
     )
   this.assertExecution(agent, true)
   this.assertAccessSupported(
@@ -205,10 +206,11 @@ export async function launch(
     })
   const id = identity?.initiator ? publishSiblingOutsideTool(publish) : publish()
   if (!submission) throw new Error('Harness did not publish the worker job')
-  this.nativeRunDone.set(submission.worker.runId, submission.done)
+  this.nativeRunDone.set(submission.worker.runId, { workerId: submission.worker.id, done: submission.done })
   const runId = submission.worker.runId
   void submission.done.then(
-    () => {
+    (outcome) => {
+      if (!this.disposed.signal.aborted) this.completedRuns.retain(outcome)
       this.nativeRunDone.delete(runId)
     },
     () => {

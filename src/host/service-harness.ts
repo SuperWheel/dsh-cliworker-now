@@ -123,14 +123,20 @@ export function waitHarnessRun(
   this: ServiceContext,
   record: HarnessConversationRecord,
   runId: string,
+  consume = true,
 ): Promise<Worker> {
-  const running = this.nativeRunDone.get(runId)
-  if (running) return running.then((worker) => structuredClone(worker))
   const worker = this.runtime.get(record.parentSessionId, record.workerId)
-  if (worker.runId !== runId) return Promise.reject(new Error('原生会话目标轮次已变化，未重放任务'))
-  if (['queued', 'running', 'stopping'].includes(worker.status))
+  const completed = this.completedRuns.read(worker.id, runId, consume)
+  if (completed) return Promise.resolve(structuredClone(completed))
+  const running = this.nativeRunDone.get(runId)
+  if (running?.workerId === worker.id)
+    return running.done.then((outcome) => {
+      if (consume) this.completedRuns.read(worker.id, runId)
+      return structuredClone(outcome)
+    })
+  if (worker.runId === runId && ['queued', 'running', 'stopping'].includes(worker.status))
     return Promise.reject(new Error('无法接管缺少完成凭据的运行，请等待现有任务结束'))
-  return Promise.resolve(structuredClone(worker))
+  return Promise.reject(new Error('原生会话目标轮次已变化，未重放任务'))
 }
 
 export async function ensureHarnessConversation(
@@ -442,7 +448,7 @@ export function registerConversationBridge(host: ServiceContext) {
         ) as { runId: string }
         return { runId: receipt.runId, done: host.waitHarnessRun(record, receipt.runId) }
       },
-      wait: (record, runId) => host.waitHarnessRun(record, runId),
+      wait: (record, runId, consume) => host.waitHarnessRun(record, runId, consume),
       stop: async (record, runId) => {
         const current = host.runtime.get(record.parentSessionId, record.workerId)
         // A late projection from the previous run cannot cancel a new turn.
