@@ -1,3 +1,4 @@
+import { CompletedRuns } from './completed-runs.ts'
 import type { SettingsConnectionCache } from './settings-connection-cache.ts'
 import type { CustomProviders } from './custom-provider.ts'
 import type { CliManagementService } from './cli-management/service.ts'
@@ -73,7 +74,8 @@ export class ServiceContext {
   disposed = new AbortController()
   harnessConversation?: HarnessConversationApi
   harnessConversationStore?: HarnessConversationStore
-  nativeRunDone = new Map<string, Promise<Worker>>()
+  completedRuns = new CompletedRuns()
+  nativeRunDone = new Map<string, { workerId: string; done: Promise<Worker> }>()
   repairingDisplays = new Set<string>()
   renamingWorkers = new Set<string>()
 

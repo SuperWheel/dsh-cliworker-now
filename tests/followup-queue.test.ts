@@ -61,6 +61,7 @@ function fixture(
     cleanup?: boolean
     cleanupGate?: ReturnType<typeof deferred>
     cleanupStarted?: () => void
+    queuedParent?: () => Promise<void>
     selectionGate?: ReturnType<typeof deferred>
     spawnReturnGate?: ReturnType<typeof deferred>
     cli?: 'pi' | 'omp'
@@ -110,7 +111,7 @@ function fixture(
               result: {
                 conversation_id: 'synthetic-session',
                 status: status === 'UNCERTAIN' ? 'ERROR' : status,
-                response: 'synthetic answer',
+                response,
                 error: status === 'SUCCESS' ? undefined : 'synthetic failure',
               },
             }) + '\n',
@@ -201,6 +202,7 @@ function fixture(
     ),
   })
   runtime.setFollowupLauncher(async (current, item, admission, signal) => {
+    if (options.queuedParent) await options.queuedParent()
     await service['host'].launch(
       agent,
       current.title,
@@ -225,6 +227,88 @@ function fixture(
   }
   return { runtime, storage, directory, worker, calls, service, start, queue, items, ready }
 }
+
+it('projects the exact completed run once after a second run is admitted', async () => {
+  const f = fixture()
+  const signal = new AbortController().signal
+  const record = { parentSessionId: 'parent', workerId: f.worker.id, sessionId: 'synthetic-child' }
+  const send = async (text: string) =>
+    JSON.parse(await f.service.followup('parent', f.worker.id, text, signal))
+  const first = await send('R1')
+  ;(await f.ready(1)).finish('SUCCESS', 'first outcome')
+  await vi.waitFor(() => expect(f.worker.status).toBe('completed'))
+  const second = await send('R2')
+  await f.ready(2)
+  const host = f.service['host']
+  await expect(host.waitHarnessRun(record, first.runId)).resolves.toMatchObject({
+    runId: first.runId,
+    status: 'completed',
+    lastResult: 'first outcome',
+  })
+  await expect(host.waitHarnessRun(record, first.runId)).rejects.toThrow('未重放任务')
+  await expect(host.waitHarnessRun(record, randomUUID())).rejects.toThrow('未重放任务')
+  const attached = host.waitHarnessRun(record, second.runId)
+  f.calls[1]!.finish('SUCCESS', 'second outcome')
+  await expect(attached).resolves.toMatchObject({ runId: second.runId, lastResult: 'second outcome' })
+  await expect(host.waitHarnessRun(record, second.runId)).rejects.toThrow('未重放任务')
+  expect(f.calls).toHaveLength(2)
+})
+
+it.each(['followup', 'delete'])(
+  'blocks manual %s while the queue head waits for its parent',
+  async (action) => {
+    const gate = deferred()
+    const f = fixture({ queuedParent: () => gate.promise })
+    cleanups.push(() => gate.resolve())
+    const first = f.start()
+    await f.ready(1)
+    f.queue('claimed message')
+    f.calls[0]!.finish()
+    await first.done
+    expect(f.items()[0]?.state).toBe('sending')
+    if (action === 'delete') {
+      expect(() => f.runtime.deleteWorker('parent', f.worker.id)).toThrow('请等待')
+      expect(f.storage.workers.get(f.worker.id)?.archivedAt).toBeUndefined()
+    } else {
+      await expect(
+        f.service.followup('parent', f.worker.id, 'manual', new AbortController().signal),
+      ).rejects.toThrow('请等待')
+    }
+    gate.resolve()
+    const claimed = await f.ready(2)
+    expect(claimed.spec.argv.at(-1)).toContain('claimed message')
+    claimed.finish()
+    expect(f.items()).toEqual([])
+  },
+)
+
+it('a failed queue claim pauses only its generation while the next message remains deliverable', async () => {
+  const gate = deferred()
+  const queuedParent = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+  queuedParent.mockImplementationOnce(async () => {
+    await gate.promise
+    throw new Error('synthetic parent lookup failed')
+  })
+  const f = fixture({ queuedParent })
+  cleanups.push(() => gate.resolve())
+  const first = f.start()
+  await f.ready(1)
+  const head = f.queue('old head')
+  const tail = f.queue('old tail')
+  f.calls[0]!.finish()
+  await first.done
+  const stopping = f.runtime.stop('parent', f.worker.id)
+  const fresh = f.queue('later generation')
+  gate.resolve()
+  await stopping
+  const second = await f.ready(2)
+  expect(second.spec.argv.at(-1)).toContain(fresh.prompt)
+  expect(f.items()).toMatchObject([
+    { id: head.id, state: 'paused' },
+    { id: tail.id, state: 'paused' },
+  ])
+  second.finish()
+})
 
 it('drains two messages FIFO after clean completion without a subscribed Panel, reauthorizing each turn', async () => {
   const f = fixture(),

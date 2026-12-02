@@ -388,6 +388,42 @@ describe('cross-account continuation with synthetic AGY processes', () => {
     expectNoCarryover(f.storage, id)
   })
 
+  it.each(['returned', 'legacy'] as const)(
+    'keeps transient errors on the original session for a %s account marker',
+    async (scenario) => {
+      const f = setup()
+      const id = await f.completed()
+      let count = 1
+      if (scenario === 'returned') {
+        account = B
+        const failed = f.submit(id)
+        ;(await f.spawned(++count)).finish(1)
+        ;(await f.spawned(++count)).finish(1)
+        expect((await failed.done).status).toBe('failed')
+        account = A
+      } else {
+        f.storage.save({ ...f.runtime.get(PARENT, id), reboundConversationId: OLD })
+      }
+      const retry = f.submit(id)
+      const resumed = await f.spawned(++count)
+      expect(resumed.launch.argv).toContain(OLD)
+      resumed.finish(1)
+      await vi.waitFor(() =>
+        expect(retry.worker.status === 'failed' || vi.mocked(f.backend.spawn).mock.calls.length > count).toBe(
+          true,
+        ),
+      )
+      expect(f.backend.spawn).toHaveBeenCalledTimes(count)
+      expect(await retry.done).toMatchObject({ status: 'failed', conversationId: OLD })
+      if (scenario === 'legacy') expect(persistedWorker(f.storage, id).reboundConversationId).toBeUndefined()
+      const again = f.submit(id)
+      const current = await f.spawned(++count)
+      expect(current.launch.argv).toContain(OLD)
+      current.succeed()
+      expect((await again.done).status).toBe('completed')
+    },
+  )
+
   it('still carries over on the next turn after both the resume and the carryover failed under B', async () => {
     const f = setup()
     const id = await f.completed()
@@ -397,6 +433,8 @@ describe('cross-account continuation with synthetic AGY processes', () => {
     ;(await f.spawned(3)).finish(1)
     expect(await first.done).toMatchObject({ status: 'failed', conversationId: OLD, reboundConversationId: OLD })
     expect(f.storage.accountBinding(id)).toBe(B)
+    expect(f.storage.accountState(id)?.rebound).toEqual({ binding: B, conversationId: OLD })
+    expect(JSON.stringify(f.runtime.snapshot(PARENT, id))).not.toContain(B)
     const retry = f.submit(id)
     const resumed = await f.spawned(4)
     expect(resumed.launch.argv).toContain(OLD)
@@ -406,6 +444,27 @@ describe('cross-account continuation with synthetic AGY processes', () => {
     fresh.succeed(NEW)
     expect(await retry.done).toMatchObject({ status: 'completed', conversationId: NEW, previousConversationIds: [OLD] })
     expect(persistedWorker(f.storage, id).reboundConversationId).toBeUndefined()
+    expect(f.storage.accountState(id)?.rebound).toBeUndefined()
+  })
+
+  it('clears the persisted B retry marker when the original session resumes after a host restart', async () => {
+    const f = setup()
+    const id = await f.completed()
+    account = B
+    const failed = f.submit(id)
+    ;(await f.spawned(2)).finish(1)
+    ;(await f.spawned(3)).finish(1)
+    expect((await failed.done).status).toBe('failed')
+    await f.runtime.close()
+    const reopened = new WorkerRuntime(new WorkerStorage(f.storage.directory), f.backend, DEFAULT_CONFIG)
+    cleanup.push(() => reopened.close())
+    const retry = reopened.submit(PARENT, f.project, 'synthetic task', NEXT, preference, 'accept-edits', id)
+    const resumed = await f.spawned(4)
+    expect(resumed.launch.argv).toContain(OLD)
+    resumed.succeed()
+    expect(await retry.done).toMatchObject({ status: 'completed', conversationId: OLD })
+    expect(persistedWorker(reopened.storage, id).reboundConversationId).toBeUndefined()
+    expect(reopened.storage.accountState(id)?.rebound).toBeUndefined()
   })
 
   it('clears the rebound mark once the resumed session answers under the current account', async () => {

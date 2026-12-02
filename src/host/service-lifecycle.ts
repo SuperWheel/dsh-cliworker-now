@@ -270,6 +270,7 @@ export function initialize(host: ServiceContext, ctx: Context, config: Config) {
   ctx.effect(
     () => () => {
       host.disposed.abort()
+      host.completedRuns.clear()
       host.customProviders?.close()
       host.dshSubagents.dispose()
       setHostProxy(undefined)
