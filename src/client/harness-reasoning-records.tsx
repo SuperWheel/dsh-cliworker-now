@@ -1,87 +1,64 @@
-import { createElement, useMemo, type ComponentType, type ReactNode } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
-import type { PropsRuntime, StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
+import type { SessionStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
+import type { ReactNode } from 'react'
 import { CLI_IDS } from '../shared/types.ts'
 import { useHarnessSessionBinding, type HarnessBindingRegistry } from './harness-binding-registry.ts'
-import { useT } from './i18n.ts'
 
-// Chat owns this optional keyed seat. Keep its native renderer, injected hooks,
-// grouping and owner props intact without importing private Chat components.
-export type ReasoningRecordsProps = PropsRuntime<'conversation.session.header.utilities'> & {
-  t: (key: string, ...args: unknown[]) => string
-  renderSlot: (name: string, owner: unknown, ...args: unknown[]) => ReactNode
+const body = 'conversation.chat.reasoning.body'
+const content = 'conversation.chat.reasoning.content'
+
+// Chat is an optional package. Its expanded body receives the display-ready
+// text and the public content factory independently of the native disclosure.
+type ReasoningBodyProps = Pick<SessionStandardProps, 'sessionId' | 'useSession'> & {
+  text: string
+  running: boolean
+  renderFactorySlot(name: typeof content, owner: { text: string; running: boolean }): ReactNode
 }
-type NativeAssistant = ComponentType<ReasoningRecordsProps>
 
-/** The native ReasoningRow stays INSIDE its Turn process and in tool-step order.
- * Only its label and expanded body's scrolling change. Native public blocks own
- * content, streaming previews, disclosure/reset state and historical persistence.
- */
-export function HarnessReasoningRecords({ Native, bindings, props }: {
-  Native: NativeAssistant; bindings: HarnessBindingRegistry; props: ReasoningRecordsProps
+function HarnessReasoningRecords({
+  bindings,
+  sessionId,
+  useSession,
+  text,
+  running,
+  renderFactorySlot,
+}: ReasoningBodyProps & {
+  bindings: HarnessBindingRegistry
 }) {
-  const binding = useHarnessSessionBinding(bindings, props.sessionId)
-  const address = props.useSession(session => session.subagent?.address)
+  const binding = useHarnessSessionBinding(bindings, sessionId)
+  const address = useSession((session) => session.subagent?.address)
   const cli = binding?.cliSelection?.cli
-  const enabled = !!binding?.workerId && binding.mode === 'continuable'
-    && !!cli && CLI_IDS.some(id => id === cli)
-    && binding.sessionId === props.sessionId && binding.parentSessionId !== props.sessionId
-    && address?.childSessionId === binding.sessionId && address.parentSessionId === binding.parentSessionId
-  const own = useT()
-  const t = useMemo(() => (key: string, ...args: unknown[]) =>
-    key === 'message.think' ? own('思考记录') : props.t(key, ...args), [props.t, own])
-  const renderSlot = useMemo(() => (name: string, owner: unknown, ...args: unknown[]) => {
-    const content = props.renderSlot(name, owner, ...args)
-    return name === 'conversation.chat.reasoning.body'
-      ? <div className="cwn-reasoning-records-body" data-reasoning-records role="region" aria-label={own('思考记录')}>{content}</div>
-      : content
-  }, [props.renderSlot])
-  return createElement(Native, enabled ? { ...props, t, renderSlot } : props)
+  const enabled =
+    !!binding?.workerId &&
+    binding.mode === 'continuable' &&
+    !!cli &&
+    CLI_IDS.some((id) => id === cli) &&
+    binding.sessionId === sessionId &&
+    binding.parentSessionId !== sessionId &&
+    address?.childSessionId === binding.sessionId &&
+    address.parentSessionId === binding.parentSessionId
+  const native = renderFactorySlot(content, { text, running })
+  return enabled ? <div className="cwn-reasoning-records-body">{native}</div> : native
 }
 
-export function installHarnessReasoningRecords(ctx: Pick<Context, 'slots'>, bindings: HarnessBindingRegistry): () => void {
-  const name = 'conversation.chat.node'
-  return ctx.slots.inject(name as never, () => {
-    let original: StoredEntry | undefined, own: StoredEntry | undefined, release: (() => void) | undefined
-    let updating = false, disposed = false
-    const sync = () => {
-      if (updating || disposed) return
-      const next = ctx.slots.entries(name as never).find(entry => entry !== own && entry.options.key === 'assistant-step')
-      if (next === original) return
-      updating = true
-      try {
-        release?.()
-        release = undefined
-        own = undefined
-        original = next
-        if (!next) return
-        const Native = next.component as NativeAssistant
-        const Bound = (props: ReasoningRecordsProps) => <HarnessReasoningRecords Native={Native} props={props} bindings={bindings} />
-        const unregister = ctx.slots.register({
-          name, key: 'assistant-step', priority: (next.options.priority ?? 0) - 1,
-          ...(next.inject && { inject: next.inject }), ...(next.locale && { locale: next.locale }),
-          ...(next.store && { store: next.store }), ...(next.select && { select: next.select }),
-        } as never, Bound as never)
-        own = ctx.slots.entries(name as never).find(entry => entry.component === Bound)
-        // Borrow the native render kit; its original entry alone owns the child
-        // declarations. Dropping borrowed metadata before disposal preserves them.
-        const shadow = own
-        if (shadow && next.children) shadow.children = next.children
-        release = () => {
-          if (shadow && shadow.children === next.children) delete shadow.children
-          unregister()
-        }
-      } finally { updating = false }
-    }
-    const unsubscribe = ctx.slots.subscribe(name as never, sync)
-    const dispose = () => {
-      if (disposed) return
-      disposed = true
-      unsubscribe()
-      release?.()
-    }
-    try { sync() } catch (error) { dispose(); throw error }
-    return dispose
+export function installHarnessReasoningRecords(
+  ctx: Pick<Context, 'slots'>,
+  bindings: HarnessBindingRegistry,
+): () => void {
+  return ctx.slots.inject(body as never, () => {
+    // Chat registers the official content factory and the priority-100 default
+    // from the same Cordis context. Priority alone cannot identify the owner.
+    const [factory] = ctx.slots.snapshot(`factory:${content}`)
+    const chat = factory?.type === 'factory' ? factory.registrant : undefined
+    if (
+      ctx.slots
+        .entries(body as never)
+        .some((entry) => !chat || entry.registrant !== chat || entry.options.priority !== 100)
+    )
+      return () => {}
+    return ctx.slots.register({ name: body, priority: 99 } as never, (props: ReasoningBodyProps) => (
+      <HarnessReasoningRecords {...props} bindings={bindings} />
+    ))
   })
 }
 

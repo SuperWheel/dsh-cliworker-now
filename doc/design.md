@@ -952,6 +952,10 @@ Codex 新建与恢复后续轮次通过原生 `turn/start` 请求 `summary: auto
 
 隔离 rc.2 Harness 原生 UI 已验证 12 CLI 的原生过程归属、展开/收起、Codex 两段思考与工具交错、刷新重开、无公开内容、键盘和 980px 窗口窄栏；安全 Markdown 和 400px 内滚动通过。输入全部明确标注模拟，真实 CLI／模型及 Windows/Linux 未执行。本地 Desktop 更新与数据保留记录见 tasks.md。
 
+## 2026-12-03：CLI 思考正文与客户端单实例（v0.9.5）
+
+同一窗口加载两份客户端时，旧实现会把对方的 `assistant-step` 包装当作原生条目，每轮通知都以更高优先级再次注册，最终可耗尽渲染进程内存。现在原生节点负责「思考」标题、折叠和流式预览。插件仅在官方 `conversation.chat.reasoning.body` 槽位以固定优先级注册，已有第三方正文时让位。正文委托原生 `conversation.chat.reasoning.content` 工厂渲染，只有绑定身份匹配的 CLI 子会话加上 `min(400px, 50vh)` 限高滚动容器。同一窗口再次安装时，新代次等待旧代次释放槽位、订阅和注入后接管。
+
 ## 2026-10-18：Windows Qoder 独立 CLI 自动发现（v0.8.1）
 
 Windows 按已核验的官方原生位置 `~/.qoder/bin/qodercli/qodercli.exe` 和当前用户 npm 前缀发现 Qoder，原生入口校验 PE，npm 入口绑定 `@qoder-ai/qodercli` 及其实际声明的 `qodercli`/`qoder` bin 并静态解析 shim。无固定安装时 PATH 优先查询独立 `qodercli`，仅命令缺失时兼容旧 `qoder`；每个自动来源（含缓存）重新校验独立 PE 或官方 package bin，npm dispatcher 归一到实际 qodercli bin，IDE/未知入口拒绝，不扫描任意目录。手动路径与显式部署配置保持优先，存在但损坏、权限不足和无法确认的入口不静默切换。账号、模型、ACP 参数及历史存储协议不变；路径发现与登录/模型访问分别核验。

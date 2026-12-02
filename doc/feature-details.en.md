@@ -144,7 +144,7 @@ flowchart LR
 
 ### 2. Follow, stop and continue
 
-- Click a task card to open that agent's native conversation on the right; closing the sidebar does not stop background tasks.
+- Click a task card to open that agent's native conversation on the right; closing the sidebar does not stop background tasks. In a linked CLI child session, expand the native “Think” row to read the public reasoning summary. Long text scrolls within the smaller of 400 pixels and half the viewport height.
 - The "+" menu matches Harness: **Add** (file, image, goal, plan, feedback) and **Commands** (permission, model, fork).
 - Stop reports success only after the process has fully exited. Messages sent during a run follow the native Inbox rules.
 - After a turn ends, reply in the child session, or say in the main conversation: "Ask Code Reviewer to also check test coverage."

@@ -170,7 +170,6 @@ export const en = {
   '{cli} 已关闭，请先在 CLI Worker 设置中开启': '{cli} is turned off. Turn it on in CLI Worker settings first',
   '目标须包含 1–{limit} 个字符': 'The goal must contain 1–{limit} characters',
   // harness-reasoning-records
-  '思考记录': 'Reasoning record',
   // followup-queue-presence
   '待发送消息': 'Messages waiting to send',
   // harness-native-session-support
