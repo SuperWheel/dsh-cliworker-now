@@ -1,12 +1,13 @@
 import { hostServiceFixture } from './fixtures/host-service.ts'
 import { mountNativeTools } from './fixtures/harness-native-tools.ts'
 import { afterEach, expect, it, vi } from 'vitest'
-import { mkdtempSync, mkdirSync, realpathSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readdirSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
 import type { AskUserQuestionAnswer } from '@deepseek-ai/dsh-user-questions/types'
+import { CliAccountBindingError } from '../src/host/cli-account-binding.ts'
 import { ACCOUNT_CHANGED } from '../src/host/authorized-catalog.ts'
 import { WorkerStorage, type DispatchSetup } from '../src/host/storage.ts'
 import { validatePreference, type Catalog } from '../src/host/adapters.ts'
@@ -43,14 +44,15 @@ function fixture() {
     disposed: new AbortController(),
     pending: new Map(),
     dispatchWaits: new Map(),
-    selectionBindings: new WeakMap(),
     runtime: {
       storage,
+      initialTransport: () => 'kimi-acp-v1',
       changed: vi.fn(),
       assertCliEnabled: () => {
         if (!enabled) throw new Error('CLI 已关闭')
       },
     },
+    readAccountBinding: vi.fn(async () => binding),
     assertExecution: vi.fn(),
     queryCatalog: vi.fn(async (cli: CliId) => ({
       catalog: { cli, models, notice: 'Synthetic catalog notice should not enter cards' },
@@ -458,7 +460,7 @@ it('reopened Host storage reuses this conversation without any question', async 
   cleanups.push(() => reopened.close())
   f.service['host'].runtime.storage = reopened
   f.service['host'].dispatchWaits = new Map()
-  f.service['host'].selectionBindings = new WeakMap()
+  f.service['host'].selectionProofs = new WeakMap()
   expect(await f.choose()).toEqual(f.setup)
   expect(f.ask).not.toHaveBeenCalled()
   expect(f.service['host'].queryCatalog).toHaveBeenCalledOnce()
@@ -564,7 +566,7 @@ it('asking off starts with a valid saved setup without any question card and pin
   expect(f.ask).not.toHaveBeenCalled()
   // Checked against the fresh catalog here; launch authorizes it live against this binding.
   expect(f.service['host'].queryCatalog).toHaveBeenCalledOnce()
-  expect(f.service['host'].selectionBindings.get(result.preference)).toBe(saved.binding)
+  expect(f.service['host'].selectionProofs.get(result.preference)?.binding).toBe(saved.binding)
   expect(f.storage.conversationSetup('new', f.project, 'antigravity')).toEqual(saved)
   expect(f.service['host'].pending.size).toBe(0)
 })
@@ -692,4 +694,274 @@ it('asks on an explicit sibling initiator surface but saves the complete setup u
   expect(f.requests.every(row => row.request.agent === child)).toBe(true)
   expect(f.storage.conversationSetup(parent.id, f.project, 'antigravity')).toBeDefined()
   expect(f.storage.conversationSetup(child.id, f.project, 'antigravity')).toBeUndefined()
+})
+
+// Synthetic DSH job registry. Exercise the real selection, launch and result serialization.
+function dispatchJob(f: ReturnType<typeof fixture>, result: Record<string, unknown> = {}) {
+  const host = f.service['host']
+  let done!: Promise<{ result: string; status: string; detail?: string }>
+  const parent = f.agent()
+  const get = parent.ctx.get
+  parent.ctx.get = (name: string) =>
+    name === 'jobs'
+      ? {
+          start: (spec: any) => {
+            done = spec.run().done
+            return 'test-job'
+          },
+        }
+      : get(name)
+  const worker = {
+    id: 'worker',
+    runId: 'run',
+    agentName: 'fixture-1',
+    status: 'completed',
+    preference: f.setup.preference,
+    ...result,
+  }
+  Object.assign(host, {
+    accounts: { isBusy: () => false },
+    assertAccessSupported: vi.fn(),
+    permissionReceipt: () => ({
+      permission: { level: 'ask', name: '询问', source: 'worker' },
+      permissionSummary: '本轮权限：询问',
+    }),
+  })
+  Object.assign(host.runtime, {
+    submit: vi.fn(() => ({ worker, done: Promise.resolve(worker) })),
+    get: () => worker,
+    attachJob: vi.fn(),
+  })
+  return { parent, host, worker, outcome: () => done }
+}
+
+it.each([false, true])(
+  'same dispatch with asked=%s probes only selection and question validation',
+  async (asked) => {
+    const f = fixture()
+    const job = dispatchJob(f)
+    if (!asked) f.storage.setConversationSetup('parent', f.project, f.setup)
+    const choice = f.choose()
+    if (asked) await f.complete()
+    const setup = await choice
+    await job.host.launch(job.parent, 'test', 'test', setup.preference, 'plan')
+    expect(job.host.queryCatalog.mock.calls.length + job.host.querySelection.mock.calls.length).toBe(
+      asked ? 2 : 1,
+    )
+    expect(job.host.readAccountBinding).toHaveBeenCalledOnce()
+    // The same object cannot authorize a second tool invocation.
+    await job.host.launch(job.parent, 'test', 'test', setup.preference, 'plan')
+    expect(job.host.querySelection).toHaveBeenCalledTimes(asked ? 2 : 1)
+  },
+)
+
+it('rechecks the catalog if the selected account or executable source changes before launch', async () => {
+  const f = fixture()
+  const job = dispatchJob(f)
+  const revision = vi.fn(() => 0)
+  job.host.options = { cliExecutablePaths: { revision } }
+  f.storage.setConversationSetup('parent', f.project, f.setup)
+  for (const change of ['account', 'source']) {
+    const setup = await f.choose()
+    if (change === 'account') f.setBinding('synthetic-account-b')
+    else revision.mockReturnValue(1)
+    await job.host.launch(job.parent, 'test', 'test', setup.preference, 'plan')
+    expect(job.host.runtime.submit.mock.lastCall[8]).toBe('synthetic-account-b')
+    expect(job.host.querySelection).toHaveBeenCalled()
+    job.host.querySelection.mockClear()
+  }
+})
+
+it.each(['completed', 'interrupted'])(
+  'returns a complete budgeted %s result including the DSH status suffix',
+  async (status) => {
+    const f = fixture()
+    const full = '中文🙂\n\"\\'.repeat(4000) + '回复结束'
+    const job = dispatchJob(f, {
+      lastResult: full,
+      status,
+      interruptionReason: 'user',
+      resultNotice: '注意'.repeat(900),
+      isolation: { state: 'ready', path: '/模拟副本' },
+    })
+    await job.host.launch(job.parent, 'test', '\u0001'.repeat(300), f.setup.preference, 'plan')
+    const outcome = await job.outcome()
+    const parsed = JSON.parse(outcome.result)
+    const { response, ...metadata } = parsed
+    expect(Buffer.byteLength(JSON.stringify(metadata))).toBeLessThanOrEqual(3000)
+    expect(Buffer.byteLength(outcome.result + '\n[status: ' + outcome.status + ']')).toBeLessThanOrEqual(
+      12000,
+    )
+    expect(Object.keys(parsed).at(-1)).toBe('response')
+    expect(metadata).toMatchObject({
+      workerId: 'worker',
+      runId: 'run',
+      status,
+      permissionSummary: '本轮权限：询问',
+    })
+    expect(metadata.guidance).toContain('cliworker_merge')
+    if (status === 'interrupted') {
+      expect(metadata.stoppedBy).toBe('user')
+      expect(metadata.guidance).toContain('不要调用 cliworker_followup')
+    }
+    const match = /^（前 (\d+) 字节已省略，完整回复见 Worker 记录）([\s\S]+)$/.exec(response)!
+    expect(match).toBeTruthy()
+    expect(full.endsWith(match[2]!)).toBe(true)
+    expect(match[2]!.isWellFormed()).toBe(true)
+    expect(Number(match[1])).toBe(Buffer.byteLength(full) - Buffer.byteLength(match[2]!))
+    expect(job.worker.lastResult).toBe(full)
+  },
+)
+
+it.each(['Qoder', 'Qoder CN', '豆包 CLI', 'TRAE CN', 'Kimi'])(
+  'checks explicit read-only for %s before selection and persistence',
+  async (name) => {
+    const f = fixture()
+    const ctx = new Context()
+    await ctx.plugin(SystemPrompt, { includeHarnessIdentity: false })
+    await mountNativeTools(ctx)
+    const host = f.service['host']
+    const variant = vi.fn(async () => {
+      throw new Error('unexpected variant question')
+    })
+    Object.assign(host, { ctx, chooseQoderVariant: variant, launch: vi.fn(async () => 'started') })
+    host.registerTools()
+    try {
+      const supported = ['TRAE CN', 'Kimi'].includes(name)
+      if (supported)
+        f.storage.setConversationSetup('parent', f.project, {
+          ...f.setup,
+          preference: { ...f.setup.preference, cli: name === 'Kimi' ? 'kimi' : 'traecn' },
+        })
+      const run = ctx.tools
+        .get('cliworker_start')!
+        .execute({ cli: name, title: 'test', prompt: 'test', read_only: true }, {
+          agent: f.agent(),
+          signal: new AbortController().signal,
+        } as any)
+      if (supported) expect(await run).toBe('started')
+      else {
+        // Unexpected questions should fail fast in this simulated Host.
+        f.ask.mockImplementation(() => {
+          throw new Error('unexpected model question')
+        })
+        await expect(run).rejects.toThrow(
+          name.startsWith('Qoder') ? 'Qoder 当前 ACP 未公开只读规划模式' : '豆包 CLI 不支持规划模式',
+        )
+        expect(
+          readdirSync(f.storage.directory).filter((path) =>
+            /\.(preference|conversation-setup)\.json$/.test(path),
+          ),
+        ).toEqual([])
+        expect(host.queryCatalog).not.toHaveBeenCalled()
+      }
+      expect(variant).not.toHaveBeenCalled()
+      expect(f.ask).not.toHaveBeenCalled()
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  },
+)
+
+it('moves undeliverable sibling selection to named parent cards without reasking a cancellation', async () => {
+  const f = fixture()
+  const parent = f.agent()
+  const unavailable = Object.assign(new Error('simulated question provider unavailable'), {
+    code: 'NO_PROVIDER',
+  })
+  const ask = vi.fn(async () => {
+    throw unavailable
+  })
+  const child = { id: 'W1', ctx: { get: () => ({ ask }) } }
+  const host = f.service['host']
+  const initiator = { kind: 'worker', id: 'W1', name: 'worker-one' }
+  const pending = host.chooseDispatch(parent, new AbortController().signal, 'antigravity', child, initiator)
+  const completion = pending.catch((error: Error) => error)
+  await vi.waitFor(() => expect(f.ask).toHaveBeenCalledOnce())
+  expect(f.requests[0]!.request.questions[0].question).toContain('worker-one')
+  await f.complete()
+  expect(await completion).toMatchObject({ preference: { model: 'fixture-a' } })
+  ask.mockRejectedValue(Object.assign(new Error('user cancelled'), { code: 'ASK_ABORTED' }))
+  await expect(
+    host.chooseDispatch(f.agent('other'), new AbortController().signal, 'antigravity', child, initiator),
+  ).rejects.toThrow('user cancelled')
+  expect(f.ask).toHaveBeenCalledTimes(2)
+})
+
+it('records undeliverable selection in the initiating Worker when neither surface can ask', async () => {
+  const f = fixture()
+  const parent = f.agent()
+  const unavailable = { get: () => undefined }
+  parent.ctx = unavailable
+  const source = { id: 'W1', parentSessionId: parent.id }
+  const append = vi.fn()
+  const host = f.service['host']
+  host.runtime.storage.workers.set(source.id, source)
+  vi.spyOn(host.runtime.storage, 'append').mockImplementation(append)
+  await expect(
+    host.chooseDispatch(
+      parent,
+      new AbortController().signal,
+      'antigravity',
+      { id: 'W1', ctx: unavailable },
+      { kind: 'worker', id: 'W1', name: 'worker-one' },
+    ),
+  ).rejects.toThrow('原审批窗口不可用，已拒绝')
+  expect(append).toHaveBeenCalledWith(source, expect.objectContaining({ text: '原审批窗口不可用，已拒绝' }))
+})
+
+it('bounds generated metadata with maximum names, escaped descriptions and a long copy path', async () => {
+  const f = fixture()
+  const job = dispatchJob(f, {
+    id: 'a'.repeat(36),
+    runId: 'b'.repeat(36),
+    agentName: 'c'.repeat(32),
+    error: '\u0002'.repeat(1500),
+    lastResult: '完整短回复',
+    resultNotice: '提示'.repeat(1000),
+    isolation: { state: 'conflict', path: '/目录'.repeat(300) },
+  })
+  job.host.permissionReceipt = () => ({
+    permission: { level: 'ask', name: '仅工作区编辑', source: 'parent' },
+    permissionSummary: '本轮权限：仅工作区编辑（此 Worker 未选过档位，跟随主对话权限预设）',
+  })
+  await job.host.launch(job.parent, 'test', '\u0001'.repeat(300), f.setup.preference, 'accept-edits')
+  const { response, ...metadata } = JSON.parse((await job.outcome()).result)
+  expect(response).toBe('完整短回复')
+  expect(metadata.guidance).toContain('cliworker_merge')
+  expect(Buffer.byteLength(JSON.stringify(metadata))).toBeLessThanOrEqual(3000)
+})
+
+it('uses the first automatically recorded executable source of the same catalog discovery', async () => {
+  const f = fixture()
+  const job = dispatchJob(f)
+  let revision = 0
+  job.host.options = {
+    cliExecutablePaths: {
+      revision: () => revision,
+      read: () => (revision ? { mode: 'auto', path: '/synthetic/agy' } : undefined),
+    },
+  }
+  const query = job.host.queryCatalog.getMockImplementation()
+  job.host.queryCatalog.mockImplementation(async (...args: unknown[]) => {
+    const result = await query(...args)
+    revision = 1
+    return result
+  })
+  f.storage.setConversationSetup('parent', f.project, f.setup)
+  const setup = await f.choose()
+  await job.host.launch(job.parent, 'test', 'test', setup.preference, 'plan')
+  expect(job.host.queryCatalog).toHaveBeenCalledOnce()
+  expect(job.host.querySelection).not.toHaveBeenCalled()
+})
+
+it('requires full authorization when the one-shot binding cannot be verified', async () => {
+  const f = fixture()
+  const job = dispatchJob(f)
+  f.storage.setConversationSetup('parent', f.project, f.setup)
+  const setup = await f.choose()
+  job.host.readAccountBinding.mockRejectedValueOnce(new CliAccountBindingError('antigravity'))
+  await job.host.launch(job.parent, 'test', 'test', setup.preference, 'plan')
+  expect(job.host.querySelection).toHaveBeenCalledOnce()
+  expect(job.host.runtime.submit).toHaveBeenCalledOnce()
 })

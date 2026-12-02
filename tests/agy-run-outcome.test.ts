@@ -129,6 +129,44 @@ function fixture(resume = true, options: { cleanup?: boolean; timeoutMs?: number
   return { project, directory, storage, runtime, previous, start, current }
 }
 
+it.each(['user', 'agent', 'subagent'] as const)(
+  'counts only subagent turns when %s resumes a sibling-created Worker',
+  async (origin) => {
+    const f = fixture()
+    const initiator = { kind: 'worker' as const, id: 'source', name: 'Source' }
+    f.storage.save({ ...f.previous, initiator })
+    const active = Array.from({ length: 6 }, () => ({
+      ...f.previous,
+      id: randomUUID(),
+      status: 'running' as const,
+      initiator,
+      runInitiator: 'subagent' as const,
+    }))
+    for (const w of active) f.storage.save(w)
+    const submit = () =>
+      f.runtime.submit(
+        'parent',
+        f.project,
+        'synthetic',
+        'resume',
+        preference,
+        'plan',
+        f.previous.id,
+        origin === 'subagent' ? { initiator } : { origin },
+        'synthetic-account',
+      )
+    if (origin === 'subagent') {
+      expect(submit).toThrow('已达上限')
+      // A persisted legacy run with only creation attribution does not occupy a slot.
+      f.storage.save({ ...active[0]!, runInitiator: undefined })
+    }
+    const turn = submit()
+    expect(turn.worker.runInitiator).toBe(origin)
+    expect(turn.worker.initiator).toEqual(initiator)
+    await turn.cancel()
+  },
+)
+
 describe('AGY current-process evidence', () => {
   it('keeps ERROR native metadata separate from DONE response and tools', () => {
     const events: EventInput[] = []

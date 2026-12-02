@@ -1,6 +1,6 @@
 import { z as validate } from 'zod'
 import { type RunOrigin } from './native-approval-policy.ts'
-import { cliOf } from '../shared/types.ts'
+import { cliOf, type Worker } from '../shared/types.ts'
 import { RUNNING_MESSAGE_MODES } from '../shared/running-message.ts'
 import { failure } from './service-errors.ts'
 import type { ServiceContext } from './service-context.ts'
@@ -310,6 +310,8 @@ export async function continueWorker(
   prompt: string,
   signal: AbortSignal,
   origin: RunOrigin,
+  initiator?: Worker['initiator'],
+  questionSessionId?: string,
 ): Promise<string> {
   try {
     const agent = await this.parent(parentSessionId)
@@ -324,7 +326,7 @@ export async function continueWorker(
       worker.preference,
       worker.mode,
       workerId,
-      undefined,
+      initiator ? { initiator } : undefined,
       signal,
       undefined,
       undefined,
@@ -332,6 +334,7 @@ export async function continueWorker(
       undefined,
       undefined,
       origin,
+      questionSessionId,
     )
   } catch (error) {
     throw failure(error)

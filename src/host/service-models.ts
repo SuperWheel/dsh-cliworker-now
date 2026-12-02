@@ -1,24 +1,33 @@
+import type { Agent } from '@deepseek-ai/dsh-agent'
 import { isWorkBuddyCli } from './workbuddy-variant.ts'
 import { readCliAccountBinding } from './cli-account-binding.ts'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { SettingsCatalogCache } from './settings-catalog-cache.ts'
 import { resolveModel } from '../shared/models.ts'
 import { z as validate } from 'zod'
-import { CLI_IDS, cliOf, EFFORTS, type CliId, type Preference } from '../shared/types.ts'
+import { CLI_IDS, CLI_LABELS, cliOf, EFFORTS, type CliId, type Preference } from '../shared/types.ts'
 import { ProcessCleanupUnconfirmedError } from './process.ts'
 import { explicitCredentialRead } from './os-credential-store.ts'
 import { validatePreference } from './adapters.ts'
 import { ACCOUNT_CHANGED, authorizedCatalog, authorizeSelection } from './authorized-catalog.ts'
-import { ownAccountBusy as accountBusy } from './own-account-lease.mjs'
+import { ownAccountBusy as accountBusy, stillHoldsAccountLease } from './own-account-lease.mjs'
 import { failure } from './service-errors.ts'
 import type { ServiceContext } from './service-context.ts'
 
-/** Catalog reads hold a busy Pi/OMP account for seconds; a run holds it longer. */
+/** Background/settings reads without an owning dispatch retain their bounded retry window. */
 const BUSY_ACCOUNT_WAIT_MS = 30_000
 
 const BUSY_ACCOUNT_RETRY_MS = 1000
 
 const EXCLUSIVE_ACCOUNT_CLIS = new Set<CliId>(['omp', 'pi'])
+
+type CatalogRequest = [...Parameters<typeof authorizedCatalog>, owner?: Agent]
+type SelectionRequest = [...Parameters<typeof authorizeSelection>, owner?: Agent]
+class WaitingAccountChanged extends Error {
+  constructor() {
+    super(ACCOUNT_CHANGED)
+  }
+}
 
 export const preferenceSchema = validate.object({
   cli: validate.enum(CLI_IDS).optional(),
@@ -42,10 +51,13 @@ export async function readAccountBinding(
   }
 }
 
-export async function queryCatalog(this: ServiceContext, ...args: Parameters<typeof authorizedCatalog>) {
+export async function queryCatalog(this: ServiceContext, ...args: CatalogRequest) {
+  const [cli, backend, config, project, signal, expected] = args
   const release = this.options?.cliMaintenance?.using(args[0])
   try {
-    return await explicitCredentialRead(() => this.freshCatalog(...args))
+    return await explicitCredentialRead(() =>
+      this.freshCatalog(cli, backend, config, project, signal, expected),
+    )
   } catch (error) {
     if (error instanceof ProcessCleanupUnconfirmedError) this.runtime.blockCatalogOnCleanup(args[0], error)
     if (accountBusy(error)) return await this.busyAccountCatalog(error, ...args)
@@ -73,56 +85,97 @@ export async function freshCatalog(this: ServiceContext, ...args: Parameters<typ
  * A Pi/OMP OAuth account is exclusive while another run or catalog read holds
  * it. Dispatch only needs this account's choices to queue the task, and the run
  * authorizes afresh once the account is free, so a busy account uses its last
- * verified catalog. Without one, wait for the short catalog reads to finish.
+ * verified catalog. Before selection there is no model or Worker yet: publish
+ * the wait as a cancellable job owned by the dispatching conversation.
  */
-export async function busyAccountCatalog(
-  this: ServiceContext,
-  busy: unknown,
-  ...args: Parameters<typeof authorizedCatalog>
-) {
-  const [cli, backend, config, project, signal, expected] = args
-  const saved = async () => {
-    const binding = await this.readAccountBinding(cli, backend, config, project, signal)
-    if (expected && binding !== expected) throw new Error(ACCOUNT_CHANGED)
-    const catalog = this.settingsCatalogs?.display(project, cli, binding)
-    return catalog && { catalog, binding }
-  }
-  for (const deadline = Date.now() + BUSY_ACCOUNT_WAIT_MS; ; ) {
-    const hit = await saved()
-    if (hit) return hit
-    if (Date.now() >= deadline) throw busy
-    await sleep(BUSY_ACCOUNT_RETRY_MS, undefined, { signal })
-    // Another read may have finished while this one slept.
-    const later = await saved()
-    if (later) return later
-    try {
-      return await this.freshCatalog(...args)
-    } catch (error) {
-      if (!accountBusy(error)) throw error
+export async function busyAccountCatalog(this: ServiceContext, busy: unknown, ...args: CatalogRequest) {
+  const [cli, backend, config, project, signal, expected, owner] = args
+  signal.throwIfAborted()
+  const binding = await this.readAccountBinding(cli, backend, config, project, signal)
+  signal.throwIfAborted()
+  if (expected && binding !== expected) throw new WaitingAccountChanged()
+  const cached = () => this.settingsCatalogs?.display(project, cli, binding)
+  const catalog = cached()
+  if (catalog) return { catalog, binding }
+
+  const cancel = new AbortController()
+  const control = AbortSignal.any([signal, cancel.signal])
+  const retry = async () => {
+    const deadline = owner ? Infinity : Date.now() + BUSY_ACCOUNT_WAIT_MS
+    for (;;) {
+      await sleep(BUSY_ACCOUNT_RETRY_MS, undefined, { signal: control })
+      const current = await this.readAccountBinding(cli, backend, config, project, control)
+      control.throwIfAborted()
+      if (current !== binding) throw new WaitingAccountChanged()
+      const later = cached()
+      if (later) return { catalog: later, binding }
+      if (Date.now() >= deadline) throw busy
+      if (await stillHoldsAccountLease(busy)) continue
+      try {
+        const result = await this.freshCatalog(cli, backend, config, project, control, binding)
+        control.throwIfAborted()
+        if (result.binding !== binding) throw new WaitingAccountChanged()
+        return result
+      } catch (error) {
+        if (error instanceof Error && error.message === ACCOUNT_CHANGED) throw new WaitingAccountChanged()
+        if (!accountBusy(error)) throw error
+        busy = error
+      }
     }
   }
+  if (!owner) return retry()
+  const jobs = owner.ctx.get('jobs')
+  if (!jobs) throw new Error('无法登记账号等待：主对话的后台任务服务不可用')
+  control.throwIfAborted()
+  let waiting!: ReturnType<typeof retry>
+  jobs.start({
+    kind: 'cliworker',
+    owner: owner.id,
+    label: `${CLI_LABELS[cli]} · 账号正被另一个任务使用，排队等待`,
+    run: () => {
+      waiting = retry()
+      return {
+        cancel: () => cancel.abort(new Error('已取消账号等待')),
+        done: waiting.then(
+          () => ({ status: 'completed' as const }),
+          (error: unknown) => ({
+            status: control.aborted ? ('killed' as const) : ('failed' as const),
+            detail: String(error),
+          }),
+        ),
+      }
+    },
+  })
+  return waiting
 }
 
-export async function authorizeChoice(this: ServiceContext, ...args: Parameters<typeof authorizeSelection>) {
+export async function authorizeChoice(this: ServiceContext, ...args: SelectionRequest) {
   const release = this.options?.cliMaintenance?.using(cliOf(args[0]))
   try {
     return await this.querySelection(...args)
   } catch (error) {
     // A choice made under the previous account stands when the account signed in
     // now offers it too; the change itself is not announced.
-    const [preference, backend, config, project, signal, expected] = args
-    if (!expected || !(error instanceof Error) || error.message !== ACCOUNT_CHANGED) throw error
+    const [preference, backend, config, project, signal, expected, owner] = args
+    if (
+      !expected ||
+      error instanceof WaitingAccountChanged ||
+      !(error instanceof Error) ||
+      error.message !== ACCOUNT_CHANGED
+    )
+      throw error
     signal.throwIfAborted()
-    return await this.querySelection(preference, backend, config, project, signal)
+    return await this.querySelection(preference, backend, config, project, signal, undefined, owner)
   } finally {
     release?.()
   }
 }
 
-export async function querySelection(this: ServiceContext, ...args: Parameters<typeof authorizeSelection>) {
+export async function querySelection(this: ServiceContext, ...args: SelectionRequest) {
   const [preference, ...rest] = args
   try {
-    return await authorizeSelection(...args)
+    const [, backend, config, project, signal, expected] = args
+    return await authorizeSelection(preference, backend, config, project, signal, expected)
   } catch (error) {
     if (error instanceof ProcessCleanupUnconfirmedError)
       this.runtime.blockCatalogOnCleanup(cliOf(preference), error)

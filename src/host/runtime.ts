@@ -1,3 +1,4 @@
+import { readOnlyDispatchError } from './read-only-dispatch.ts'
 import { agentNameKey, assertDshAgentName, firstFreeAgentName, isDshAgentName } from '../shared/agent-names.ts'
 import type { DshSubagents } from './dsh-subagents.ts'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -272,7 +273,13 @@ async function trackApproval(
   const decision: NativeApprovalDecision = withdrawn() || !current ? { decision: 'deny', source: 'stopped' } : decided
   if (worker.approvalWaiting) worker.approvalWaiting -= 1
   if (!worker.approvalWaiting) delete worker.approvalWaiting
-  if (current) runtime.storage.append(worker, { kind: 'status', text: approvalDecisionText(decision) })
+  if (current) {
+    const text =
+      worker.runInitiator === 'subagent' && decision.source === 'unavailable'
+        ? '原审批窗口不可用，已拒绝'
+        : approvalDecisionText(decision)
+    runtime.storage.append(worker, { kind: 'status', text })
+  }
   runtime.changed()
   return decision
 }
@@ -527,7 +534,7 @@ export class WorkerRuntime {
     this.storage.save(worker)
   }
   /** Explicit construction policy is overridable by legacy protocol regression fixtures. */
-  protected initialTransport(cli: CliId): string | undefined {
+  initialTransport(cli: CliId): string | undefined {
     return transportFor(cli)
   }
   setFollowupLauncher(launch: NonNullable<WorkerRuntime['followupLauncher']>): void {
@@ -1904,7 +1911,8 @@ export class WorkerRuntime {
   /** Synchronous admission: concurrent selections cannot overbook the sibling cap. */
   assertSiblingCapacity(parent: string): void {
     const unfinished = [...this.storage.workers.values()].filter(
-      worker => worker.parentSessionId === parent && worker.initiator && active(worker.status),
+      (worker) =>
+        worker.parentSessionId === parent && worker.runInitiator === 'subagent' && active(worker.status),
     )
     if (unfinished.length >= 6) throw new Error('子 Agent 发起的任务已达上限（同一主对话最多 6 个未结束任务）')
   }
@@ -1916,7 +1924,12 @@ export class WorkerRuntime {
     preference: Preference,
     mode: TaskMode,
     previousId?: string,
-    identity?: { agentName?: string; role?: RoleSnapshot; initiator?: Worker['initiator'] },
+    identity?: {
+      agentName?: string
+      role?: RoleSnapshot
+      initiator?: Worker['initiator']
+      origin?: 'agent' | 'user'
+    },
     authorizedBinding?: string,
     queuedAdmission?: QueuedAdmission,
     preparationId?: string,
@@ -1930,7 +1943,8 @@ export class WorkerRuntime {
     if (!prompt.trim() || prompt.length > 100_000) throw new Error('Task must contain 1–100000 characters')
     const canonical = projectDirectory(project)
     const previous = previousId ? this.get(parent, previousId) : undefined
-    if (previous?.initiator || (!previous && identity?.initiator)) this.assertSiblingCapacity(parent)
+    const runInitiator = identity?.initiator ? 'subagent' : (identity?.origin ?? 'user')
+    if (runInitiator === 'subagent') this.assertSiblingCapacity(parent)
     if (attachments?.length && previous?.transport === 'legacy')
       throw new Error('旧协议会话尚未接通附件，请使用原生 CLI 会话')
     if (previous && submissionId) {
@@ -1958,19 +1972,12 @@ export class WorkerRuntime {
       throw new Error('No CLI conversation_id was received; start a new worker')
     if (previous && previous.project !== canonical)
       throw new Error('Cannot resume a worker in another workspace')
-    const nativeAdmission = previous
-      ? usesNativeBridge(previous)
-      : usesNativeBridge({
-          preference: effective,
-          transport: this.initialTransport(cliOf(effective)),
-        })
-    if (cliOf(effective) === 'kimi' && (previous?.mode ?? mode) === 'plan' && !nativeAdmission)
-      throw new Error('Kimi 非交互模式不支持只读派遣')
-    if (cliOf(effective) === 'doubao' && (previous?.mode ?? mode) === 'plan')
-      throw new Error('豆包 CLI 不支持规划模式')
-    // traecn supports confirmed ACP plan; Qoder's refusal does not apply.
-    if (['qoder', 'qodercn'].includes(cliOf(effective)) && (previous?.mode ?? mode) === 'plan')
-      throw new Error('Qoder 当前 ACP 未公开只读规划模式，无法安全执行规划任务')
+    const transport = previous ? previous.transport : this.initialTransport(cliOf(effective))
+    if (!previous) usesNativeBridge({ preference: effective, transport })
+    if ((previous?.mode ?? mode) === 'plan') {
+      const reason = readOnlyDispatchError(cliOf(effective), transport ?? null)
+      if (reason) throw new Error(reason)
+    }
     if (
       previous &&
       this.latestPriority.has(previous.id) &&
@@ -2019,7 +2026,7 @@ export class WorkerRuntime {
       agentNameOrigin: identity?.agentName ? 'custom' : 'auto',
       role: identity?.role ? roleSnapshotSchema.parse(structuredClone(identity.role)) : undefined,
       preference: { ...preference },
-      transport: this.initialTransport(cliOf(preference)),
+      transport,
       mode,
       createdAt: now,
       updatedAt: now,
@@ -2033,6 +2040,7 @@ export class WorkerRuntime {
       worker.contextTelemetry = captureContextTelemetry(worker, telemetry)
     }
     worker.runId = randomUUID()
+    worker.runInitiator = runInitiator
     worker.contextInvalidatedRunId = undefined
     worker.status = 'queued'
     worker.error = undefined

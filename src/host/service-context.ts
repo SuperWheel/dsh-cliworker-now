@@ -38,8 +38,20 @@ export class ServiceContext {
   pending = new Map<string, number>()
   dispatchWaits = new Map<string, Promise<void>>()
   messageSubmissions = new Map<string, { request: string; done: Promise<string> }>()
-  selectionBindings = new WeakMap<Preference, string>()
-  selectionProjects = new WeakMap<Preference, string>()
+  /** One fresh preference object per tool call. Consumed before the first launch await. */
+  selectionProofs = new WeakMap<
+    Preference,
+    {
+      parent: string
+      project: string
+      cli: CliId
+      model: string
+      effort: Preference['effort']
+      binding: string
+      catalogRevision: number
+      pathRevision?: number
+    }
+  >()
   /** Turn origin by runId: the parent model's tool call, or the user in the Worker UI. */
   runOrigins?: Map<string, RunOrigin>
   /** Exact per-turn question surface; attribution never controls lifecycle. */

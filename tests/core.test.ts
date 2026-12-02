@@ -554,6 +554,17 @@ describe('sibling attribution and independent runtime lifecycle (simulated proce
     expect(runtime.snapshot('p').workers.filter(w => w.initiator)).toHaveLength(6)
     await runtime.stop('p', siblings[0].worker.id)
     runtime.submit('p', project, 'replacement', 'synthetic', pref, 'accept-edits', undefined, identity)
-    expect(() => runtime.submit('p', project, 'resume', 'synthetic', pref, 'accept-edits', siblings[0].worker.id)).toThrow('已达上限')
+    expect(() =>
+      runtime.submit(
+        'p',
+        project,
+        'resume',
+        'synthetic',
+        pref,
+        'accept-edits',
+        siblings[0].worker.id,
+        identity,
+      ),
+    ).toThrow('已达上限')
   })
 })

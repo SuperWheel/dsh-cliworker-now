@@ -150,6 +150,8 @@ export interface WorkerInitiator {
 export interface Worker {
   /** Attribution only; never a lifecycle or permission parent. */
   initiator?: WorkerInitiator
+  /** Missing on older records, which do not occupy a sibling dispatch slot. */
+  runInitiator?: 'agent' | 'user' | 'subagent'
   id: string
   parentSessionId: string
   /** Earlier segments of the same host conversation chain this Worker was rebound from (Issue #10). */

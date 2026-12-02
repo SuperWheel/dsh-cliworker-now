@@ -1,3 +1,4 @@
+import { hostServiceFixture } from './fixtures/host-service.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -226,6 +227,47 @@ describe('copy lifecycle', () => {
     const copy = backend.calls[1]!.spec.cwd!
     return { ...context, a, b, copy }
   }
+
+  it.each([false, true])('launch checks project configuration in the copy, released=%s', async (released) => {
+    const { runtime, backend, project, a, b, copy } = await isolatedWorker()
+    backend.finish(0, 'a')
+    backend.finish(1, 'conversation-b')
+    await Promise.all([a.done, b.done])
+    if (released) await runtime.discardIsolation('p', b.worker.id)
+    writeFileSync(join(released ? project : copy, 'config'), 'copy settings')
+    const authorizeChoice = vi.fn(async (_pref, _backend, _options, directory) => {
+      expect(directory).toBe(copy)
+      expect(readFileSync(join(directory, 'config'), 'utf8')).toBe('copy settings')
+      return { binding: 'synthetic-own-account', preference: pref }
+    })
+    const host = hostServiceFixture({
+      runtime,
+      project: () => project,
+      assertAccessSupported: vi.fn(),
+      assertExecution: vi.fn(),
+      accounts: { isBusy: () => false },
+      authorizeChoice,
+      permissionReceipt: () => ({ permission: {}, permissionSummary: '' }),
+    })['host']
+    let completed!: Promise<unknown>
+    const parent = {
+      id: 'p',
+      ctx: {
+        get: () => ({
+          start: (spec: any) => {
+            completed = spec.run().done
+            return 'simulated-job'
+          },
+        }),
+      },
+    }
+    await host.launch(parent, 'b', 'continue', pref, 'accept-edits', b.worker.id)
+    expect(authorizeChoice).toHaveBeenCalledOnce()
+    await until(() => expect(backend.calls).toHaveLength(3))
+    expect(backend.calls[2]!.spec.cwd).toBe(copy)
+    backend.finish(2, 'conversation-b')
+    await completed
+  })
 
   it('returns follow-ups to the same copy until it is merged, then recreates it at the same path', async () => {
     const { runtime, backend, project, a, b, copy } = await isolatedWorker()
