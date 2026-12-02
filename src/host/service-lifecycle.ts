@@ -313,7 +313,8 @@ export function initialize(host: ServiceContext, ctx: Context, config: Config) {
         }
         const state = host.permissionState(parent)
         const access = runAccess(worker.mode, worker.level, state)
-        if (worker.mode === 'plan' || state.planMode) return { access, label: '规划模式' }
+        if (state.planMode) throw new Error('请先退出 Harness 规划模式，再运行外部 CLI')
+        if (worker.mode === 'plan') return { access, label: '规划模式' }
         return {
           access,
           label: levelName(cliOf(worker.preference), effectiveLevel(worker.level, state.sandbox)),

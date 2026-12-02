@@ -245,10 +245,13 @@ async function readManifest(paths: WorkspacePaths): Promise<Manifest> {
 function copyFingerprint(scanned: Map<string, Scanned>): string {
   const hash = createHash('sha256')
   for (const [path, entry] of scanned) {
-    if (entry.kind === 'file') hash.update(JSON.stringify([path, entry.kind, entry.size, entry.mtime]))
-    else if (entry.kind === 'dir') hash.update(JSON.stringify([path, entry.kind]))
+    if (entry.kind === 'file')
+      hash.update(JSON.stringify([path, entry.kind, entry.size, entry.mtime, entry.ctime, entry.mode]))
+    else if (entry.kind === 'dir') hash.update(JSON.stringify([path, entry.kind, entry.ctime, entry.mode]))
     else if (entry.kind === 'link' && insideTarget(path, entry.target!))
-      hash.update(JSON.stringify([path, entry.kind, entry.target, entry.size, entry.mtime]))
+      hash.update(
+        JSON.stringify([path, entry.kind, entry.target, entry.size, entry.mtime, entry.ctime, entry.mode]),
+      )
   }
   return hash.digest('hex')
 }

@@ -10,7 +10,12 @@ import { ProcessCleanupUnconfirmedError } from './process.ts'
 import { explicitCredentialRead } from './os-credential-store.ts'
 import { validatePreference } from './adapters.ts'
 import { ACCOUNT_CHANGED, authorizedCatalog, authorizeSelection } from './authorized-catalog.ts'
-import { ownAccountBusy as accountBusy, stillHoldsAccountLease } from './own-account-lease.mjs'
+import { currentCliToolRun } from './harness-model-guard.ts'
+import {
+  busyLeaseMatches,
+  ownAccountBusy as accountBusy,
+  stillHoldsAccountLease,
+} from './own-account-lease.mjs'
 import { failure } from './service-errors.ts'
 import type { ServiceContext } from './service-context.ts'
 
@@ -52,7 +57,9 @@ export async function readAccountBinding(
 }
 
 export async function queryCatalog(this: ServiceContext, ...args: CatalogRequest) {
-  const [cli, backend, config, project, signal, expected] = args
+  const [cli, backend, config, project, caller, expected] = args
+  const signal = AbortSignal.any([caller, this.disposed.signal])
+  signal.throwIfAborted()
   const release = this.options?.cliMaintenance?.using(args[0])
   try {
     return await explicitCredentialRead(() =>
@@ -89,17 +96,23 @@ export async function freshCatalog(this: ServiceContext, ...args: Parameters<typ
  * the wait as a cancellable job owned by the dispatching conversation.
  */
 export async function busyAccountCatalog(this: ServiceContext, busy: unknown, ...args: CatalogRequest) {
-  const [cli, backend, config, project, signal, expected, owner] = args
-  signal.throwIfAborted()
-  const binding = await this.readAccountBinding(cli, backend, config, project, signal)
-  signal.throwIfAborted()
+  const [cli, backend, config, project, caller, expected, owner] = args
+  const cancel = new AbortController()
+  const control = AbortSignal.any([caller, this.disposed.signal, cancel.signal])
+  control.throwIfAborted()
+  const binding = await this.readAccountBinding(cli, backend, config, project, control)
+  control.throwIfAborted()
   if (expected && binding !== expected) throw new WaitingAccountChanged()
   const cached = () => this.settingsCatalogs?.display(project, cli, binding)
   const catalog = cached()
   if (catalog) return { catalog, binding }
 
-  const cancel = new AbortController()
-  const control = AbortSignal.any([signal, cancel.signal])
+  const callerRun = currentCliToolRun()
+  const checkHolder = () => {
+    if (callerRun && busyLeaseMatches(busy, this.runtime.accountLeaseDirectory(callerRun)))
+      throw new Error('同一账号正被发起者占用，无法在本轮工具调用中等待')
+  }
+  checkHolder()
   const retry = async () => {
     const deadline = owner ? Infinity : Date.now() + BUSY_ACCOUNT_WAIT_MS
     for (;;) {
@@ -120,6 +133,7 @@ export async function busyAccountCatalog(this: ServiceContext, busy: unknown, ..
         if (error instanceof Error && error.message === ACCOUNT_CHANGED) throw new WaitingAccountChanged()
         if (!accountBusy(error)) throw error
         busy = error
+        checkHolder()
       }
     }
   }
@@ -174,7 +188,9 @@ export async function authorizeChoice(this: ServiceContext, ...args: SelectionRe
 export async function querySelection(this: ServiceContext, ...args: SelectionRequest) {
   const [preference, ...rest] = args
   try {
-    const [, backend, config, project, signal, expected] = args
+    const [, backend, config, project, caller, expected] = args
+    const signal = AbortSignal.any([caller, this.disposed.signal])
+    signal.throwIfAborted()
     return await authorizeSelection(preference, backend, config, project, signal, expected)
   } catch (error) {
     if (error instanceof ProcessCleanupUnconfirmedError)

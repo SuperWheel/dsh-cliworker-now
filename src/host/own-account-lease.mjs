@@ -7,6 +7,9 @@ export const OWN_ACCOUNT_BUSY = '账号正被使用，请稍后刷新'
 export const ownAccountBusy = (error) => error instanceof Error && error.message === OWN_ACCOUNT_BUSY
 // The private root stays out of error messages, logs and the public job record.
 const busyRoots = new WeakMap()
+export function busyLeaseMatches(error, directory) {
+  return directory !== undefined && busyRoots.get(error) === directory
+}
 function busyLease(root) {
   const error = new Error(OWN_ACCOUNT_BUSY)
   busyRoots.set(error, root)

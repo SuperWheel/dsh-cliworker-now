@@ -109,7 +109,7 @@ it.each(['older-first', 'newer-first'])(
     f.declare()
     f.drain()
     expect(f.core.entries(bodySlot).map((entry) => entry.component)).toEqual([f.DefaultBody])
-    expect(f.register).toHaveBeenCalledTimes(1)
+    expect(f.register).toHaveBeenCalledTimes(order === 'older-first' ? 2 : 1)
   },
 )
 
@@ -148,6 +148,31 @@ it.each([0, 100])('yields to an existing third-party reasoning body at priority 
   release()
   f.drain()
   expect(f.core.entries(bodySlot)).toBe(before)
+})
+
+it('restores one reasoning body when a third party leaves with two clients installed', () => {
+  const f = slotLifecycle()
+  f.declare()
+  const registerThird = () =>
+    f.core.register({ name: bodySlot, priority: 10, registrant: 'third' } as any, f.Third)
+  const third = registerThird()
+  const first = f.install()
+  const second = f.install()
+  f.drain()
+  expect(f.register).not.toHaveBeenCalled()
+  third()
+  f.drain()
+  expect(f.core.entries(bodySlot)).toHaveLength(2)
+  const again = registerThird()
+  f.drain()
+  expect(f.core.entries(bodySlot).map((entry) => entry.component)).toEqual([f.Third, f.DefaultBody])
+  again()
+  f.drain()
+  expect(f.register).toHaveBeenCalledTimes(2)
+  first()
+  second()
+  f.drain()
+  expect(f.core.entries(bodySlot).map((entry) => entry.component)).toEqual([f.DefaultBody])
 })
 
 function renderBody(cli: ActiveCliId = 'codex') {

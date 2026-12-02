@@ -107,7 +107,7 @@ import {
   type NativeApprovalDecision,
   type NativeApprovalRequest,
 } from './native-approval-policy.ts'
-import { askRunsAsPlan, cliLevelOptions, workerPlanSupported } from '../shared/worker-permissions.ts'
+import { workerLaunchMode, cliLevelOptions, workerPlanSupported } from '../shared/worker-permissions.ts'
 import type { ParentLineage } from './parent-lineage.ts'
 import { GOAL_OBJECTIVE_LIMIT, type WorkerGoal } from '../shared/conversation-features.ts'
 import {
@@ -156,6 +156,8 @@ interface Task {
   isolate?: boolean
   /** A copy was refused for this turn; it waits for the main directory instead. */
   isolationRefused?: boolean
+  /** OAuth lease acquired by this exact run's native activation. */
+  accountLeaseDirectory?: string
   /** CLI and admitted account of this turn, once known. */
   accountKey?: string
   /** The account was held exclusively; queued until its holder ends or a retry is due. */
@@ -2338,11 +2340,14 @@ export class WorkerRuntime {
       })
     }
   }
+  /** Only the active run that acquired this lease can be waiting on itself. */
+  accountLeaseDirectory(runId: string): string | undefined {
+    for (const task of this.running) {
+      if (task.worker.runId === runId) return task.accountLeaseDirectory
+    }
+  }
   private writable(task: Task): boolean {
-    return (
-      task.worker.mode === 'accept-edits' &&
-      (task.accessSnapshot?.access ?? this.config.access) !== 'read-only'
-    )
+    return workerLaunchMode(task.worker, task.accessSnapshot?.access ?? this.config.access) !== 'plan'
   }
   /**
    * Only a new writer with no native session may move into a copy: CLI
@@ -2774,12 +2779,10 @@ export class WorkerRuntime {
       metadataReady = true
       // One tier snapshot drives both the launch and the bridge catalog built from it.
       const snapshot = task.accessSnapshot
-      const access = snapshot?.access
+      const access = snapshot?.access ?? this.config.access
       harnessLease = await this.harnessPreparation?.(worker, controller.signal, { submissionId: task.submissionId, isolated, access })
       if (snapshot) this.storage.append(worker, { kind: 'status', text: `本轮权限：${snapshot.label}` })
-      // A first item that cannot ask (Antigravity 仅规划, Pi 只读) launches as plan;
-      // every other first item launches the CLI's native ask mode.
-      const launchMode: TaskMode = access === 'read-only' && askRunsAsPlan(cliOf(worker.preference)) ? 'plan' : worker.mode
+      const launchMode = workerLaunchMode(worker, access)
       task.launchMode = launchMode
       const executionConfig = { ...this.config, timeLimit: limit,
         ...(access ? { access } : {}),
@@ -2925,8 +2928,15 @@ export class WorkerRuntime {
       )
         throw new Error(ACCOUNT_CHANGED)
       controller.signal.throwIfAborted()
-      if ('activate' in execution && typeof execution.activate === 'function') await execution.activate()
+      if ('activate' in execution && typeof execution.activate === 'function') {
+        await execution.activate()
+        if ('leaseDirectory' in execution && typeof execution.leaseDirectory === 'string')
+          task.accountLeaseDirectory = execution.leaseDirectory
+      }
       controller.signal.throwIfAborted()
+      const current = this.accessSnapshot?.(worker)
+      if (current?.access !== snapshot?.access || current?.label !== snapshot?.label)
+        throw new Error('本轮权限在准备期间已变化，请重新派遣')
       if (task.queuedFollowupId) this.queuedExecutionGuard?.(worker)
       this.storage.bindAccount(worker.id, binding)
       if (task.queuedFollowupId && !task.priority && !task.delivered) {

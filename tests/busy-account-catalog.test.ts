@@ -83,7 +83,7 @@ it('other catalog failures still fail even when a saved catalog exists', async (
 })
 
 // Synthetic Pi lease held beyond the historical deadline and a DSH job registry.
-it.each(['release', 'abort', 'job-stop', 'switch'] as const)(
+it.each(['release', 'abort', 'job-stop', 'switch', 'dispose'] as const)(
   'keeps an uncached Pi wait visible until %s',
   async (action) => {
     const f = service()
@@ -107,9 +107,19 @@ it.each(['release', 'abort', 'job-stop', 'switch'] as const)(
         owner: 'parent',
         label: expect.stringContaining('排队等待'),
       })
-      if (action === 'abort' || action === 'job-stop') {
+      if (action === 'abort' || action === 'job-stop' || action === 'dispose') {
         if (action === 'abort') controller.abort(new Error('取消'))
-        else job.cancel()
+        else if (action === 'dispose') {
+          f.host.disposed.abort()
+          await vi.waitFor(
+            async () => {
+              expect(await Promise.race([job.done, Promise.resolve('pending')])).toMatchObject({
+                status: 'killed',
+              })
+            },
+            { timeout: 250 },
+          )
+        } else job.cancel()
         expect(await result).toBeInstanceOf(Error)
         expect(await job.done).toMatchObject({ status: 'killed' })
         expect(state.calls).toBe(1)
@@ -136,3 +146,17 @@ it.each(['release', 'abort', 'job-stop', 'switch'] as const)(
     }
   },
 )
+
+it('passes host disposal to the first busy account binding read', async () => {
+  const f = service()
+  let bindingSignal: AbortSignal | undefined
+  f.host.readAccountBinding = async (...args: unknown[]) => {
+    bindingSignal = args[4] as AbortSignal
+    f.host.disposed.abort()
+    return state.binding
+  }
+  state.busyCalls = 1
+  f.remember(state.binding)
+  await expect(f.query()).rejects.toThrow()
+  expect(bindingSignal?.aborted).toBe(true)
+})

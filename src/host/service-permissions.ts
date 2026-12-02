@@ -170,20 +170,24 @@ export async function decideNativeApproval(
   const approval = child?.ctx.get('approval')
   if (child && approval) {
     // The parent's current policy decides the tier. Only delivery moves between surfaces.
-    if (approval.overrideOf(child.session) !== 'ask') setApprovalPolicy(child.session, 'ask')
+    let before: number | undefined
+    let requested = false
     try {
+      if (approval.overrideOf(child.session) !== 'ask') setApprovalPolicy(child.session, 'ask')
+      // DSH commits approval/asked to this session before calling an answerer.
+      before = child.session.seq
+      requested = true
       const outcome = await approval.request({
         agent: child,
         toolName: `cliworker:${cli}`,
         reason: approvalPrompt(request, context),
         signal: control,
       })
-      if (outcome !== 'unavailable') return decisionFromOutcome(outcome)
-    } catch (error) {
-      // DSH rejects an idle window before recording a request. Audit write failures
-      // after a decision must not lead to asking the user a second time.
-      if (this.ctx.agents.get(child.id) === child && !String(error).includes('outside an open turn'))
-        throw error
+      return decisionFromOutcome(outcome)
+    } catch {
+      // A changed or unknown offset cannot prove the question was never delivered.
+      if (requested && (typeof before !== 'number' || child.session.seq !== before))
+        return { decision: 'deny', source: 'unavailable' }
     }
   }
   return surface ? askParent() : { decision: 'deny', source: 'unavailable' }

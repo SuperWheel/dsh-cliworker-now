@@ -133,6 +133,11 @@ export function workerPermissionReceipt(cli: CliId, mode: 'plan' | 'accept-edits
 }
 /** Antigravity's 仅规划 runs its first item as a native plan launch. */
 export const askRunsAsPlan = (cli: CliId): boolean => cli === 'antigravity'
+
+export function workerLaunchMode(worker: Pick<Worker, 'mode' | 'preference'>, access?: ParentAccess) {
+  return access === 'read-only' && askRunsAsPlan(cliOf(worker.preference)) ? 'plan' : worker.mode
+}
+
 /**
  * Whether a Worker without its own level may run while the parent is 仅可查看.
  * Hermes has no first item. Antigravity cannot relay approval requests. The
