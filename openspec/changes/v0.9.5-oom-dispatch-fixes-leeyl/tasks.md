@@ -16,38 +16,71 @@
 
 ## 2. 思考区与客户端单实例（OOM） 〔前端｜6h｜前置 1〕
 
-- [ ] 2.1 先写失败测试：真实 SlotCore 下两份客户端安装、第三方 `assistant-step` 条目、声明撤建与不同卸载顺序，限轮推进微任务，断言队列清空、注册次数有界、原生条目唯一、原生子槽仍在
-- [ ] 2.2 删除 `assistant-step` 影子注册，限高滚动改在 `conversation.chat.reasoning.body` 固定优先级注册一次，只作用于已绑定 CLI 子会话，已有第三方定制时让位；标题用原生「思考」
-- [ ] 2.3 客户端安装按窗口单例：新安装先释放旧代次的注册、订阅与注入
-- [ ] 2.4 更新 `tests/client-registration.test.ts`、`tests/harness-reasoning-records.test.tsx`，并跑 `tests/panel.test.tsx`、`tests/panel-native-composer.test.tsx` 回归
+- [x] 2.1 先写失败测试：真实 SlotCore 下两份客户端安装、第三方 `assistant-step` 条目、声明撤建与不同卸载顺序，限轮推进微任务，断言队列清空、注册次数有界、原生条目唯一、原生子槽仍在
+  - `tests/harness-reasoning-records.test.tsx`、`tests/client-registration.test.ts` 新增 8 例，旧实现 8 例全部失败（例：推进 8 轮后已注册 18 次、仍余 1 个回调），新实现全部通过
+  - 由 Codex gpt-6.2-astra 在 worktree `/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/worktrees/2026-12-03-v095-client`（分支 `v0.9.5-client`，已并入 main 后删除）实现，提交 `98c72b84`
+- [x] 2.2 删除 `assistant-step` 影子注册，限高滚动改在 `conversation.chat.reasoning.body` 固定优先级注册一次，只作用于已绑定 CLI 子会话，已有第三方定制时让位；标题用原生「思考」
+  - `src/client/harness-reasoning-records.tsx`：优先级 99，委托原生 `conversation.chat.reasoning.content`；`src/client/i18n-messages.ts` 删除闲置的「思考记录」译项
+  - 审查后补：订阅正文条目变化，第三方卸载后恢复限高（排除自身条目，双实例仍有界收敛），提交 `e5f70061`
+- [x] 2.3 客户端安装按窗口单例：新安装先释放旧代次的注册、订阅与注入
+  - `src/client/index.tsx`：`Symbol.for('dsh-cliworker-now.client.installation')` 登记代次；新代次等待旧 Cordis 作用域释放，过期卸载不清除新代次；用例覆盖两种卸载顺序与三代异步释放
+  - 未执行：Desktop 热启用、停用、原地重挂的实机验证，见 7.2、7.3；自动测试 `tests/root-recovery.test.ts` 等通过
+- [x] 2.4 更新 `tests/client-registration.test.ts`、`tests/harness-reasoning-records.test.tsx`，并跑 `tests/panel.test.tsx`、`tests/panel-native-composer.test.tsx` 回归
+  - 4 个指定文件 180 例通过；另跑 root-recovery 与 client-i18n 2 个文件 52 例通过
 
 ## 3. 任务结果与同级派遣 〔后端｜5h｜前置 1〕
 
-- [ ] 3.1 `jobs.start` 结果元数据先行，`response` 按 UTF-8 字节预算保留尾部并加省略说明，整体不超过 12000 字节；测试覆盖 50 KB 回复、手动停止、多字节边界
-- [ ] 3.2 同级派遣上限按本轮发起者校验与计数，旧记录兼容；测试覆盖用户续聊、主 Agent 续聊不受限，子 Agent 仍受限
-- [ ] 3.3 同级派遣审批在原询问位置不可用时回退主对话提问卡片并标明来源，主对话也不可用才拒绝并写入可见过程
+- [x] 3.1 `jobs.start` 结果元数据先行，`response` 按 UTF-8 字节预算保留尾部并加省略说明，整体不超过 12000 字节；测试覆盖 50 KB 回复、手动停止、多字节边界
+  - 新增 `src/host/worker-job-result.ts`、`tests/worker-job-result.test.ts`；为 DSH 追加的状态行预留字节
+  - 审查后补：元数据放得下时一律完整，只在总量超 12000 且元数据超 3000 字节时缩短说明文字，路径类字段不截；补完整路径只剩 8 字节正文的边界用例
+- [x] 3.2 同级派遣上限按本轮发起者校验与计数，旧记录兼容；测试覆盖用户续聊、主 Agent 续聊不受限，子 Agent 仍受限
+  - Worker 持久化本轮 `runInitiator`，缺字段视为非子 Agent；`initiator` 保留显示；`tests/sibling-dispatch.test.ts` 覆盖
+- [x] 3.3 同级派遣审批在原询问位置不可用时回退主对话提问卡片并标明来源，主对话也不可用才拒绝并写入可见过程
+  - `service-permissions.ts`、`service-dispatch.ts`；`tests/native-approval-relay.test.ts` 覆盖回退、原窗口可用不变、两处均不可用拒绝且过程显示「原审批窗口不可用，已拒绝」
+  - 审查后补：只在确认送达前失败时回退，送达后的错误（含审计写入失败）按拒绝记录，用户已拒绝不重问
+  - 3、4 与 5.3(c) 由 Codex gpt-6.2-astra 在 worktree `…/2026-12-03-v095-dispatch`（分支 `v0.9.5-dispatch`，已删除）实现，提交 `fea56901`；旧实现 21 例预期失败，13 个关联文件 474 例通过
 
 ## 4. 派遣启动与只读判定 〔后端｜4h｜前置 1〕
 
-- [ ] 4.1 选型授权结果一次性交给启动阶段，不询问时目录探测 2 轮降为 1 轮、询问时 3 轮降为不超过 2 轮；账号或项目变化时仍完整重授权
-- [ ] 4.2 只读能力判定前置并与 `submit` 共用：Kimi（非原生桥）、Qoder、Qoder CN、豆包 CLI 只读派遣零弹窗、零写入
-- [ ] 4.3 Pi / OMP 账号忙且无目录缓存时进入可见、可取消的账号等待，不再约 30 秒后报错
+- [x] 4.1 选型授权结果一次性交给启动阶段，不询问时目录探测 2 轮降为 1 轮、询问时 3 轮降为不超过 2 轮；账号或项目变化时仍完整重授权
+  - `service-dispatch.ts`、`service-launch.ts`、`service-context.ts`：凭据只存内存，核对项目、CLI、绑定、来源与选型；`tests/dispatch-flow.test.ts` 断言探测次数
+  - 未执行：真实 CLI 的启动耗时对比
+- [x] 4.2 只读能力判定前置并与 `submit` 共用：Kimi（非原生桥）、Qoder、Qoder CN、豆包 CLI 只读派遣零弹窗、零写入
+  - 新增 `src/host/read-only-dispatch.ts`，入口与 `runtime.submit` 共用，文案不变；测试确认零弹窗、偏好文件不变，TRAE CN 照常
+- [x] 4.3 Pi / OMP 账号忙且无目录缓存时进入可见、可取消的账号等待，不再约 30 秒后报错
+  - `service-models.ts`、`own-account-lease.mjs`：登记主对话可见、可取消的后台等待；模拟占用 5 分钟后释放可继续，换号拒绝，取消无重试；`tests/busy-account-catalog.test.ts`
+  - 审查后补：调用者自身持有同一账号租约时立即报错（防死锁）；等待从首次读取起合并 Host 停用信号
 
 ## 5. 运行时并发边界 〔后端｜6h｜前置 1〕
 
-- [ ] 5.1 按 runId 有界保留已结束轮次终态，原生显示子会话挂接较早轮次时直接收尾
-- [ ] 5.2 `assertManagedIdle` 与调度共用占用判断，队首派发凭认领标识放行
-- [ ] 5.3 隔离副本按最终可写性调度；复制后校验主目录指纹并重试或排队；已绑定副本续聊的启动前授权使用副本目录
-- [ ] 5.4 跨账号续接标记记录所属账号，旧标记清除；测试覆盖 A→B 失败→A 再遇瞬态错误
+- [x] 5.1 按 runId 有界保留已结束轮次终态，原生显示子会话挂接较早轮次时直接收尾
+  - 新增 `src/host/completed-runs.ts`（每 Worker 最近 4 轮、10 分钟、消费或 dispose 释放）与 `tests/completed-runs.test.ts`；`tests/harness-conversation.test.ts` 覆盖 R2 运行时挂接 R1、未知或已消费轮次仍报错、无重放
+  - 审查后补：缓存失效后，身份匹配的已持久化当前轮终态仍可修复显示
+  - 5.1、5.2、5.3(a)(b)、5.4 由 Codex gpt-6.2-astra 在 worktree `…/2026-12-03-v095-runtime`（分支 `v0.9.5-runtime`，已删除）实现，提交 `cb6e3078`；旧实现 9 例失败，关联 334 例通过
+- [x] 5.2 `assertManagedIdle` 与调度共用占用判断，队首派发凭认领标识放行
+  - `runtime.ts` 新增 `occupied()`；`tests/followup-queue.test.ts` 覆盖队首等待父会话时手动续聊、删除被提示等待，队首自身可发，迟到失败只暂停对应代次
+- [x] 5.3 隔离副本按最终可写性调度；复制后校验主目录指纹并重试或排队；已绑定副本续聊的启动前授权使用副本目录
+  - (a) 调度与启动共用原生模式判定；审查后改为按本轮实际启动模式判定，两个 Kimi「仅工作区编辑」仍互斥，宿主只读降级为规划的任务不互斥不复制；启动 CLI 前复读权限快照，变化即拒绝
+  - (b) `isolated-workspace.ts` 复制前后比较路径、大小、mtime，审查后加 ctime 与权限位；变化一次重复制，连续两次排队
+  - (c) 新增 `src/host/followup-directory.ts`，副本续聊读取副本配置授权；审查后补：未获准时删除本次重建的副本并恢复 released
+  - `tests/isolated-runtime.test.ts`、`tests/isolated-workspace.test.ts` 覆盖；未覆盖：保留 mtime 且同大小同 ctime 的内容替换（未加内容哈希，成本高）
+- [x] 5.4 跨账号续接标记记录所属账号，旧标记清除；测试覆盖 A→B 失败→A 再遇瞬态错误
+  - `runtime.ts`、`storage.ts` 在私有账号绑定文件记录重建目标账号与会话 ID；`tests/cross-account-continuation.test.ts` 覆盖 A 沿用原会话、旧标记清除、B 在 Host 重启后续接成功清标
 
 ## 6. 文档与规格 〔产品｜2h｜前置 2〕
 
-- [ ] 6.1 更新 `doc/design.md` 思考记录条目（追加 2026-12 的决定）、README 与 `doc/feature-details.md` 中思考记录的描述，中英文同步
+- [x] 6.1 更新 `doc/design.md` 思考记录条目（追加 2026-12 的决定）、README 与 `doc/feature-details.md` 中思考记录的描述，中英文同步
+  - `doc/design.md` 新增「2026-12-03：CLI 思考正文与客户端单实例（v0.9.5）」；`README.md`、`README.en.md`、`doc/feature-details.md`、`doc/feature-details.en.md` 改为原生「思考」与限高滚动，提交 `98c72b84`
 - [ ] 6.2 归档前核对规格增量与实现一致
 
 ## 7. 验收与发布 〔测试｜6h｜前置 2,3,4,5,6〕
 
-- [ ] 7.1 自动检查：关联测试、`pnpm typecheck`、`pnpm lint`（0 error）、变更文件 `pnpm format:check`、`pnpm build:preview`
+- [x] 7.1 自动检查：关联测试、`pnpm typecheck`、`pnpm lint`（0 error）、变更文件 `pnpm format:check`、`pnpm build:preview`
+  - 合并后 main（`afe6c084`）沙箱外 `vitest run`：374 个文件、9255 例通过、15 例跳过；合并三个分支时第一次全量有 1 例失败，输出被截断未能定位，后续三次全量均未复现，按偶发记录
+  - `pnpm typecheck` 通过（DSH 0.2.2-rc.5）；`pnpm lint` 0 error、332 warning（基线 334）
+  - Prettier：本次新增 6 个文件全部通过；改动的 29 个存量文件仍有原有格式告警，改动行未引入新问题，按「不整文件重排存量文件」未处理
+  - `pnpm build:preview` 成功，隔离包 `.cache/preview-package`
+  - 合并后由 Codex gpt-6.2-astra reviewer 审查 `af25f208..afe6c084` 前的合并结果，报 11 条（P1 3、P2 7、P3 1）；修复 10 条（worktree `…/2026-12-03-v095-review-fixes`，提交 `e5f70061`，均先在旧代码红测复现），「CLI Worker 看不到 `cliworker_followup` 入口」属既有路由设计、范围外未改
 - [ ] 7.2 Windows 实机（192.168.1.148）：冷启动 Desktop 打开含 CLI Worker 子会话的会话，每 2 秒采样渲染进程内存 60 秒，峰值不超过 1050 MB；热启用、停用、再启用后各窗口只有一个客户端实例
 - [ ] 7.3 macOS Desktop 回归：思考过程显示与限高滚动、同级派遣审批回退、只读派遣拒绝、长回复结果；真实 CLI 只测改动涉及的 Qoder、豆包只读拒绝与 Pi 账号忙排队，未执行的写明
 - [ ] 7.4 发布 v0.9.5（GitHub 提交与发布须用户当轮批准）
