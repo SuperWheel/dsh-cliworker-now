@@ -81,8 +81,21 @@
   - Prettier：本次新增 6 个文件全部通过；改动的 29 个存量文件仍有原有格式告警，改动行未引入新问题，按「不整文件重排存量文件」未处理
   - `pnpm build:preview` 成功，隔离包 `.cache/preview-package`
   - 合并后由 Codex gpt-6.2-astra reviewer 审查 `af25f208..afe6c084` 前的合并结果，报 11 条（P1 3、P2 7、P3 1）；修复 10 条（worktree `…/2026-12-03-v095-review-fixes`，提交 `e5f70061`，均先在旧代码红测复现），「CLI Worker 看不到 `cliworker_followup` 入口」属既有路由设计、范围外未改
-- [ ] 7.2 Windows 实机（192.168.1.148）：冷启动 Desktop 打开含 CLI Worker 子会话的会话，每 2 秒采样渲染进程内存 60 秒，峰值不超过 1050 MB；热启用、停用、再启用后各窗口只有一个客户端实例
+- [x] 7.2 Windows 实机（192.168.1.148）：冷启动 Desktop 打开含 CLI Worker 子会话的会话，每 2 秒采样渲染进程内存 60 秒，峰值不超过 1050 MB；热启用、停用、再启用后各窗口只有一个客户端实例
+  - 2026-12-03 环境：DSH Desktop 0.2.2-rc.5。测试包取自 `03784678`（包内版本号仍为 0.9.4），SHA256 `84780b2b…`，用原生安装器装入；1415 个文件逐个核对 SHA256 一致，profile 已备份到远端 `profile-before\`。Desktop 都通过「应用→退出」的 UIA 菜单正常退出，没有强杀进程。
+  - 渲染进程峰值（WS / 私有）：
+    - 0.9.4 旧版：冷启动 292 / 231 MB，两轮热切换 298 / 233 MB。
+    - 0.9.5：冷启动 279 / 219 MB，两轮热切换 301 / 235 MB；打开豆包 Worker 子会话时 242 / 173 MB；冷启动直接恢复到该子会话时 255 / 191 MB。
+    - 全部低于 1050 MB。旧版在本机同样没有复现 OOM，所以这些数据只说明没有退化，报告人原环境的复测留到跟进。
+  - 单实例：Web UI 里窗口登记 `Symbol.for('dsh-cliworker-now.client.installation')` 只有 1 份，`cwn-reasoning-records-body` 样式也只有 1 份。两轮热切换中，停用后两者都是 0，原地启用后都是 1。停用时网页会自动刷新并白屏，这是 DSH 热切换后刷新带旧注入的已知问题，旧版一样；重新打开地址即可恢复。stdout、stderr 中没有 error、oom 或 `useConversation`。
+  - 证据：`cliworker-now-test/test/2026-12-03-v0.9.5-acceptance/windows/`（`*/memory*.json`、`install-plugin-result.json`）与同目录 `README.md`
 - [ ] 7.3 macOS Desktop 回归：思考过程显示与限高滚动、同级派遣审批回退、只读派遣拒绝、长回复结果；真实 CLI 只测改动涉及的 Qoder、豆包只读拒绝与 Pi 账号忙排队，未执行的写明
+  - 2026-12-03 已完成（正式构建已链接 Desktop，重启后加载）：
+    - 冷启动渲染进程 phys_footprint 峰值 241 MB；热切换期间在 218–256 MB 之间。窗口登记与样式各 1 份，热切换后同样各 1 份。
+    - OpenCode Worker 子会话中，行标题为原生「思考」，页面上没有「思考记录」。展开后正文包在 `.cwn-reasoning-records-body` 里（max-height 384px、overflow auto）。主对话展开思考后没有这层容器。原地热启用后，子会话中容器仍然生效。
+    - 只读派遣：主 Agent 以 `read_only=true` 派遣通称 `qoder` 和 `doubao`，两次都在选版本、选模型之前报错，分别是「Qoder 当前 ACP 未公开只读规划模式，无法安全执行规划任务」和「豆包 CLI 不支持规划模式」；没有出现问题卡片。`~/.dsh/cliworker-now` 前后快照一致，没有新写入，没有调用 CLI 模型。
+  - 未执行：同级派遣审批回退到主对话、长回复的结果预算、Pi 账号忙时排队。这三项需要真实 CLI 模型调用，Pi 那项还要先清空目录缓存；目前只有单元测试覆盖。
+  - 证据：`cliworker-now-test/test/2026-12-03-v0.9.5-acceptance/mac/` 与 `README.md`
 - [ ] 7.4 发布 v0.9.5（GitHub 提交与发布须用户当轮批准）
 
 ## 跟进
