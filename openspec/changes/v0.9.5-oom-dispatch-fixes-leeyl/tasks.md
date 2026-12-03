@@ -83,6 +83,8 @@
 - [x] 6.1 更新 `doc/design.md` 思考记录条目（追加 2026-12 的决定）、README 与 `doc/feature-details.md` 中思考记录的描述，中英文同步
   - `doc/design.md` 新增「2026-12-03：CLI 思考正文与客户端单实例（v0.9.5）」；`README.md`、`README.en.md`、`doc/feature-details.md`、`doc/feature-details.en.md` 改为原生「思考」与限高滚动，提交 `98c72b84`
 - [ ] 6.2 归档前核对规格增量与实现一致
+  - 2026-12-03 Codex gpt-6.2-sol 只读核对 HEAD `7afd7b64`（7 个能力域、15 条需求、93 个场景）：11 条 MODIFIED 完整保留基础规格的 48 个场景。最终答案中间约 13 KB 在 Codex 日志里即被截断，cli-model-discovery、isolated-workspace、native-cli-conversations、worker-conversation-interaction 的逐条表格缺失，8 条修正项完整
+  - 待对齐（发布后处理，处理前不归档）：① 任务结果预算：代码超预算时也缩短 `task`、`error`、`notice` 等说明字段，规格与决定 3 只写截正文；补元数据单独超限的边界。② 换号：账号等待期间换号拒绝，运行队列与选型询问期间换号可按新账号重新授权或沿用答案，两处规格写法与实现不一致。③ 审批回退：只在确认送达前回退；选型卡与原生授权卡的前缀不同。④ 最终可写性与副本：「跟随只读不互斥」应限定为实际以 plan 启动；副本校验实为源树元数据指纹加一次重复制。⑤ 跨账号续接：持久化的是最近启动绑定与重建目标标记，而非原会话所属账号；整份用量回执缺失的显示。⑥ 同级 6 名额计数含「停止中」，只读拒绝枚举补未选档的豆包。⑦ 规格补每次探测 8 秒、Host 15 秒与重试条件，终态缓存每 Worker 4 轮、10 分钟；代码小问题：重试等待后未再核剩余时限（等待前已要求剩余 ≥ 等待 + 1 秒，实际影响可忽略，未改）。⑧ 内存目标 1050 MB 是按报告环境基线推导，未在同一 Windows 环境测停用插件基线
 
 ## 7. 验收与发布 〔测试｜6h｜前置 2,3,4,5,6〕
 
@@ -113,6 +115,15 @@
   - 新发现的误报已并入本次修复，见 4.4（Mac 复测提示正确）。
   - 证据：`cliworker-now-test/test/2026-12-03-v0.9.5-acceptance/mac/` 与 `README.md`
 - [ ] 7.4 发布 v0.9.5（GitHub 提交与发布须用户当轮批准）
+  - 2026-12-03 用户批准发布。改号提交 `7afd7b64`（package.json、README 备用安装包链接与 5 处协议客户端版本）
+  - Mac 自动检查（7afd7b64）：全量 vitest 374 个文件、9269 通过、15 跳过、0 失败；`pnpm typecheck` 通过；OpenSpec 全量严格校验 37/37；`git diff --check origin/main...HEAD` 通过；lint 0 error、332 warning。日志 `.test-data/release-v0.9.5/`
+  - Windows 远程隔离检查 run `97ca7ad1`（7afd7b64）：冻结依赖、安装包列表与解包、契约类型、类型检查、32 个 Windows CI 文件 1067 项（1059 通过、8 跳过、0 失败）、安装包 Host 加载全部通过。第一次尝试因 Mac PATH 上没有 `pnpm` 在开始前失败，改用 corepack 转发脚本后重跑
+  - 正式构建与隔离预览包比对：`lib` 1191/1191、`runtime-host` 218/218 一致，仅 `lib/client.js(.map)` 的打包器 `//#region` 路径注释不同。`artifacts/dsh-cliworker-now-0.9.5-verification.json` 记录比对与界面核对；`scripts/package-release.mjs` 生成公开包，`npm pack` 得 `dsh-cliworker-now-0.9.5.tgz`：1415 个文件，SHA-256 `3b715308782c635284044941281877937b637d9268a4fc0e4c4ff38b21bd78dd`，SHA-1 `fb253895630ce6e50fc3bf44117cefd2666470ca`
+  - 包内容扫描：无 `.env`、日志、密钥文件，无私人路径、邮箱、内网地址或令牌形态字符串；公开 `package.json` 的 repository、homepage、bugs 指向 `SuperWheel/dsh-cliworker-now`，无 scripts
+  - 官方 dsh 0.2.2-rc.5（项目锁定版本，pnpm 用 Desktop 自带的 11.25.0；新 HOME 下 corepack 下载 pnpm 卡住，改用自带版本）在全新隔离 HOME/DSH_HOME 的 web profile 安装：退出 0，版本 0.9.5，1415 个文件与包内逐字节一致，`lib` 与 `runtime-host` 1409 个文件与正式构建一致；临时 profile 已删除，日志 `cliworker-now-test/test/2026-12-03-v0.9.5-acceptance/isolated-install/install.log`
+  - macOS Desktop（正式构建链接，经内置浏览器直连 Host Web UI 只读核对）：插件 v0.9.5 已启用、6/6 组件运行中，CLI Worker 面板正常，18 个 CLI 设置项均显示状态（Qoder「账号状态暂不可用」、WorkBuddy「未安装」），Pi 设置页列出默认模型
+  - Windows Desktop（原生安装器装入发布包，原 profile 备份在 `%LOCALAPPDATA%\cliworker-now-remote\2026-12-03-v0.9.5-release\profile-before\`）：1415 个文件逐个核对 SHA-256 一致，Host 哈希与 macOS 正式构建相同；插件 v0.9.5 已启用、6/6 组件运行中，18 个 CLI 设置项均显示状态（Hermes 登录已失效、Qoder 两版原生账号未认证，均为该机账号状态）；经「应用→退出」UIA 菜单正常退出。证据 `cliworker-now-test/test/2026-12-03-v0.9.5-acceptance/windows-release/`
+  - 真实 CLI：本版改动涉及的 Pi（目录误报修复）、Qoder 与豆包只读拒绝、MiMo/OpenCode 同级派遣回退、Pi 长回复已在 7.3 用同源构建实测；Pi/OMP 账号忙排队仍阻塞（需可续期 OAuth 账号）
 
 ## 跟进
 
