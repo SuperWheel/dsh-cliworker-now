@@ -59,7 +59,8 @@
   - 修正后自动检查：沙箱外全量 `vitest run` 374 个文件、9269 例通过、15 例跳过（修正前第一次全量有 2 例失败，当时构建与 Desktop 启动并行，重跑未复现，按偶发记录）；`pnpm typecheck` 通过；`pnpm lint` 0 error、332 warning；`pnpm build:preview` 与正式构建成功。
   - Mac Desktop 复测（正式构建，重启后加载）：同一会话新派 pi-2，排队到失败 11.0 秒，提示「Pi 暂时无法确认当前账号的模型目录（服务商超时或繁忙），请稍后重试」，页面上没有「请登录或刷新」。证据 `mac/pi-catalog-fix-events.txt`。
   - 根因环境核实：本机 Pi 使用插件代管配置中的 magpie 网关（API Key）。用 Desktop 自带 Electron（Node 24.21.0）经系统代理调用插件的 `hostFetch` 请求 `/models`（只读元数据，未调用模型），10 次都返回 200，耗时 2.7–8.9 秒，其中 1 次超过 8 秒时限；另一轮 3 次中有 1 次 5 秒时 TLS 连接被重置（ECONNRESET）。直连 curl 为 2.8–3.6 秒。说明暂时性失败来自经代理访问该网关时慢且偶尔断开，分类无误。证据 `mac/pi-magpie-models-latency.txt`。
-  - 未执行：本机网关慢时 Pi 仍无法启动（按规格不放行未确认模型）；探测时限未调整；OMP 与 Windows 未做真实复测。
+  - 未执行：本机网关慢时 Pi 仍无法启动（按规格不放行未确认模型）；OMP 与 Windows 未做真实复测。
+  - 决定（2026-12-03 用户）：探测时限先保持 8 秒，不提到 10 秒（10 秒离 Host 15 秒进程上限只剩约 2 秒，Windows bridge 启动更慢）。
 
 ## 5. 运行时并发边界 〔后端｜6h｜前置 1〕
 
