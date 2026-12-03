@@ -51,6 +51,9 @@
   - `service-models.ts`、`own-account-lease.mjs`：登记主对话可见、可取消的后台等待；模拟占用 5 分钟后释放可继续，换号拒绝，取消无重试；`tests/busy-account-catalog.test.ts`
   - 审查后补：调用者自身持有同一账号租约时立即报错（防死锁）；等待从首次读取起合并 Host 停用信号
 - [ ] 4.4 Pi / OMP 目录暂时性失败不误报登录：`/models` 超时、网络异常、429、5xx 归为暂时性并有一次有界重试，零模型时提示暂时无法确认、请重试；仅认证拒绝提示登录（2026-12-03 实机验收发现，v0.9.4 起既有）
+  - 工作树 `test/worktrees/2026-12-03-v095-pi-catalog-unknown`，基线 `511cffb3`。修改 `src/host/account-models.{mjs,d.mts}`、`pi-native-catalog.mjs`、`pi-omp-bridge.mjs`、`pi-omp-adapter.ts`、`catalog-notice.ts`、`adapters.ts`。首轮默认 8 秒，暂时失败最多再试一次，等待默认 500 毫秒，按 Retry-After 最多等 2 秒，重试有独立的最多 2 秒预算。
+  - 先扩充 `tests/{account-models,pi-account-availability,pi-omp-adapter,pi-omp-windows-directories}.test.ts`。旧实现定向 17 项中 12 失败、5 通过；沙箱外的模拟 Pi、OMP 桥接均丢失 503 原因。加强取消断言后，用基线源码单独复跑，确认旧探测在应等待时已返回。修复后验证了 429 恢复、连续 503、自身超时、长 Retry-After、等待中取消、401、成功空列表，以及 31 个候选按两条路由筛选和下次查询恢复；设置目录和派遣准备都区分三种空目录提示。
+  - `pnpm exec vitest run` 分两组通过 15 个文件、548 项（359 + 189）。含环回 HTTP 的 11 个文件在沙箱外复跑通过。工作树内 `pnpm build`、`pnpm typecheck` 通过；`pnpm lint` 0 错误、332 个警告，7 个改动源码文件对照基线无新增警告。日志在工作树 `.test-data/4.4/`。本次使用模拟账号、服务商和原生 CLI，未进行真实账号、模型或 Desktop 验收。
 
 ## 5. 运行时并发边界 〔后端｜6h｜前置 1〕
 

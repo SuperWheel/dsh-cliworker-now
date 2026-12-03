@@ -5,7 +5,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { dirname, join, resolve, toNamespacedPath } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CLI_LABELS, EFFORTS, type ModelChoice, type TaskMode } from '../shared/types.ts'
-import { explainAuthenticationScope } from './catalog-notice.ts'
+import { catalogNoticeOf, explainPiOmpScope } from './catalog-notice.ts'
 import { ProcessCleanupUnconfirmedError } from './process.ts'
 
 import { snapshotPiOmpNative, safePiOmpAncestors, type PiOmpNativeOptions } from './pi-omp-native.ts'
@@ -190,6 +190,7 @@ async function contextFor(
 }
 
 async function confirmedCatalog(
+  cli: PiOmpCli,
   context: Awaited<ReturnType<typeof contextFor>>,
   capture: PiOmpMetadataCapture,
 ) {
@@ -213,7 +214,7 @@ async function confirmedCatalog(
     } finally {
       if (!cleanupUnconfirmed) await launch.cleanup()
     }
-    if (phase === 'account-scope') return parseAccountScope(raw)
+    if (phase === 'account-scope') return parseAccountScope(raw, cli)
     if (
       !raw ||
       typeof raw !== 'object' ||
@@ -250,7 +251,8 @@ export async function preparePiOmp(
   const context = await contextFor(input)
   // Preparing a request is reversible. Execution requires the Host's two
   // captures on this exact snapshot; an unconfirmed request cannot send prompts.
-  const catalog = capture ? (await confirmedCatalog(context, capture)).models : undefined
+  const catalog = capture ? await confirmedCatalog(input.cli, context, capture) : undefined
+  if (catalog && !catalog.length) throw new Error(catalogNoticeOf(catalog))
   return context.request(catalog ? { confirmedCatalog: catalog } : {})
 }
 export async function discoverPiOmp(
@@ -264,22 +266,27 @@ export async function discoverPiOmp(
   // A truncated install names its missing dependency instead of the catalog's generic failure.
   if (cli === 'pi') await checkPiInstallationIntegrity(executable, { signal: options.signal })
   const context = await contextFor({ cli, executable, stateDirectory, discover: true, ...options })
-  const { models, authenticationDenied } = await confirmedCatalog(context, capture)
-  return explainAuthenticationScope(models, authenticationDenied, CLI_LABELS[cli])
+  return confirmedCatalog(cli, context, capture)
 }
-/** Current bridges send counts with the models; older fixtures send the bare array. */
-function parseAccountScope(raw: unknown): { models: ModelChoice[]; authenticationDenied: number } {
-  if (Array.isArray(raw)) return { models: parseCatalog(raw), authenticationDenied: 0 }
-  const scope = raw as { phase?: unknown; models?: unknown; authenticationDenied?: unknown } | null
-  if (
-    !scope ||
-    typeof scope !== 'object' ||
-    scope.phase !== 'account-scope' ||
-    !Number.isSafeInteger(scope.authenticationDenied) ||
-    (scope.authenticationDenied as number) < 0
-  )
+
+function scopeCount(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)
     throw new Error('Invalid Pi/OMP account scope result')
-  return { models: parseCatalog(scope.models), authenticationDenied: scope.authenticationDenied as number }
+  return value
+}
+
+/** Older bridges returned a bare list or just the rejected credential count. */
+function parseAccountScope(raw: unknown, cli: PiOmpCli): ModelChoice[] {
+  const label = CLI_LABELS[cli]
+  if (Array.isArray(raw)) return explainPiOmpScope(parseCatalog(raw), label, 0, 0, 0)
+  const scope = raw as Record<string, unknown> | null
+  if (scope?.phase !== 'account-scope') throw new Error('Invalid Pi/OMP account scope result')
+  const rejected = scopeCount(scope.authenticationDenied)
+  const checked = scope.credentialsChecked === undefined ? rejected : scopeCount(scope.credentialsChecked)
+  const transient =
+    scope.transientUnconfirmedRoutes === undefined ? 0 : scopeCount(scope.transientUnconfirmedRoutes)
+  if (checked < rejected) throw new Error('Invalid Pi/OMP account scope result')
+  return explainPiOmpScope(parseCatalog(scope.models), label, rejected, checked, transient)
 }
 
 function parseCatalog(raw: unknown): ModelChoice[] {

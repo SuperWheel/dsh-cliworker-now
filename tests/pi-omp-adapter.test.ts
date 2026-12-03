@@ -21,6 +21,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { preparePiOmp, discoverPiOmp, type PiOmpInput, type PiOmpCli } from '../src/host/pi-omp-adapter.ts'
+import { catalogNoticeOf } from '../src/host/catalog-notice.ts'
 import { extendedCatalog, extendedLaunch } from '../src/host/extended-adapters.ts'
 import { DEFAULT_CONFIG, ProcessCleanupUnconfirmedError } from '../src/host/process.ts'
 import { foldEvents, type WorkerEvent } from '../src/shared/types.ts'
@@ -97,6 +98,14 @@ async function fixture(cli: PiOmpCli, scenario = 'success', version = '1.0.2') {
   const server = createServer((request, response) => {
     if (request.method !== 'GET' || request.url !== '/models') {
       response.writeHead(405).end()
+      return
+    }
+    if (scenario === 'catalog-transient' || scenario === 'catalog-denied') {
+      response.writeHead(scenario === 'catalog-transient' ? 503 : 401, { 'Retry-After': '0' }).end(fixtureKey)
+      return
+    }
+    if (scenario === 'catalog-empty') {
+      response.end(JSON.stringify({ data: [] }))
       return
     }
     response.setHeader('content-type', 'application/json')
@@ -861,6 +870,38 @@ describe('Pi/OMP bridge with simulated native RPC processes', () => {
         efforts: ['low', 'high', 'max'],
       },
     ])
+  })
+  it.each(['pi', 'omp'] as const)('%s distinguishes transient, denied and empty account scopes in discovery and launch', async cli => {
+    const label = cli === 'pi' ? 'Pi' : 'OMP'
+    for (const [scenario, message] of [
+      ['catalog-transient', `${label} 暂时无法确认当前账号的模型目录（服务商超时或繁忙），请稍后重试`],
+      ['catalog-denied', `${label} 账号认证失败，请在账号窗口重新登录或退出失效凭据后刷新`],
+      ['catalog-empty', `${label} 当前账号暂无可用模型，请登录或刷新`],
+    ] as const) {
+      const { input } = await fixture(cli, scenario)
+      let scopeFrame: unknown
+      const models = await discoverPiOmp(
+        cli,
+        input.executable,
+        async (argv, env, phase) => {
+          const { stdout } = await exec(argv[0]!, argv.slice(1), { env: fixtureEnvironment(input.nativeHome, env) })
+          if (phase === 'account-scope') scopeFrame = JSON.parse(stdout)
+          return stdout
+        },
+        input.stateDirectory,
+        { nativeHome: input.nativeHome, accountRoot: input.accountRoot },
+      )
+      expect(models).toEqual([])
+      expect(catalogNoticeOf(models)).toBe(message)
+      expect(scopeFrame).toEqual({
+        phase: 'account-scope',
+        models: [],
+        credentialsChecked: 1,
+        authenticationDenied: scenario === 'catalog-denied' ? 1 : 0,
+        transientUnconfirmedRoutes: scenario === 'catalog-transient' ? 1 : 0,
+      })
+      await expect(prepareConfirmed(input)).rejects.toThrow(message)
+    }
   })
   it('refreshes stale OMP candidates in the registry later used by initial and resumed RPC', async () => {
     const { input } = await fixture('omp', 'catalog-refresh')
