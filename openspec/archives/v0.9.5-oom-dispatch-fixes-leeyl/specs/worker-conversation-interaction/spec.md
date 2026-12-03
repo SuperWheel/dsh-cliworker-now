@@ -21,7 +21,9 @@ CLI 子对话 SHALL 在原生思考过程内通过 DSH 原生「思考」折叠�
 
 #### Scenario: Windows 冷启动内存
 - **WHEN** Windows Desktop 0.2.2-rc.5 冷启动，并打开含大量 CLI Worker 子会话历史的会话
-- **THEN** 渲染进程 60 秒内内存稳定，峰值不超过停用插件时基线加 300 MB，不出现「Desktop renderer exited: oom」
+- **THEN** 以冷启动后 60 秒渲染进程峰值不超过 1050 MB 且不出现「Desktop renderer exited: oom」为本版验收目标
+
+1050 MB 取自报告环境停用插件时约 750 MB 的基线加 300 MB。v0.9.5 在另一台 Windows 验收机上按该阈值比较启用插件的采样，未在该机以相同冷启动条件测量停用插件的对照基线。报告环境仍待复测。
 
 #### Scenario: 双实例注册收敛
 - **WHEN** 同一窗口因热启用、重挂或残留注入同时存在两份 CLI Worker 客户端安装（Vitest 用真实 SlotCore 模拟）

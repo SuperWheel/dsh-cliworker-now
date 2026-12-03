@@ -6,5 +6,6 @@ pm:
   requirement: REQ-0143
   prd: doc/prd/2026-12-03-v0.9.5-REQ-0143.md
   previous_names: []
+  archived: 2026-12-04
 schema: pmspec
 created: 2026-12-03

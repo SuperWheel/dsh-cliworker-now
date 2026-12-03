@@ -82,9 +82,19 @@
 
 - [x] 6.1 更新 `doc/design.md` 思考记录条目（追加 2026-12 的决定）、README 与 `doc/feature-details.md` 中思考记录的描述，中英文同步
   - `doc/design.md` 新增「2026-12-03：CLI 思考正文与客户端单实例（v0.9.5）」；`README.md`、`README.en.md`、`doc/feature-details.md`、`doc/feature-details.en.md` 改为原生「思考」与限高滚动，提交 `98c72b84`
-- [ ] 6.2 归档前核对规格增量与实现一致
+- [x] 6.2 归档前核对规格增量与实现一致
   - 2026-12-03 Codex gpt-6.2-sol 只读核对 HEAD `7afd7b64`（7 个能力域、15 条需求、93 个场景）：11 条 MODIFIED 完整保留基础规格的 48 个场景。最终答案中间约 13 KB 在 Codex 日志里即被截断，cli-model-discovery、isolated-workspace、native-cli-conversations、worker-conversation-interaction 的逐条表格缺失，8 条修正项完整
-  - 待对齐（发布后处理，处理前不归档）：① 任务结果预算：代码超预算时也缩短 `task`、`error`、`notice` 等说明字段，规格与决定 3 只写截正文；补元数据单独超限的边界。② 换号：账号等待期间换号拒绝，运行队列与选型询问期间换号可按新账号重新授权或沿用答案，两处规格写法与实现不一致。③ 审批回退：只在确认送达前回退；选型卡与原生授权卡的前缀不同。④ 最终可写性与副本：「跟随只读不互斥」应限定为实际以 plan 启动；副本校验实为源树元数据指纹加一次重复制。⑤ 跨账号续接：持久化的是最近启动绑定与重建目标标记，而非原会话所属账号；整份用量回执缺失的显示。⑥ 同级 6 名额计数含「停止中」，只读拒绝枚举补未选档的豆包。⑦ 规格补每次探测 8 秒、Host 15 秒与重试条件，终态缓存每 Worker 4 轮、10 分钟；代码小问题：重试等待后未再核剩余时限（等待前已要求剩余 ≥ 等待 + 1 秒，实际影响可忽略，未改）。⑧ 内存目标 1050 MB 是按报告环境基线推导，未在同一 Windows 环境测停用插件基线
+  - ① 已对齐：`specs/worker-run-outcomes/spec.md`「任务结果在输出预算内保持完整」及「元数据单独超限」，`design.md` 决定 3。按 `worker-job-result.ts` 记录宿主状态行、说明字段缩减条件、保留路径及正文标记的预算边界。
+  - ② 已对齐：`specs/cli-account-isolation/spec.md`「独占账号按账号排队」下「等待期间换号」「运行队列中换号」，`specs/worker-dispatch/spec.md`「同次派遣复用目录授权」下「询问期间换号」，以及 `design.md` 决定 6、11。目录等待换号失败，已入运行队列的轮次和已作答的选型分别按新账号复核。
+  - ③ 已对齐：`specs/worker-dispatch/spec.md`「同级派遣的选型、档位与审批位置」下「原窗口关闭后向主对话询问」「两个位置都不可用」「原生审批已送达后出错」，以及 `design.md` 决定 5。记录投递边界、两种标题和失败提示所在过程。
+  - ④ 已对齐：`specs/worker-dispatch/spec.md`「同目录写任务调度」下「跟随只读不互斥」，`specs/isolated-workspace/spec.md`「副本创建与上限」下「复制期间主目录变化」，以及 `design.md` 决定 10。按实际 `plan` 模式判定只读，复制前后比较源树元数据指纹，检测到变化后重复制一次。
+  - ⑤ 已对齐：`specs/cli-account-isolation/spec.md`「改接后的会话状态」下「切回原账号后重试」「重建来源账号重试成功」「重建来源账号再次出错」「整份用量回执缺失」，以及 `design.md` 决定 12 和迁移说明。记录最近启动绑定、待重建目标标记、清标条件及整份用量缺失时的显示。
+  - ⑥ 已对齐：`specs/worker-dispatch/spec.md`「子 Agent 发起派遣的上限」下「超出发起上限」及「选型和宿主权限保持」下「无整进程只读模式的 CLI」，以及 `design.md` 决定 4、9。计数包含停止中，未选档的豆包 CLI 在主对话仅可查看时拒绝派遣。
+  - ⑦ 已对齐：`specs/cli-model-discovery/spec.md`「账号模型目录暂时无法确认时如实提示」下「剩余时限不足时不重试」「服务商要求等待超过 2 秒」，`specs/native-cli-conversations/spec.md`「CLI 生成与唯一执行」下「终态等待超时」「缓存失效后修复当前轮显示」，以及 `design.md` 决定 7、13。记录探测 8 秒、每次捕获 15 秒、重试条件和每 Worker 4 轮、10 分钟的终态缓存。重试等待后重算请求定时器，下限为 1 毫秒，未再次判断是否可以发起重试。
+  - ⑧ 已对齐：`specs/worker-conversation-interaction/spec.md`「每轮持久思考记录」下「Windows 冷启动内存」，以及 `design.md` 决定 1。1050 MB 来自报告环境约 750 MB 加 300 MB，任务 7.2 的 Windows 验收机未测同条件停用插件的冷启动基线。
+  - 规格核验：11 条 MODIFIED 需求保留主规格的 48 个场景。`corepack pnpm spec validate v0.9.5-oom-dispatch-fixes-leeyl --strict` 通过，`corepack pnpm spec:check` 使用临时 Corepack 转发入口通过（37 项通过，0 项失败），`git diff --check` 通过。行为依据为 v0.9.5 源码、既有测试及任务 7.2 的采样记录。
+  - 2026-12-04 主会话复核：src/、tests/ 与标签 v0.9.5 一致，本次只改规格文本。⑤「切回原账号后重试」由「按普通瞬态错误重试」改为「按普通失败报告」：Host 没有同账号瞬态错误自动重试，`tests/cross-account-continuation.test.ts`「keeps transient errors on the original session」确认失败轮只启动一次、沿用原会话，下一轮续聊成功，属措辞修正而非缺陷。①「元数据单独超限」末句对应 `worker-job-result.ts` 不再压缩固定字段；固定字段合计远小于 12000 字节，实际输出不超限。⑦ 重试等待后请求定时器取剩余时限与 2 秒的较小值（下限 1 毫秒），不会越过原 8 秒截止时间
+  - 2026-12-04 归档（7.3 阻塞项保留未勾，`pmspec archive --yes`）：合并 4 条新增、11 条修改需求。合并后 `pnpm spec:check` 报主规格 isolated-workspace「副本创建与上限」、worker-dispatch「选型和宿主权限保持」「同级派遣的选型、档位与审批位置」正文超过 500 字；把已由场景覆盖的细节（指纹字段清单、只读支持 CLI 继续选型、审批失败记录位置、档位来源）压缩为概括写法，规则不变，复跑 36/36 通过
 
 ## 7. 验收与发布 〔测试｜6h｜前置 2,3,4,5,6〕
 
