@@ -23,6 +23,7 @@
 - **隔离副本**按最终可写性调度；复制后校验主目录变化；已绑定副本续聊的启动前授权使用副本目录。
 - **Pi / OMP 账号忙**且无目录缓存时进入可见、可取消的账号等待，不再约 30 秒后报错。
 - **跨账号续接标记**记录重建会话所属账号，切回原账号的瞬态错误不再迁移到新会话。
+- **Pi / OMP 目录暂时性失败**（2026-12-03 实机验收发现，v0.9.4 起既有）：服务商 `/models` 探测超时、限流、5xx 或网络异常导致零模型时，不再提示「当前账号暂无可用模型，请登录或刷新」，改为说明暂时无法确认并请重试；暂时性失败有一次有界重试。仍坚持未确认不启动，不回退旧目录。
 
 ## 范围外事项
 
@@ -46,13 +47,14 @@
 - `native-cli-conversations`：原生显示子会话挂接已结束轮次。
 - `isolated-workspace`：副本创建时基线一致、副本中运行时的授权目录。
 - `cli-account-isolation`：Pi / OMP 账号忙时派遣排队、跨账号续接标记区分所属账号。
+- `cli-model-discovery`：账号模型目录暂时无法确认时的提示与有界重试。
 
 具体条款以 `specs/` 下的增量为准。
 
 ## Impact
 
 - Client：`src/client/harness-reasoning-records.tsx`、`src/client/index.tsx`（注册点与样式）、客户端安装入口的窗口级去重。
-- Host：`src/host/service-launch.ts`（结果序列化、启动前授权复用、终态保留）、`runtime.ts`（`assertSiblingCapacity`、`submit` 只读判定、`assertManagedIdle`、`drain`/`canIsolate`、跨账号续接）、`service-dispatch.ts`（`siblingDispatch` 询问位置、`chooseDispatch` 授权结果）、`service-tools.ts`（只读前置判定）、`service-permissions.ts`（审批回退）、`service-harness.ts`（`waitHarnessRun`）、`service-models.ts`（`busyAccountCatalog`）、`isolated-workspace.ts`（复制后校验）、`storage.ts`（Worker 记录新增字段的读写兼容）。
+- Host：`src/host/service-launch.ts`（结果序列化、启动前授权复用、终态保留）、`runtime.ts`（`assertSiblingCapacity`、`submit` 只读判定、`assertManagedIdle`、`drain`/`canIsolate`、跨账号续接）、`service-dispatch.ts`（`siblingDispatch` 询问位置、`chooseDispatch` 授权结果）、`service-tools.ts`（只读前置判定）、`service-permissions.ts`（审批回退）、`service-harness.ts`（`waitHarnessRun`）、`service-models.ts`（`busyAccountCatalog`）、`isolated-workspace.ts`（复制后校验）、`account-models.mjs`、`pi-native-catalog.mjs`、`pi-omp-bridge.mjs`、`adapters.ts`、`catalog-notice.ts`（目录暂时性失败分类与提示）、`storage.ts`（Worker 记录新增字段的读写兼容）。
 - 测试：思考区真实 SlotCore 双实例用例与各条关联回归，见 `tasks.md`。
 - 文档：`doc/design.md` 思考记录条目、README 与 `doc/feature-details.md` 中思考记录的描述。
 - 协议：Host 与 Client 同包发布；Worker 记录新增字段需兼容 0.9.4 旧记录。
