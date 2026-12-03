@@ -38,6 +38,18 @@ describe('read-only account-supported metadata (all credentials and responses si
     expect(fetch).toHaveBeenCalledTimes(calls)
     expect(sleep).toHaveBeenCalledTimes(calls - 1)
   })
+  it('skips the retry when the wait and a 1s request no longer fit the original deadline', async () => {
+    let clock = 0
+    const fetch = vi.fn(async () => {
+      clock += 7_000
+      return new Response(null, { status: 503 })
+    })
+    const sleep = vi.fn(async () => {})
+    const scope = await probeAccountModels(api(), { fetch, sleep, now: () => clock })
+    expect(scope).toEqual({ state: 'unknown', reason: 'transient', source: 'unknown', models: [] })
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(sleep).not.toHaveBeenCalled()
+  })
   it('cancels the pending retry wait without issuing a second request', async () => {
     vi.useFakeTimers()
     try {
@@ -267,8 +279,12 @@ describe('read-only account-supported metadata (all credentials and responses si
           { once: true },
         ),
       )
-    const scope = await probeAccountModels(api(), { fetch: fetcher as typeof fetch, timeoutMs: 50, sleep: async () => {} })
-    expect(aborts).toBe(2)
+    const sleep = vi.fn(async () => {})
+    const scope = await probeAccountModels(api(), { fetch: fetcher as typeof fetch, timeoutMs: 50, sleep })
+    // A timed-out attempt used the whole deadline, so no retry may extend the
+    // Pi/OMP metadata process past the Host's capture limit.
+    expect(aborts).toBe(1)
+    expect(sleep).not.toHaveBeenCalled()
     expect(scope.reason).toBe('transient')
     expect(scope).toMatchObject({ state: 'unknown', models: [] })
     expect(JSON.stringify(scope)).not.toContain(key)

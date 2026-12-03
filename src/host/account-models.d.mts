@@ -32,5 +32,7 @@ export function probeAccountModels(
     fetch?: typeof fetch
     timeoutMs?: number
     sleep?: (ms: number, signal?: AbortSignal) => Promise<void>
+    /** Clock for the probe deadline; tests only. */
+    now?: () => number
   },
 ): Promise<AccountModelScope>

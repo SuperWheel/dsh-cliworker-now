@@ -165,6 +165,10 @@ export async function probeAccountModels(input, options = {}) {
   const parent = options.signal
   if (parent?.aborted) return unknown()
   const timeoutMs = Math.max(50, Math.min(options.timeoutMs ?? 8000, 10000))
+  // One deadline for the whole probe, retry included. Pi/OMP run this inside a
+  // metadata process the Host kills after 15s, so a retry may not extend it.
+  const now = options.now ?? Date.now
+  const deadline = now() + timeoutMs
   let controller = new AbortController()
   let timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
@@ -236,16 +240,17 @@ export async function probeAccountModels(input, options = {}) {
             : '/models',
         ]) {
       modelResponse = await request(path)
-      if (modelResponse.retryDelay !== undefined && modelResponse.retryDelay <= 2000 && !retried) {
+      // Retry once only when the wait plus a useful request (>= 1s, at most 2s)
+      // still fits the original deadline. A timed-out first attempt has no budget left.
+      const budget = deadline - now() - (modelResponse.retryDelay ?? 0)
+      if (modelResponse.retryDelay !== undefined && modelResponse.retryDelay <= 2000 && !retried && budget >= 1000) {
         retried = true
         clearTimeout(timer)
         const sleep = options.sleep ?? ((ms, signal) => delay(ms, undefined, { signal }))
         await sleep(modelResponse.retryDelay, parent)
         parent?.throwIfAborted()
-        // One fresh retry budget (at most 2s) after at most 2s waiting. The whole
-        // probe stays within timeoutMs + 4s, below the Host's 15s capture deadline.
         controller = new AbortController()
-        timer = setTimeout(() => controller.abort(), Math.min(timeoutMs, 2000))
+        timer = setTimeout(() => controller.abort(), Math.max(1, Math.min(deadline - now(), 2000)))
         modelResponse = await request(path)
       }
       parent?.throwIfAborted()

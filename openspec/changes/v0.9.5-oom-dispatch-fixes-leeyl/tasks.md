@@ -50,10 +50,16 @@
 - [x] 4.3 Pi / OMP 账号忙且无目录缓存时进入可见、可取消的账号等待，不再约 30 秒后报错
   - `service-models.ts`、`own-account-lease.mjs`：登记主对话可见、可取消的后台等待；模拟占用 5 分钟后释放可继续，换号拒绝，取消无重试；`tests/busy-account-catalog.test.ts`
   - 审查后补：调用者自身持有同一账号租约时立即报错（防死锁）；等待从首次读取起合并 Host 停用信号
-- [ ] 4.4 Pi / OMP 目录暂时性失败不误报登录：`/models` 超时、网络异常、429、5xx 归为暂时性并有一次有界重试，零模型时提示暂时无法确认、请重试；仅认证拒绝提示登录（2026-12-03 实机验收发现，v0.9.4 起既有）
+- [x] 4.4 Pi / OMP 目录暂时性失败不误报登录：`/models` 超时、网络异常、429、5xx 归为暂时性并有一次有界重试，零模型时提示暂时无法确认、请重试；仅认证拒绝提示登录（2026-12-03 实机验收发现，v0.9.4 起既有）
   - 工作树 `test/worktrees/2026-12-03-v095-pi-catalog-unknown`，基线 `511cffb3`。修改 `src/host/account-models.{mjs,d.mts}`、`pi-native-catalog.mjs`、`pi-omp-bridge.mjs`、`pi-omp-adapter.ts`、`catalog-notice.ts`、`adapters.ts`。首轮默认 8 秒，暂时失败最多再试一次，等待默认 500 毫秒，按 Retry-After 最多等 2 秒，重试有独立的最多 2 秒预算。
   - 先扩充 `tests/{account-models,pi-account-availability,pi-omp-adapter,pi-omp-windows-directories}.test.ts`。旧实现定向 17 项中 12 失败、5 通过；沙箱外的模拟 Pi、OMP 桥接均丢失 503 原因。加强取消断言后，用基线源码单独复跑，确认旧探测在应等待时已返回。修复后验证了 429 恢复、连续 503、自身超时、长 Retry-After、等待中取消、401、成功空列表，以及 31 个候选按两条路由筛选和下次查询恢复；设置目录和派遣准备都区分三种空目录提示。
   - `pnpm exec vitest run` 分两组通过 15 个文件、548 项（359 + 189）。含环回 HTTP 的 11 个文件在沙箱外复跑通过。工作树内 `pnpm build`、`pnpm typecheck` 通过；`pnpm lint` 0 错误、332 个警告，7 个改动源码文件对照基线无新增警告。日志在工作树 `.test-data/4.4/`。本次使用模拟账号、服务商和原生 CLI，未进行真实账号、模型或 Desktop 验收。
+  - Codex gpt-6.2-astra 实现，提交 `a1fbedce`，合并为 `7344f230`，工作树与分支已删除。
+  - Mac 实机复测发现首版问题：首次 `/models` 超时（8 秒）后仍再试一次，Pi 目录读取子进程超过 Host 的 15 秒限时被终止，报成「无法读取 Pi/OMP 原生模型目录，请检查本机配置」（pi-1，排队到失败 16.4 秒）。改为整次探测共用原 8 秒时限，剩余不足「等待 + 1 秒」时不重试，超时不再重试；`tests/account-models.test.ts` 的超时用例改为只请求 1 次，并新增剩余时限不足时不重试的用例。规格与 design 决定 13 同步。
+  - 修正后自动检查：沙箱外全量 `vitest run` 374 个文件、9269 例通过、15 例跳过（修正前第一次全量有 2 例失败，当时构建与 Desktop 启动并行，重跑未复现，按偶发记录）；`pnpm typecheck` 通过；`pnpm lint` 0 error、332 warning；`pnpm build:preview` 与正式构建成功。
+  - Mac Desktop 复测（正式构建，重启后加载）：同一会话新派 pi-2，排队到失败 11.0 秒，提示「Pi 暂时无法确认当前账号的模型目录（服务商超时或繁忙），请稍后重试」，页面上没有「请登录或刷新」。证据 `mac/pi-catalog-fix-events.txt`。
+  - 根因环境核实：本机 Pi 使用插件代管配置中的 magpie 网关（API Key）。用 Desktop 自带 Electron（Node 24.21.0）经系统代理调用插件的 `hostFetch` 请求 `/models`（只读元数据，未调用模型），10 次都返回 200，耗时 2.7–8.9 秒，其中 1 次超过 8 秒时限；另一轮 3 次中有 1 次 5 秒时 TLS 连接被重置（ECONNRESET）。直连 curl 为 2.8–3.6 秒。说明暂时性失败来自经代理访问该网关时慢且偶尔断开，分类无误。证据 `mac/pi-magpie-models-latency.txt`。
+  - 未执行：本机网关慢时 Pi 仍无法启动（按规格不放行未确认模型）；探测时限未调整；OMP 与 Windows 未做真实复测。
 
 ## 5. 运行时并发边界 〔后端｜6h｜前置 1〕
 
@@ -103,6 +109,7 @@
     - 同级派遣审批回退：在 MiMo Worker mimo-1 的 Worker 框续聊（用户发起），让它调用 `cliworker_start` 派同级 OpenCode。该会话没有确认过 OpenCode 设定，所以会弹问题。卡片没有出现在 Worker 框里，而是落在主对话，标题为「来自 mimo-1：是否沿用 workbuddy-ai/glm-5.3-flash · 默认 · 不使用角色预设？」；「来自 …：」前缀只在回退分支加。点「跳过」后，结果回到 mimo-1 的工具调用，为「请选择沿用或重新选择；任务尚未启动」，没有创建 OpenCode Worker。另外，Pi 发起者 pi-2 在本会话已确认过 Pi，所以同级派遣不弹问题、直接派出 pi-3（隔离副本运行，SUCCESS）。证据 `mac/sibling-mimo-1-events.txt`
   - 阻塞：Pi/OMP 账号忙时排队无法在 Mac 实机触发。该路径只在插件代管 OAuth 刷新的共享租约下出现；本机 Pi 用 API 配置（`~/.pi/agent/auth.json` 为空），OMP 的两个 OAuth 凭据都已停用。在 `~/Documents` 这个没有 Pi 缓存的工作区实测，pi-2 运行期间派 Pi，11 秒直接出现选型卡片，没有进入等待。要做这项需用户登录可续期的 Pi/OMP OAuth 账号，目前只有单元测试覆盖。
   - 新发现（既有问题，非 v0.9.5 回归）：Pi 启动前的实时选型授权 3 次报「Pi 当前账号暂无可用模型，请登录或刷新」，分别是 pi-1 首次启动、pi-2 续聊、mimo-1 派同级 Pi；单独重派可以成功。Codex gpt-6.2-astra 只读排查结论：服务商 `/models` 探测超时、429/5xx 或网络异常时，统一记为 unknown，结果为零模型，被误报成登录问题（`src/host/account-models.mjs:163,219,298`、`pi-native-catalog.mjs:443,465`、`pi-omp-bridge.mjs:422`、`adapters.ts:398`）。v0.9.4 起就是这样；没有证据表明跨目录覆盖或与 v0.9.5 改动有关。建议改正错误分类（区分暂时无法确认与认证拒绝），加有界重试，并补脱敏诊断字段；尚未修复。
+  - 新发现的误报已并入本次修复，见 4.4（Mac 复测提示正确）。
   - 证据：`cliworker-now-test/test/2026-12-03-v0.9.5-acceptance/mac/` 与 `README.md`
 - [ ] 7.4 发布 v0.9.5（GitHub 提交与发布须用户当轮批准）
 
