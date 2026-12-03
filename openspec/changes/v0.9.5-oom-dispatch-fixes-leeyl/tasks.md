@@ -114,7 +114,7 @@
   - 新发现（既有问题，非 v0.9.5 回归）：Pi 启动前的实时选型授权 3 次报「Pi 当前账号暂无可用模型，请登录或刷新」，分别是 pi-1 首次启动、pi-2 续聊、mimo-1 派同级 Pi；单独重派可以成功。Codex gpt-6.2-astra 只读排查结论：服务商 `/models` 探测超时、429/5xx 或网络异常时，统一记为 unknown，结果为零模型，被误报成登录问题（`src/host/account-models.mjs:163,219,298`、`pi-native-catalog.mjs:443,465`、`pi-omp-bridge.mjs:422`、`adapters.ts:398`）。v0.9.4 起就是这样；没有证据表明跨目录覆盖或与 v0.9.5 改动有关。建议改正错误分类（区分暂时无法确认与认证拒绝），加有界重试，并补脱敏诊断字段；尚未修复。
   - 新发现的误报已并入本次修复，见 4.4（Mac 复测提示正确）。
   - 证据：`cliworker-now-test/test/2026-12-03-v0.9.5-acceptance/mac/` 与 `README.md`
-- [ ] 7.4 发布 v0.9.5（GitHub 提交与发布须用户当轮批准）
+- [x] 7.4 发布 v0.9.5（GitHub 提交与发布须用户当轮批准）
   - 2026-12-03 用户批准发布。改号提交 `7afd7b64`（package.json、README 备用安装包链接与 5 处协议客户端版本）
   - Mac 自动检查（7afd7b64）：全量 vitest 374 个文件、9269 通过、15 跳过、0 失败；`pnpm typecheck` 通过；OpenSpec 全量严格校验 37/37；`git diff --check origin/main...HEAD` 通过；lint 0 error、332 warning。日志 `.test-data/release-v0.9.5/`
   - Windows 远程隔离检查 run `97ca7ad1`（7afd7b64）：冻结依赖、安装包列表与解包、契约类型、类型检查、32 个 Windows CI 文件 1067 项（1059 通过、8 跳过、0 失败）、安装包 Host 加载全部通过。第一次尝试因 Mac PATH 上没有 `pnpm` 在开始前失败，改用 corepack 转发脚本后重跑
@@ -125,7 +125,7 @@
   - Windows Desktop（原生安装器装入发布包，原 profile 备份在 `%LOCALAPPDATA%\cliworker-now-remote\2026-12-03-v0.9.5-release\profile-before\`）：1415 个文件逐个核对 SHA-256 一致，Host 哈希与 macOS 正式构建相同；插件 v0.9.5 已启用、6/6 组件运行中，18 个 CLI 设置项均显示状态（Hermes 登录已失效、Qoder 两版原生账号未认证，均为该机账号状态）；经「应用→退出」UIA 菜单正常退出。证据 `cliworker-now-test/test/2026-12-03-v0.9.5-acceptance/windows-release/`
   - 2026-12-03 推送 main 与标签 `v0.9.5`（`1c48f0ef`）；GitHub Release「dsh-cliworker-now v0.9.5」附安装包与 `SHA256SUMS.txt`，附件下载回读 SHA-256 `3b715308…bd78dd` 与本地一致
   - GitHub CI：Windows native runtime 通过（run 47137590237）；Linux checks 58 项失败（run 47137590080；v0.9.4 为 59 项），集中在 workbuddy-registration、cli-management-*、build-client-remote-info 等已知 Linux 平台用例，本版改动文件中无失败
-  - 待完成：npm 发布（本机 npm 未登录，需用户登录并完成二次验证）与固定版本元数据回读
+  - 2026-12-03 用户登录 npm 并发布 `dsh-cliworker-now@0.9.5`；固定版本元数据回读：version 0.9.5，shasum `fb253895630ce6e50fc3bf44117cefd2666470ca` 与本地包一致，integrity `sha512-mpV7YhQM…TiX9og==`，dist-tags latest 为 0.9.5
   - 真实 CLI：本版改动涉及的 Pi（目录误报修复）、Qoder 与豆包只读拒绝、MiMo/OpenCode 同级派遣回退、Pi 长回复已在 7.3 用同源构建实测；Pi/OMP 账号忙排队仍阻塞（需可续期 OAuth 账号）
 
 ## 跟进
