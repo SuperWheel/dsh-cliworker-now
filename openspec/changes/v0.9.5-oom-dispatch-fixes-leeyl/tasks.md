@@ -123,6 +123,9 @@
   - 官方 dsh 0.2.2-rc.5（项目锁定版本，pnpm 用 Desktop 自带的 11.25.0；新 HOME 下 corepack 下载 pnpm 卡住，改用自带版本）在全新隔离 HOME/DSH_HOME 的 web profile 安装：退出 0，版本 0.9.5，1415 个文件与包内逐字节一致，`lib` 与 `runtime-host` 1409 个文件与正式构建一致；临时 profile 已删除，日志 `cliworker-now-test/test/2026-12-03-v0.9.5-acceptance/isolated-install/install.log`
   - macOS Desktop（正式构建链接，经内置浏览器直连 Host Web UI 只读核对）：插件 v0.9.5 已启用、6/6 组件运行中，CLI Worker 面板正常，18 个 CLI 设置项均显示状态（Qoder「账号状态暂不可用」、WorkBuddy「未安装」），Pi 设置页列出默认模型
   - Windows Desktop（原生安装器装入发布包，原 profile 备份在 `%LOCALAPPDATA%\cliworker-now-remote\2026-12-03-v0.9.5-release\profile-before\`）：1415 个文件逐个核对 SHA-256 一致，Host 哈希与 macOS 正式构建相同；插件 v0.9.5 已启用、6/6 组件运行中，18 个 CLI 设置项均显示状态（Hermes 登录已失效、Qoder 两版原生账号未认证，均为该机账号状态）；经「应用→退出」UIA 菜单正常退出。证据 `cliworker-now-test/test/2026-12-03-v0.9.5-acceptance/windows-release/`
+  - 2026-12-03 推送 main 与标签 `v0.9.5`（`1c48f0ef`）；GitHub Release「dsh-cliworker-now v0.9.5」附安装包与 `SHA256SUMS.txt`，附件下载回读 SHA-256 `3b715308…bd78dd` 与本地一致
+  - GitHub CI：Windows native runtime 通过（run 47137590237）；Linux checks 58 项失败（run 47137590080；v0.9.4 为 59 项），集中在 workbuddy-registration、cli-management-*、build-client-remote-info 等已知 Linux 平台用例，本版改动文件中无失败
+  - 待完成：npm 发布（本机 npm 未登录，需用户登录并完成二次验证）与固定版本元数据回读
   - 真实 CLI：本版改动涉及的 Pi（目录误报修复）、Qoder 与豆包只读拒绝、MiMo/OpenCode 同级派遣回退、Pi 长回复已在 7.3 用同源构建实测；Pi/OMP 账号忙排队仍阻塞（需可续期 OAuth 账号）
 
 ## 跟进
