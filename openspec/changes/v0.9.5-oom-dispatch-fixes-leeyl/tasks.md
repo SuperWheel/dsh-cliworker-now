@@ -94,7 +94,11 @@
     - 冷启动渲染进程 phys_footprint 峰值 241 MB；热切换期间在 218–256 MB 之间。窗口登记与样式各 1 份，热切换后同样各 1 份。
     - OpenCode Worker 子会话中，行标题为原生「思考」，页面上没有「思考记录」。展开后正文包在 `.cwn-reasoning-records-body` 里（max-height 384px、overflow auto）。主对话展开思考后没有这层容器。原地热启用后，子会话中容器仍然生效。
     - 只读派遣：主 Agent 以 `read_only=true` 派遣通称 `qoder` 和 `doubao`，两次都在选版本、选模型之前报错，分别是「Qoder 当前 ACP 未公开只读规划模式，无法安全执行规划任务」和「豆包 CLI 不支持规划模式」；没有出现问题卡片。`~/.dsh/cliworker-now` 前后快照一致，没有新写入，没有调用 CLI 模型。
-  - 未执行：同级派遣审批回退到主对话、长回复的结果预算、Pi 账号忙时排队。这三项需要真实 CLI 模型调用，Pi 那项还要先清空目录缓存；目前只有单元测试覆盖。
+  - 2026-12-03 补测（用户批准真实 CLI 调用）：
+    - 长回复结果预算：主 Agent 派 Pi Worker pi-2，先 `sleep 90`，再输出 1–3000，最终回复 13892 字节。主 Agent 用 `job_output` 读到 11980 字节（≤12000），是合法 JSON；元数据 `cli`、`workerId`、`agentName`、`runId`、`task`、`status`、`permission`、`permissionSummary` 都完整。`response` 以「（前 4463 字节已省略，完整回复见 Worker 记录）」开头，省略的 4463 字节加保留的 9429 字节正好等于原文，尾部与原文逐字一致，末行为 3000。证据 `mac/pi-2-job-output.json`
+    - 同级派遣审批回退：在 MiMo Worker mimo-1 的 Worker 框续聊（用户发起），让它调用 `cliworker_start` 派同级 OpenCode。该会话没有确认过 OpenCode 设定，所以会弹问题。卡片没有出现在 Worker 框里，而是落在主对话，标题为「来自 mimo-1：是否沿用 workbuddy-ai/glm-5.3-flash · 默认 · 不使用角色预设？」；「来自 …：」前缀只在回退分支加。点「跳过」后，结果回到 mimo-1 的工具调用，为「请选择沿用或重新选择；任务尚未启动」，没有创建 OpenCode Worker。另外，Pi 发起者 pi-2 在本会话已确认过 Pi，所以同级派遣不弹问题、直接派出 pi-3（隔离副本运行，SUCCESS）。证据 `mac/sibling-mimo-1-events.txt`
+  - 阻塞：Pi/OMP 账号忙时排队无法在 Mac 实机触发。该路径只在插件代管 OAuth 刷新的共享租约下出现；本机 Pi 用 API 配置（`~/.pi/agent/auth.json` 为空），OMP 的两个 OAuth 凭据都已停用。在 `~/Documents` 这个没有 Pi 缓存的工作区实测，pi-2 运行期间派 Pi，11 秒直接出现选型卡片，没有进入等待。要做这项需用户登录可续期的 Pi/OMP OAuth 账号，目前只有单元测试覆盖。
+  - 新发现（既有问题，非 v0.9.5 回归）：Pi 启动前的实时选型授权 3 次报「Pi 当前账号暂无可用模型，请登录或刷新」，分别是 pi-1 首次启动、pi-2 续聊、mimo-1 派同级 Pi；单独重派可以成功。Codex gpt-6.2-astra 只读排查结论：服务商 `/models` 探测超时、429/5xx 或网络异常时，统一记为 unknown，结果为零模型，被误报成登录问题（`src/host/account-models.mjs:163,219,298`、`pi-native-catalog.mjs:443,465`、`pi-omp-bridge.mjs:422`、`adapters.ts:398`）。v0.9.4 起就是这样；没有证据表明跨目录覆盖或与 v0.9.5 改动有关。建议改正错误分类（区分暂时无法确认与认证拒绝），加有界重试，并补脱敏诊断字段；尚未修复。
   - 证据：`cliworker-now-test/test/2026-12-03-v0.9.5-acceptance/mac/` 与 `README.md`
 - [ ] 7.4 发布 v0.9.5（GitHub 提交与发布须用户当轮批准）
 
