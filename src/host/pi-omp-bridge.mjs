@@ -368,8 +368,8 @@ try {
   }
   let resume
   let catalog
-  // Counts only: how many credentials the provider rejected. No IDs or secrets.
-  const scopeReport = { authenticationDenied: 0 }
+  // Only aggregate counts cross the account-scope boundary.
+  const scopeReport = { authenticationDenied: 0, credentialsChecked: 0, transientUnconfirmedRoutes: 0 }
   if (config.metadataPhase === 'native-candidates') {
     const candidates = await queryNativeCandidates(
       config.cli,
@@ -420,7 +420,7 @@ try {
   if (finalized) {
     // Candidate phase has no account networking or model execution.
   } else if (config.metadataPhase === 'account-scope') {
-    output({ phase: 'account-scope', models: catalog, authenticationDenied: scopeReport.authenticationDenied })
+    output({ phase: 'account-scope', models: catalog, ...scopeReport })
     finalized = true
   } else if (config.discover) {
     output(catalog)

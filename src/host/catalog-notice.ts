@@ -33,3 +33,23 @@ export function explainAuthenticationScope<T extends object[]>(models: T, reject
     models.length ? catalogSkippedCredentials(rejected) : catalogAuthenticationFailed(label),
   )
 }
+
+export const emptyAccountCatalog = (label: string) => `${label} 当前账号暂无可用模型，请登录或刷新`
+
+/** An empty Pi/OMP route intersection only establishes auth failure if every credential was rejected. */
+export function explainPiOmpScope<T extends object[]>(
+  models: T,
+  label: string,
+  rejected: number,
+  checked: number,
+  transientRoutes: number,
+): T {
+  if (models.length || (rejected > 0 && rejected === checked))
+    return explainAuthenticationScope(models, rejected, label)
+  return withCatalogNotice(
+    models,
+    transientRoutes > 0
+      ? `${label} 暂时无法确认当前账号的模型目录（服务商超时或繁忙），请稍后重试`
+      : emptyAccountCatalog(label),
+  )
+}

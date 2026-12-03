@@ -1,5 +1,6 @@
 // Read-only account metadata. Never refresh OAuth, submit prompts, or return
 // credentials, account IDs, headers, endpoint URLs, or raw exception messages.
+import { setTimeout as delay } from 'node:timers/promises'
 import { hostFetch } from './host-fetch.mjs'
 
 const unknown = () => ({ state: 'unknown', source: 'unknown', models: [] })
@@ -128,7 +129,12 @@ async function readResponse(response) {
       bytes.set(chunk, offset)
       offset += chunk.length
     }
-    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+    try {
+      return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+    } catch {
+      // The transport succeeded; malformed metadata does not justify a retry.
+      return undefined
+    }
   } finally {
     reader.releaseLock()
   }
@@ -158,9 +164,9 @@ export async function probeAccountModels(input, options = {}) {
   if (oauth && !codex) return unknown()
   const parent = options.signal
   if (parent?.aborted) return unknown()
-  const controller = new AbortController()
-  const signal = parent ? AbortSignal.any([parent, controller.signal]) : controller.signal
-  const timer = setTimeout(() => controller.abort(), Math.max(50, Math.min(options.timeoutMs ?? 8000, 10000)))
+  const timeoutMs = Math.max(50, Math.min(options.timeoutMs ?? 8000, 10000))
+  let controller = new AbortController()
+  let timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
     if (codex && input.baseUrl && input.baseUrl.replace(/\/+$/, '') !== 'https://chatgpt.com/backend-api')
       return unknown()
@@ -200,14 +206,27 @@ export async function probeAccountModels(input, options = {}) {
     }
     const fetcher = options.fetch ?? hostFetch
     const request = async (path) => {
+      const signal = parent ? AbortSignal.any([parent, controller.signal]) : controller.signal
+      parent?.throwIfAborted()
       const target = `${base}${path}${codex && path !== '/wham/usage' ? `?client_version=${encodeURIComponent(codexVersion)}` : ''}`
-      const response = await fetcher(target, { method: 'GET', headers, signal, redirect: 'error' })
-      if (!response.ok) {
-        await response.body?.cancel()
-        return { status: response.status, payload: undefined }
+      try {
+        const response = await fetcher(target, { method: 'GET', headers, signal, redirect: 'error' })
+        if (!response.ok) {
+          // A failed body discard cannot change a definitive HTTP status.
+          await response.body?.cancel().catch(() => undefined)
+          if (response.status === 429 || (response.status >= 500 && response.status < 600)) {
+            const seconds = response.headers.get('retry-after')?.trim()
+            return { retryDelay: seconds && /^\d+$/.test(seconds) ? Number(seconds) * 1000 : 500 }
+          }
+          return { status: response.status }
+        }
+        return { status: response.status, payload: await readResponse(response) }
+      } catch {
+        parent?.throwIfAborted()
+        return { retryDelay: 500 }
       }
-      return { status: response.status, payload: await readResponse(response) }
     }
+    let retried = false
     let modelResponse
     for (const path of codex
       ? ['/codex/models', '/models']
@@ -217,6 +236,20 @@ export async function probeAccountModels(input, options = {}) {
             : '/models',
         ]) {
       modelResponse = await request(path)
+      if (modelResponse.retryDelay !== undefined && modelResponse.retryDelay <= 2000 && !retried) {
+        retried = true
+        clearTimeout(timer)
+        const sleep = options.sleep ?? ((ms, signal) => delay(ms, undefined, { signal }))
+        await sleep(modelResponse.retryDelay, parent)
+        parent?.throwIfAborted()
+        // One fresh retry budget (at most 2s) after at most 2s waiting. The whole
+        // probe stays within timeoutMs + 4s, below the Host's 15s capture deadline.
+        controller = new AbortController()
+        timer = setTimeout(() => controller.abort(), Math.min(timeoutMs, 2000))
+        modelResponse = await request(path)
+      }
+      parent?.throwIfAborted()
+      if (modelResponse.retryDelay !== undefined) return { ...unknown(), reason: 'transient' }
       if (modelResponse.status === 401 || modelResponse.status === 403) return denied('authentication')
       if (modelResponse.status >= 200 && modelResponse.status < 300) break
       if (![404, 405].includes(modelResponse.status)) return unknown()

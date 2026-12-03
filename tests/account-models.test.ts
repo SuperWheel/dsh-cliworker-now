@@ -15,6 +15,62 @@ const reply = (value: unknown, status = 200) =>
   new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } })
 
 describe('read-only account-supported metadata (all credentials and responses simulated)', () => {
+  it.each([[undefined, 500], ['2', 2000]] as const)(
+    'retries a 429 once using Retry-After %s and returns live models',
+    async (retryAfter, delay) => {
+      const fetch = vi.fn()
+        .mockResolvedValueOnce(new Response(null, { status: 429, headers: retryAfter ? { 'Retry-After': retryAfter } : {} }))
+        .mockResolvedValueOnce(reply({ data: [{ id: 'confirmed' }] }))
+      const sleep = vi.fn(async () => {})
+      const scope = await probeAccountModels(api(), { fetch, sleep })
+      expect(scope).toMatchObject({ state: 'supported', models: [{ id: 'confirmed' }] })
+      expect(fetch).toHaveBeenCalledTimes(2)
+      expect(sleep.mock.calls).toEqual([[delay, undefined]])
+    },
+  )
+  it.each([
+    [503, undefined, 2],
+    [429, '5', 1],
+  ] as const)('returns a sanitized transient scope after HTTP %s with Retry-After %s', async (status, retryAfter, calls) => {
+    const fetch = vi.fn(async () => new Response(key, { status, headers: retryAfter ? { 'Retry-After': retryAfter } : {} }))
+    const sleep = vi.fn(async () => {})
+    expect(await probeAccountModels(api(), { fetch, sleep })).toEqual({ state: 'unknown', reason: 'transient', source: 'unknown', models: [] })
+    expect(fetch).toHaveBeenCalledTimes(calls)
+    expect(sleep).toHaveBeenCalledTimes(calls - 1)
+  })
+  it('cancels the pending retry wait without issuing a second request', async () => {
+    vi.useFakeTimers()
+    try {
+      const parent = new AbortController()
+      const fetch = vi.fn(async () => new Response(null, { status: 503 }))
+      let settled = false
+      const probe = probeAccountModels(api(), { fetch, signal: parent.signal }).then(scope => {
+        settled = true
+        return scope
+      })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(fetch).toHaveBeenCalledTimes(1)
+      expect(settled).toBe(false)
+      parent.abort()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(settled).toBe(true)
+      expect(await probe).toEqual({ state: 'unknown', source: 'unknown', models: [] })
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(fetch).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it.each([
+    [200, { state: 'supported', catalogEmpty: true }],
+    [401, { state: 'denied', denialReason: 'authentication' }],
+  ] as const)('does not retry a definitive HTTP %s result', async (status, result) => {
+    const fetch = vi.fn(async () => reply({ data: [] }, status))
+    const sleep = vi.fn(async () => {})
+    expect(await probeAccountModels(api(), { fetch, sleep })).toMatchObject({ ...result, models: [] })
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(sleep).not.toHaveBeenCalled()
+  })
   it('queries current Codex models with its native client version and safe reasoning metadata', async () => {
     const fetcher = vi.fn(async (url: unknown, init: any) => {
       expect(init.headers.version).toBe('0.162.1')
@@ -199,20 +255,21 @@ describe('read-only account-supported metadata (all credentials and responses si
     expect(fetcher).not.toHaveBeenCalled()
   })
   it('aborts metadata requests within the explicit deadline without exposing the error', async () => {
-    let aborted = false
+    let aborts = 0
     const fetcher = async (_url: unknown, init: any) =>
       new Promise<Response>((_resolve, reject) =>
         init.signal.addEventListener(
           'abort',
           () => {
-            aborted = true
+            aborts++
             reject(new Error(key))
           },
           { once: true },
         ),
       )
-    const scope = await probeAccountModels(api(), { fetch: fetcher as typeof fetch, timeoutMs: 50 })
-    expect(aborted).toBe(true)
+    const scope = await probeAccountModels(api(), { fetch: fetcher as typeof fetch, timeoutMs: 50, sleep: async () => {} })
+    expect(aborts).toBe(2)
+    expect(scope.reason).toBe('transient')
     expect(scope).toMatchObject({ state: 'unknown', models: [] })
     expect(JSON.stringify(scope)).not.toContain(key)
   })

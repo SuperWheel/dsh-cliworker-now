@@ -1,6 +1,8 @@
 export interface AccountModelScope {
   state: 'supported' | 'denied' | 'unknown'
   source: 'account-models' | 'configured-custom' | 'verified-route' | 'unknown'
+  /** Model-list transport failure, local request timeout, HTTP 429 or HTTP 5xx. */
+  reason?: 'transient'
   /** Safe metadata classification; absent when the server did not establish a specific cause. */
   denialReason?: 'authentication' | 'quota'
   /** Endpoint explicitly returned 404/405; never inferred from network or parse errors. */
@@ -25,5 +27,10 @@ export interface AccountModelInput {
 }
 export function probeAccountModels(
   input: AccountModelInput,
-  options?: { signal?: AbortSignal; fetch?: typeof fetch; timeoutMs?: number },
+  options?: {
+    signal?: AbortSignal
+    fetch?: typeof fetch
+    timeoutMs?: number
+    sleep?: (ms: number, signal?: AbortSignal) => Promise<void>
+  },
 ): Promise<AccountModelScope>

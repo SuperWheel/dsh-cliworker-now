@@ -149,10 +149,10 @@ it.each(['denied', 'network', 'invalid'] as const)(
       if (failure === 'network') throw new Error('SIMULATED_NETWORK_ERROR')
       return failure === 'denied' ? new Response('{}', { status: 401 }) : response({ unexpected: [] })
     })
-    expect(await accountSupportedChoices('omp', path, deepseekRows, {}, { fetch: fetcher, report })).toEqual(
+    expect(await accountSupportedChoices('omp', path, deepseekRows, {}, { fetch: fetcher, sleep: async () => {}, report })).toEqual(
       [],
     )
-    expect(fetcher).toHaveBeenCalledTimes(1)
+    expect(fetcher).toHaveBeenCalledTimes(failure === 'network' ? 2 : 1)
     expect(report.authenticationDenied).toBe(failure === 'denied' ? 1 : 0)
   },
 )
@@ -412,4 +412,26 @@ it('OMP keeps the conservative rule when another credential scope is unknown', a
   )
   expect(choices).toEqual([])
   expect(report.authenticationDenied).toBe(1)
+})
+
+it.each(['pi', 'omp'] as const)('simulated %s counts a failed route once across 31 candidates and recovers on rediscovery', async cli => {
+  const path = await deepseekFixture(cli)
+  const candidates = Array.from({ length: 31 }, (_, i) => ({
+    provider: 'deepseek', id: `model-${i}`, baseUrl: i < 30 ? 'https://route-a.test' : 'https://route-b.test',
+  }))
+  let broken = true
+  const fetch = vi.fn(async (url: string) => {
+    if (broken && url.startsWith('https://route-a.test/')) throw new Error('SYNTHETIC_NETWORK_ERROR')
+    return response({ data: candidates.map(({ id }) => ({ id })) })
+  })
+  const discover = async () => {
+    const report = { transientUnconfirmedRoutes: 0 }
+    const choices = await accountSupportedChoices(cli, path, candidates, {}, { fetch, report, sleep: async () => {} })
+    return { ids: choices.map(model => model.id), transient: report.transientUnconfirmedRoutes }
+  }
+  expect(await discover()).toEqual({ ids: ['deepseek/model-30'], transient: 1 })
+  expect(fetch).toHaveBeenCalledTimes(3)
+  broken = false
+  expect(await discover()).toEqual({ ids: candidates.map(({ id }) => `deepseek/${id}`), transient: 0 })
+  expect(fetch).toHaveBeenCalledTimes(5)
 })

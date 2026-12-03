@@ -443,8 +443,13 @@ export async function accountSupportedChoices(cli, directory, candidates, env = 
       const rejected = scopes.filter(
         (scope) => scope.state === 'denied' && scope.denialReason === 'authentication',
       )
-      if (options.report && rejected.length)
-        options.report.authenticationDenied = (options.report.authenticationDenied ?? 0) + rejected.length
+      if (options.report) {
+        const report = options.report
+        report.authenticationDenied = (report.authenticationDenied ?? 0) + rejected.length
+        report.credentialsChecked = (report.credentialsChecked ?? 0) + scopes.length
+        if (scopes.some(scope => scope.reason === 'transient'))
+          report.transientUnconfirmedRoutes = (report.transientUnconfirmedRoutes ?? 0) + 1
+      }
       const usable = scopes.filter((scope) => !rejected.includes(scope))
       const supported = new Map()
       if (usable.length && usable.every((scope) => scope.state === 'supported'))

@@ -146,13 +146,13 @@ describe('Pi/OMP Windows catalog and worker directory preparation', () => {
 })
 
 describe('Pi/OMP account-scope authentication counts (synthetic bridge replies)', () => {
-  const scoped = (models: unknown[], authenticationDenied: number) =>
+  const scoped = (models: unknown[], authenticationDenied: number, extra = {}) =>
     vi.fn(async (argv: string[]) => {
       const request = JSON.parse(await readFile(argv.at(-1)!, 'utf8'))
       return JSON.stringify(
         request.metadataPhase === 'native-candidates'
           ? { phase: 'native-candidates', count: 1 }
-          : { phase: 'account-scope', models, authenticationDenied },
+          : { phase: 'account-scope', models, authenticationDenied, ...extra },
       )
     })
   it('keeps the remaining models, names the skipped credentials and confirms only the models', async () => {
@@ -184,6 +184,17 @@ describe('Pi/OMP account-scope authentication counts (synthetic bridge replies)'
     expect(catalogNoticeOf(models)).toBe(
       `${cli === 'pi' ? 'Pi' : 'OMP'} 账号认证失败，请在账号窗口重新登录或退出失效凭据后刷新`,
     )
+  })
+  it.each([
+    [1, 'OMP 暂时无法确认当前账号的模型目录（服务商超时或繁忙），请稍后重试'],
+    [0, 'OMP 当前账号暂无可用模型，请登录或刷新'],
+  ] as const)('distinguishes mixed credentials with %s transient routes from all rejected', async (transientUnconfirmedRoutes, message) => {
+    const { catalogNoticeOf } = await import('../src/host/catalog-notice.ts')
+    const f = await fixture()
+    const models = await discoverPiOmp('omp', 'synthetic-cli', scoped([], 1, { credentialsChecked: 2, transientUnconfirmedRoutes }), f.state, {
+      nativeHome: f.root, accountRoot: f.state,
+    })
+    expect(catalogNoticeOf(models)).toBe(message)
   })
   it('leaves a clean scope without a notice and rejects a malformed count', async () => {
     const { catalogNoticeOf } = await import('../src/host/catalog-notice.ts')
