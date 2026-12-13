@@ -1,3 +1,4 @@
+import { readDshChildren } from '../src/host/dsh-subagents.ts'
 import { mountSessions } from './fixtures/harness-sessions.ts'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
@@ -27,7 +28,7 @@ async function loadRuntime(name: string) {
 const cleanup: Array<() => Promise<void>> = []
 afterEach(async () => { for (const close of cleanup.splice(0).reverse()) await close() })
 
-it.each([false, true])('模拟 CLI：seeds a real same-parent child and cleans up with legacy startup=%s', async (legacy) => {
+async function fixture({ legacy = false, limit = 8, replacement = false, loseReceipt = false } = {}) {
   const ctx = new Context(), root = realpathSync(mkdtempSync(join(tmpdir(), '模拟分支Harness-')))
   let bridge: HarnessConversationBridge | undefined
   cleanup.push(async () => { await bridge?.dispose(); await ctx.fiber.dispose(); rmSync(root, { recursive: true, force: true }) })
@@ -45,7 +46,7 @@ it.each([false, true])('模拟 CLI：seeds a real same-parent child and cleans u
     await ctx.plugin((await loadRuntime('@deepseek-ai/dsh-fs-local')).default)
     await ctx.plugin((await loadRuntime('@deepseek-ai/dsh-working-directory')).default)
   }
-  await ctx.plugin(SubagentRuntime, { maxDepth: 4, maxActiveSubagents: 8 })
+  await ctx.plugin(SubagentRuntime, { maxDepth: 4, maxActiveSubagents: limit })
   const parent = await ctx.agents.create({ sessionId: SessionId(randomUUID()), meta: { cwd: root }, agentOptions: { provider: '模拟不可用宿主', model: '不可调用' } })
   const worker: Worker = { id: randomUUID(), runId: randomUUID(), parentSessionId: parent.agent.id, project: root,
     title: '模拟源 Worker', preference: { cli: 'codex', model: '模拟模型', effort: 'default' }, transport: 'codex-app-v1',
@@ -61,6 +62,12 @@ it.each([false, true])('模拟 CLI：seeds a real same-parent child and cleans u
     getWorker: (parentId, workerId) => { const w = workers.get(workerId); if (!w || w.parentSessionId !== parentId) throw new Error('归属不匹配'); return w },
     busy: () => false, events: (_record, runId, after) => events.filter((event) => event.runId === runId && event.seq > after),
     subscribe: () => () => {}, run, fork, wait: async () => worker, stop: async () => {},
+  }
+  if (replacement) {
+    const previous = { workerId: worker.id, sessionId: randomUUID(), parentSessionId: randomUUID() }
+    worker.formerParentSessionIds = [previous.parentSessionId]
+    records.push(previous)
+    deps.replaceBinding = async (_old, next) => { records[0] = structuredClone(next) }
   }
   const realSubagents = ctx.subagents
   const legacyActivations = new Map<string, Awaited<ReturnType<typeof realSubagents.startActivation>>>()
@@ -94,12 +101,26 @@ it.each([false, true])('模拟 CLI：seeds a real same-parent child and cleans u
     prompt: realSubagents.prompt.bind(realSubagents),
   }
   const archiveSession = vi.fn(async (_id: string) => {})
+  const starts = vi.fn(async (spec: Parameters<typeof realSubagents.startActivation>[0]) => {
+    const result = await realSubagents.startActivation(spec)
+    if (loseReceipt) throw new Error('模拟已接纳后回执丢失')
+    return result
+  })
   const bridgeContext = new Proxy(ctx, { get: (target, key, receiver) => {
     if (key === 'subagents' && legacy) return legacyFacade
+    if (key === 'subagents' && loseReceipt) return new Proxy(realSubagents, {
+      get: (service, prop) => prop === 'startActivation' ? starts : Reflect.get(service, prop),
+    })
     if (key === 'get') return (name: string) => name === 'workspaces' ? { archiveSession } : target.get(name)
     return Reflect.get(target, key, receiver)
   } })
   bridge = new HarnessConversationBridge(bridgeContext, deps)
+  const catalog = () => readDshChildren(ctx.get('sessionQuery'), parent.agent.id, new AbortController().signal)
+  return { ctx, bridge, deps, parent, worker, workers, records, run, fork, archiveSession, catalog, starts }
+}
+
+it.each([false, true])('模拟 CLI：seeds a real same-parent child and cleans up with legacy startup=%s', async (legacy) => {
+  const { ctx, bridge, deps, parent, worker, workers, records, run, fork, archiveSession } = await fixture({ legacy })
   worker.harnessConversation = await bridge.ensure(parent.agent, worker)
   const source = ctx.agents.get(SessionId(worker.harnessConversation.sessionId))!
   await source.whenIdle()
@@ -129,13 +150,16 @@ it.each([false, true])('模拟 CLI：seeds a real same-parent child and cleans u
   const ownEvents = childEvents.slice(history.seed.length)
   const selected = ownEvents.find((event) => event.type === 'model/selection')
   expect(selected?.data).toEqual({ provider: 'cliworker-native', model: `worker/${forked.id}` })
-  expect(selected!.seq).toBeLessThan(ownEvents.find((event) => event.type === 'turn/start')!.seq)
+  expect(ownEvents.some(event => event.type === 'turn/start')).toBe(false)
   expect(child.model.current()).toEqual({ provider: 'cliworker-native', model: `worker/${forked.id}` })
   const text = child.session.deriveMessages().flatMap((message) => message.content.filter((block) => block.type === 'text').map((block) => block.text))
   expect(text).toContain('模拟旧任务'); expect(text).toContain('模拟旧回复')
   expect(run).not.toHaveBeenCalled()
   expect(source.session.snapshotEvents()).toEqual(sourceEvents)
   await branch.commit()
+  const bootstrap = child.session.snapshotEvents().slice(history.seed.length).find(event => event.type === 'turn/start')
+  expect(selected!.seq).toBeLessThan(bootstrap!.seq)
+  expect(run).not.toHaveBeenCalled()
   expect(records.some((record) => record.workerId === forked.id)).toBe(true)
   // A bootstrap noop is not a new native completion and must not shift future fork cutoffs.
   const inherited = await bridge.forkHistory(forked, '', new AbortController().signal)
@@ -144,7 +168,7 @@ it.each([false, true])('模拟 CLI：seeds a real same-parent child and cleans u
   expect(archiveSession).toHaveBeenCalledWith(branch.binding.sessionId)
   expect(records.some((record) => record.workerId === forked.id)).toBe(false)
   expect(ctx.agents.get(SessionId(branch.binding.sessionId))).toBeUndefined()
-  // Simulate a failure after the seed was persisted but before cold admission.
+  // Simulate a failure after the seed was persisted but before prompt admission.
   const rejected = { ...forked, id: randomUUID(), agentName: 'rejected-fork' }
   delete rejected.harnessConversation
   workers.set(rejected.id, rejected)
@@ -159,4 +183,163 @@ it.each([false, true])('模拟 CLI：seeds a real same-parent child and cleans u
   expect(records.some((record) => record.workerId === rejected.id)).toBe(false)
   expect(source.session.snapshotEvents()).toEqual(sourceEvents)
   expect(run).not.toHaveBeenCalled()
+})
+
+async function forkFixture(limit = 8) {
+  const f = await fixture({ limit })
+  const { worker, bridge, parent, ctx } = f
+  worker.harnessConversation = await bridge.ensure(parent.agent, worker)
+  await ctx.agents.get(SessionId(worker.harnessConversation.sessionId))!.whenIdle()
+  await vi.waitFor(() => expect(ctx.subagents.capacityOf(parent.agent).running).toBe(0))
+  const signal = new AbortController().signal
+  const history = await bridge.forkHistory(worker, '', signal)
+  const child = { ...worker, id: randomUUID(), agentName: 'fork-test', conversationId: '模拟分支' }
+  delete child.harnessConversation
+  f.workers.set(child.id, child)
+  const create = (caller = signal) => bridge.createFork(parent.agent, child, history, caller)
+  const named = async () => (await f.catalog()).filter(row => 'name' in row && row.name === child.agentName)
+  return { ...f, create, child, named, signal }
+}
+
+it.each(['registration', 'cancel', 'binding'] as const)('模拟 CLI：fork %s failure releases catalog name for retry', async failure => {
+  const f = await forkFixture()
+  const controller = new AbortController()
+  const bind = f.deps.bind
+  if (failure === 'binding') f.deps.bind = async () => { throw new Error('模拟绑定失败') }
+  else f.deps.acceptedName = () => {
+    if (failure === 'cancel') controller.abort(new Error('模拟取消'))
+    else throw new Error('模拟名称登记失败')
+  }
+  if (failure === 'binding') {
+    const branch = await f.create()
+    await expect(branch.commit()).rejects.toThrow('模拟绑定失败')
+    await branch.rollback()
+  } else await expect(f.create(controller.signal)).rejects.toThrow()
+  expect(await f.named()).toEqual([])
+  expect(f.archiveSession).toHaveBeenCalledOnce()
+  expect(f.bridge.lookup(f.archiveSession.mock.calls[0]![0])).toBeUndefined()
+  f.deps.bind = bind
+  delete f.deps.acceptedName
+  const retry = await f.create()
+  await retry.commit()
+  expect(await f.named()).toMatchObject([{ id: retry.binding.sessionId, mode: 'continuable' }])
+  expect(f.run).not.toHaveBeenCalled()
+})
+
+// 真正进入 SDK 的 local reservation 及容量池，暂停在 catalog 发布之前。模型输出为模拟。
+async function pauseNative(f: Awaited<ReturnType<typeof forkFixture>>, name: string) {
+  const { ctx, parent, signal } = f
+  let release!: () => void, markReached!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const reached = new Promise<void>(resolve => { markReached = resolve })
+  const childId = SessionId(randomUUID())
+  ctx.subagents.registerProvider({
+    name: 'mock-local', continuable: true, inheritsParentContext: false,
+    capabilities: { agentOptions: true, agentPreset: false, depthLimit: false, outputSchema: false },
+  })
+  ctx.on('agent/created', async ({ agent }) => {
+    if (agent.id === childId) { markReached(); await gate }
+  }, { global: true })
+  ctx.on('llm/stream', async function* (options, next) {
+    if (options.sessionId !== childId) return yield* next()
+    yield { type: 'text-delta', index: 0, text: '模拟回复' }
+    yield { type: 'finish', reason: { kind: 'stop' } }
+  }, { global: true })
+  const native = ctx.subagents.startActivation({
+    provider: 'mock-local', name, parent: parent.agent, childId, signal, delivery: 'caller',
+    label: '模拟原生启动', prompt: [{ type: 'text', text: '模拟任务' }],
+  })
+  cleanup.push(async () => { release(); await (await native).dispose() })
+  await Promise.race([reached, native])
+  return async () => { release(); return await native }
+}
+
+it('模拟 CLI：fork capacity refusal leaves no catalog entry', async () => {
+  const f = await forkFixture(1)
+  const release = await pauseNative(f, 'other')
+  await expect(f.create()).rejects.toThrow()
+  await (await release()).dispose()
+  expect(await f.named()).toEqual([])
+  const retry = await f.create()
+  await retry.commit()
+  expect(await f.named()).toMatchObject([{ id: retry.binding.sessionId }])
+})
+
+it('模拟 CLI：fork respects an unpublished native sibling reservation', async () => {
+  const f = await forkFixture()
+  const release = await pauseNative(f, f.child.agentName)
+  const attempt = await Promise.allSettled([f.create()])
+  const native = await release()
+  expect(await f.named()).toMatchObject([{ id: native.childId }])
+  expect(attempt[0].status).toBe('rejected')
+  expect(await f.ctx.subagents.resolveName(f.parent.agent, f.child.agentName, f.signal)).toBe(native.childId)
+  expect(f.run).not.toHaveBeenCalled()
+})
+
+it.each([false, true])('模拟持久化：archives only the materialized child on binding failure, replacement=%s', async replacement => {
+  const f = await fixture({ replacement })
+  const before = structuredClone(f.records)
+  let id = ''
+  const fail = async (record: HarnessConversationRecord) => {
+    id = record.sessionId
+    throw new Error('模拟写入失败')
+  }
+  if (replacement) f.deps.replaceBinding = (_previous, next) => fail(next)
+  else f.deps.bind = fail
+  await expect(f.bridge.ensure(f.parent.agent, f.worker)).rejects.toThrow('模拟写入失败')
+  const data = await f.ctx.sessionData.open(SessionId(id), { mode: 'read' })
+  expect((await data.readEvents()).map(event => event.type)).toEqual(expect.arrayContaining(['subagent/descriptor', 'model/selection']))
+  expect(f.ctx.agents.get(SessionId(id))).toBeUndefined()
+  expect(await f.catalog()).toEqual([])
+  expect(f.records).toEqual(before)
+  expect(f.archiveSession.mock.calls).toEqual([[id]])
+})
+
+it.each([false, true])('模拟持久化：keeps accepted binding on lost receipt, replacement=%s', async replacement => {
+  const f = await fixture({ replacement, loseReceipt: true })
+  await expect(f.bridge.ensure(f.parent.agent, f.worker)).rejects.toThrow('回执未确认')
+  const [published] = await f.catalog()
+  expect(f.records).toMatchObject([{ sessionId: published!.id }])
+  expect((await f.bridge.ensure(f.parent.agent, f.worker)).sessionId).toBe(published!.id)
+  expect(f.starts).toHaveBeenCalledOnce()
+  expect(f.archiveSession).not.toHaveBeenCalled()
+})
+
+it('模拟 CLI：staged fork holds the SDK name until rollback and accepts no prompt', async () => {
+  const f = await forkFixture()
+  const branch = await f.create()
+  const { parent, signal, ctx } = f
+  expect(await f.named()).toEqual([])
+  expect(ctx.subagents.capacityOf(parent.agent).running).toBe(1)
+  ctx.subagents.registerProvider({
+    name: 'mock-contender', continuable: true, inheritsParentContext: false,
+    capabilities: { agentOptions: true, agentPreset: false, depthLimit: false, outputSchema: false },
+  })
+  await expect(ctx.subagents.startActivation({
+    name: f.child.agentName, provider: 'mock-contender', parent: parent.agent,
+    label: '模拟原生争用', prompt: [{ type: 'text', text: '模拟任务' }], delivery: 'caller', signal,
+  })).rejects.toMatchObject({ code: 'DUPLICATE_AGENT_NAME' })
+  await branch.rollback()
+  expect(ctx.subagents.capacityOf(parent.agent).running).toBe(0)
+  expect(await f.named()).toEqual([])
+  expect(f.archiveSession.mock.calls).toEqual([[branch.binding.sessionId]])
+  const retry = await f.create()
+  await retry.commit()
+  expect(await f.named()).toMatchObject([{ id: retry.binding.sessionId }])
+  expect(f.run).not.toHaveBeenCalled()
+})
+
+it('模拟 CLI：cancellation after fork binding and before Inbox admission removes the staged owner', async () => {
+  const f = await forkFixture()
+  const controller = new AbortController()
+  const branch = await f.create(controller.signal)
+  f.ctx.on('subagent/start', info => {
+    if (info.id === branch.binding.sessionId) controller.abort(new Error('模拟准入取消'))
+  }, { global: true })
+  await expect(branch.commit()).rejects.toThrow('模拟准入取消')
+  await branch.rollback()
+  expect(await f.named()).toEqual([])
+  expect(f.records.some(record => record.workerId === f.child.id)).toBe(false)
+  expect(f.archiveSession.mock.calls).toEqual([[branch.binding.sessionId]])
+  expect(f.run).not.toHaveBeenCalled()
 })
