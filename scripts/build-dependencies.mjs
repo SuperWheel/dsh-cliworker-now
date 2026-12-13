@@ -1,6 +1,6 @@
 // Select a single verified SDK graph without replacing the repository's installed links.
 import { existsSync, readFileSync, realpathSync, mkdirSync, writeFileSync } from 'node:fs'
-import { resolve, join } from 'node:path'
+import { dirname, resolve, join } from 'node:path'
 import { createRequire } from 'node:module'
 import hostTargets from './host-targets.json' with { type: 'json' }
 
@@ -67,18 +67,30 @@ export function clientBundleDefines() {
   return { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{"MODE":"production"}' }
 }
 
-/** Resolve generated Typert imports from the selected SDK, even when the entry
- * lives under a repository that still has an older installed SDK. */
+/** alwaysBundle controls externalization, not the graph used for resolution.
+ * Keep generated Typert imports and inline dependencies on the selected SDK. */
 export function selectedTypertResolver(dependencies) {
+  const { alwaysBundle } = clientBundleDependencies()
+  const required = (id) =>
+    alwaysBundle.some((pattern) => (typeof pattern === 'string' ? pattern === id : pattern.test(id)))
   return {
-    name: 'cliworker-selected-typert-sdk',
+    name: 'cliworker-selected-client-sdk',
     resolveId: {
       order: 'pre',
       handler(id) {
-        if (!/^@deepseek-ai\/dsh-typert(?:-|\/|$)/u.test(id)) return null
-        // Do not fall back to the importer/root graph if the selected SDK lacks an export.
+        // The generated self-reference lives in this build, not in the SDK.
+        if (id === 'dsh-cliworker-now/remote') return null
+        if (!required(id) && !/^@deepseek-ai\/dsh-typert(?:-|\/|$)/u.test(id)) return null
+        // pnpm exposes this transitive package only to its declaring dependency.
+        if (id === 'fuzzysort') {
+          const search = dependencies.require.resolve('@deepseek-ai/dsh-util-text-search')
+          return dependencies.require.resolve(id, { paths: [dirname(search)] })
+        }
         return dependencies.require.resolve(id)
       },
+    },
+    onLog(_level, log) {
+      if (log.code === 'UNRESOLVED_IMPORT' && required(log.exporter)) this.error(log)
     },
   }
 }

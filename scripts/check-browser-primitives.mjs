@@ -19,6 +19,97 @@ const primitiveRequire = node => ts.isCallExpression(node) && ts.isIdentifier(no
   && node.expression.text === 'require' && node.arguments.length === 1
   && ts.isStringLiteralLike(node.arguments[0]) && [primitives, primitives + '/client'].includes(node.arguments[0].text)
 
+const isId = (node, name) => node && ts.isIdentifier(node) && node.text === name
+const isMember = (node, object, key) =>
+  node && ts.isPropertyAccessExpression(node) && isId(node.expression, object) && node.name.text === key
+
+function isModuleInitializer(node) {
+  if (!ts.isObjectLiteralExpression(node) || node.properties.length !== 1) return false
+  const [field] = node.properties
+  return (
+    ts.isPropertyAssignment(field) &&
+    propertyName(field.name) === 'exports' &&
+    ts.isObjectLiteralExpression(field.initializer) &&
+    !field.initializer.properties.length
+  )
+}
+
+// Recognize the rc.1 wrapper by its permitted uses of the two bindings. Reject
+// escapes at their source instead of trying to track every possible alias.
+function factoryExports(body) {
+  const names = new Set()
+  const allowed = new Set()
+  const last = body.statements.at(-1)
+  if (!last || !ts.isReturnStatement(last) || !isMember(last.expression, 'module', 'exports'))
+    throw new Error('动态原语导出表为空或无法识别')
+  allowed.add(last.expression.expression)
+
+  let moduleDeclared = false
+  let exportsDeclared = false
+  for (const statement of body.statements) {
+    if (ts.isVariableStatement(statement)) {
+      for (const { name, initializer } of statement.declarationList.declarations) {
+        if (!ts.isIdentifier(name) || !initializer) continue
+        if (name.text === 'module' && !moduleDeclared && isModuleInitializer(initializer)) {
+          moduleDeclared = true
+          allowed.add(name)
+        } else if (
+          name.text === 'exports' &&
+          moduleDeclared &&
+          !exportsDeclared &&
+          isMember(initializer, 'module', 'exports')
+        ) {
+          exportsDeclared = true
+          allowed.add(name)
+          allowed.add(initializer.expression)
+        }
+      }
+    }
+    if (!ts.isExpressionStatement(statement) || !exportsDeclared) continue
+    const expr = statement.expression
+    if (
+      ts.isCallExpression(expr) &&
+      isMember(expr.expression, 'Object', 'defineProperty') &&
+      isMember(expr.arguments[1], 'Symbol', 'toStringTag') &&
+      isId(expr.arguments[0], 'exports')
+    ) {
+      allowed.add(expr.arguments[0])
+    }
+    if (!ts.isBinaryExpression(expr) || expr.operatorToken.kind !== ts.SyntaxKind.EqualsToken) continue
+    const { left } = expr
+    if (
+      !(ts.isPropertyAccessExpression(left) || ts.isElementAccessExpression(left)) ||
+      !isId(left.expression, 'exports')
+    )
+      continue
+    const key = ts.isPropertyAccessExpression(left) ? left.name : left.argumentExpression
+    if (ts.isElementAccessExpression(left) && !ts.isStringLiteralLike(key))
+      throw new Error('不支持动态原语导出键')
+    allowed.add(left.expression)
+    names.add(key.text)
+  }
+
+  // Nested CommonJS wrappers shadow these parameters. Closures capturing the
+  // outer bindings still need checking, including immediately invoked ones.
+  function check(node, bindings, nested = false) {
+    if (ts.isFunctionLike(node)) {
+      nested = true
+      bindings = bindings.filter((id) => !node.parameters.some((p) => isId(p.name, id)))
+      if (!bindings.length) return
+    }
+    if (!nested && ts.isReturnStatement(node) && node !== last) throw new Error('无法识别动态原语导出返回值')
+    if (ts.isIdentifier(node) && bindings.includes(node.text) && !allowed.has(node)) {
+      const parent = node.parent
+      if (!(ts.isPropertyAccessExpression(parent) || ts.isPropertyAssignment(parent)) || parent.name !== node)
+        throw new Error('不支持重置动态原语导出')
+    }
+    ts.forEachChild(node, (child) => check(child, bindings, nested))
+  }
+  check(body, ['module', 'exports'])
+  if (!names.size) throw new Error('动态原语导出表为空或无法识别')
+  return names
+}
+
 /** 只解析构建产物，不执行宿主或插件脚本。无法识别的结构不能算兼容通过。 */
 export function browserPrimitiveExports(sources) {
   const candidates = []
@@ -37,23 +128,7 @@ export function browserPrimitiveExports(sources) {
       const factory = fields.get('factory')
       if (!factory || !(ts.isArrowFunction(factory) || ts.isFunctionExpression(factory)) || !ts.isBlock(factory.body))
         throw new Error('无法识别动态原语工厂')
-      const names = new Set()
-      for (const statement of factory.body.statements) {
-        if (!ts.isExpressionStatement(statement)) continue
-        const expr = statement.expression
-        if (!ts.isBinaryExpression(expr) || expr.operatorToken.kind !== ts.SyntaxKind.EqualsToken) continue
-        if (expr.left.getText(file) === 'module.exports') throw new Error('不支持重置动态原语导出')
-        if (!(ts.isPropertyAccessExpression(expr.left) || ts.isElementAccessExpression(expr.left))
-          || !ts.isIdentifier(expr.left.expression) || expr.left.expression.text !== 'exports') continue
-        const key = ts.isPropertyAccessExpression(expr.left) ? expr.left.name
-          : ts.isStringLiteralLike(expr.left.argumentExpression) ? expr.left.argumentExpression : undefined
-        if (!key) throw new Error('不支持动态原语导出键')
-        names.add(key.text)
-      }
-      const last = factory.body.statements.at(-1)
-      if (!last || !ts.isReturnStatement(last) || last.expression?.getText(file) !== 'module.exports' || !names.size)
-        throw new Error('动态原语导出表为空或无法识别')
-      candidates.push(names)
+      candidates.push(factoryExports(factory.body))
     })
     const seeds = []
     const declarations = new Map()
