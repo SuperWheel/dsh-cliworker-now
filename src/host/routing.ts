@@ -1,6 +1,6 @@
 import type { Context } from '@deepseek-ai/cordis'
-import { assembleContextFor } from '@deepseek-ai/dsh-agent'
 import { createUserMessage, type UserMessage } from '@deepseek-ai/dsh-llm'
+import { createHarnessToolLookup } from './native-harness-executor.ts'
 import { CLI_IDS, CLI_LABELS, RETIRED_HARNESS_NOTICE, type ActiveCliId } from '../shared/types.ts'
 
 /** One source for tool normalization, natural-language hints and model guidance. */
@@ -565,6 +565,7 @@ declare module '@deepseek-ai/dsh-llm' {
 
 /** Add guidance to the accepted batch, which is sent in this very model request. */
 export function registerCliRouting(ctx: Context): () => Promise<void> {
+  const lookup = createHarnessToolLookup(ctx, 'routing')
   return ctx.effect(
     () =>
       ctx.on(
@@ -574,7 +575,6 @@ export function registerCliRouting(ctx: Context): () => Promise<void> {
           if (decision.kind !== 'enter' || signal.aborted) return decision
           const targets = invocationTargets(decision.messages)
           if (!targets) return decision
-          const scope = assembleContextFor(agent).scope
           // Sub-agents never receive native DSH dispatch guidance; their external
           // sibling dispatch keeps its own boundary below.
           const child = agent.session.header.origin === 'subagent'
@@ -583,8 +583,10 @@ export function registerCliRouting(ctx: Context): () => Promise<void> {
           const parts: string[] = []
           if (native && external && external.status !== 'resolved') parts.push(uncertainMixedHint(external))
           else {
-            if (native) parts.push(nativeHint(!!ctx.tools.get('subagent', scope)))
-            const externalVisible = !!ctx.tools.get('cliworker_start', scope)
+            const tools = await lookup(agent)
+            if (signal.aborted) return decision
+            if (native) parts.push(nativeHint(!!tools.get('subagent', agent)))
+            const externalVisible = !!tools.get('cliworker_start', agent)
             // The other half of a mixed request is reported, never silently dropped or rerouted.
             if (native && external && !externalVisible)
               parts.push(externalUnavailableHint(external))
