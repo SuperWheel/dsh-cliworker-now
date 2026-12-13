@@ -4,8 +4,13 @@ import { readNativeColdSessionState } from './native-cold-session-state.ts'
 import { readHostPlanActive } from './host-plan-state.ts'
 import { setSandboxMode } from '@deepseek-ai/dsh-sandbox-policy'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { SessionId } from '@deepseek-ai/dsh-session'
-import type { ReadonlySessionData } from '@deepseek-ai/dsh-session-data'
+import {
+  checkSessionLog,
+  interruptedTurnClosers,
+  SessionId,
+  type SessionEventInput,
+} from '@deepseek-ai/dsh-session'
+import { ArraySessionData, type ReadonlySessionData } from '@deepseek-ai/dsh-session-data'
 import { setApprovalPolicy } from '@deepseek-ai/dsh-user-approval'
 import type { ApprovalRequestEvent } from '@deepseek-ai/dsh-user-approval/types'
 import {
@@ -269,6 +274,8 @@ export async function configureColdWorkerPermission(
       const validateCurrent = () => {
         control.throwIfAborted()
         if (this.ctx.agents.get(parent.id) !== parent) throw new Error('所属主对话已关闭，未修改权限')
+        if (this.ctx.get('sessionPersistence')?.identity !== persistence.identity)
+          throw new Error('原生历史会话服务已变化，未修改权限')
         this.assertExecution(parent, true)
         const current = this.runtime.get(parent.id, worker.id)
         const record = this.harnessConversation?.lookup(sessionId)
@@ -279,10 +286,11 @@ export async function configureColdWorkerPermission(
           current.harnessConversation.parentSessionId !== parent.id ||
           record?.sessionId !== sessionId ||
           record.workerId !== worker.id ||
-          record.parentSessionId !== parent.id
+          record.parentSessionId !== parent.id ||
+          this.ctx.agents.get(sessionId)
         )
           throw new Error('CLI 子会话所属主对话不匹配，未修改权限')
-        this.assertNativeWorkerSettingsIdle(current)
+        return current
       }
       validateCurrent()
       const validateData = (data: ReadonlySessionData) => {
@@ -290,8 +298,7 @@ export async function configureColdWorkerPermission(
         if (
           data.header.origin !== 'subagent' ||
           data.header.parentSession !== parent.id ||
-          data.header.cwd !== worker.project ||
-          this.ctx.agents.get(sessionId)
+          data.header.cwd !== worker.project
         )
           throw new Error('CLI 子会话所属主对话不匹配，未修改权限')
         const state = (key: string) => {
@@ -310,40 +317,71 @@ export async function configureColdWorkerPermission(
           throw new Error('请等待原生对话结束，并发送或移除原生待发消息后再修改设置')
         return plan
       }
-      // open(write) persists interrupted-turn repairs. Inspect the non-writing
-      // snapshot first: its synthetic suffix must never be accepted as idle.
+      // A read snapshot may include synthetic interrupted-turn closers.
       const snapshot = await sessionData.open(sessionId, { mode: 'read', signal: control })
       validateData(snapshot)
       if (snapshot.persistedEventCount !== snapshot.seq)
         throw new Error('请等待原生对话结束，并发送或移除原生待发消息后再修改设置')
-      const data = await sessionData.open(sessionId, { mode: 'write', signal: control })
+      // SessionData.open(write) would persist crash repairs before we could
+      // reject a concurrent turn. Hold the raw writer through validation and publication.
+      const writer = await persistence.open(sessionId, 'write', { signal: control })
       let detach: (() => void) | undefined
       try {
-        const plan = validateData(data)
-        if (snapshot.seq !== data.seq || snapshot.header.createdAt !== data.header.createdAt)
+        const { events, eventState } = await writer.read(0, undefined, { signal: control })
+        control.throwIfAborted()
+        if (
+          snapshot.seq !== events.length ||
+          snapshot.header.createdAt !== writer.header.createdAt ||
+          snapshot.inheritedEventCount !== writer.inheritedEventCount ||
+          interruptedTurnClosers(events).length
+        )
           throw new Error('原生历史会话已变化，未修改权限')
+        const log = checkSessionLog(
+          sessionId,
+          structuredClone(writer.header),
+          events,
+          writer.inheritedEventCount,
+          eventState,
+        )
+        const data = new ArraySessionData(log, sessionData)
+        const plan = validateData(data)
         const session = sessions.prepare(data, { mode: 'restore' })
-        await data.flush()
+        // ArraySessionData is in-memory. Only the restore marker precedes
+        // entry. Live events go to this same writer via session/event.
+        if (data.seq !== snapshot.seq) {
+          const marker = await data.readEvents(snapshot.seq)
+          if (marker.length !== 1 || marker[0]?.type !== 'session/end-seed')
+            throw new Error('原生历史会话恢复事件不兼容，未修改权限')
+          validateCurrent()
+          await writer.append(marker, { signal: control })
+        }
         validateCurrent()
         detach = sessions.enter(session)
         sessions.announce(session)
-        validateCurrent()
+        const current = validateCurrent()
         const saved = this.runtime.configureWorkerPermission(parent.id, worker.id, selected, preparationId)
-        const { sandbox } = this.childPermission(parent, saved)
-        if (parent.ctx.get('sandboxPolicy')!.resolve({ session }).mode !== sandbox)
-          setSandboxMode(session, sandbox)
-        // This is the native persisted collaboration event. There is no
-        // Agent to queue a pending intent or inject a synthetic user message.
-        if (plan.active !== (saved.mode === 'plan') || plan.wanted !== null)
-          session.append('plan/mode', { active: saved.mode === 'plan' })
-        // Live events already reach this writer via the backend's session/event listener.
+        try {
+          // The SDK validates the entire batch before publishing either setting.
+          const changes: SessionEventInput[] = []
+          const { sandbox } = this.childPermission(parent, saved)
+          if (parent.ctx.get('sandboxPolicy')!.resolve({ session }).mode !== sandbox)
+            changes.push(['sandbox/mode', { mode: sandbox }])
+          if (plan.active !== (saved.mode === 'plan') || plan.wanted !== null)
+            changes.push(['plan/mode', { active: saved.mode === 'plan' }])
+          session.append(changes)
+        } catch (error) {
+          if (this.runtime.storage.workers.get(worker.id) === saved) this.runtime.storage.save(current)
+          throw error
+        }
+        // Once published, a failed durability barrier cannot prove the events
+        // were lost. Rolling back only the Worker could contradict the log.
         if (!(await sessions.flush(session))) throw new Error('原生会话权限未确认持久化')
         return saved
       } finally {
         try {
           detach?.()
         } finally {
-          await data.close()
+          await writer.close()
         }
       }
     },
