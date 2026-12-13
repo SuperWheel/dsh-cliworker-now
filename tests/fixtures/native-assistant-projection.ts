@@ -20,7 +20,7 @@ export function nativeAssistantProjection(blocks: readonly { type: 'text' | 'rea
   const dependencies: Record<string, unknown> = {
     react: React, 'react/jsx-runtime': ReactJsx, 'react-dom': ReactDom,
     '@deepseek-ai/cordis': Cordis, '@deepseek-ai/dsh-client-store': Stores,
-    '@deepseek-ai/dsh-client-ui-primitives': new Proxy({}, { get: () => () => null }),
+    '@deepseek-ai/dsh-client-ui-primitives/client': new Proxy({}, { get: () => () => null }),
   }
   let plugin: any, definition: any
   runInNewContext(readFileSync(source, 'utf8'), {

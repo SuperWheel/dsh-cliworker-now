@@ -13,5 +13,5 @@ export type HiddenTransition = (element: HTMLElement, hidden: boolean, commit: (
  * @param transition - optional caller-owned visibility operation; otherwise apply synchronously.
  * @returns ref for the stable subtree root.
  */
-export declare function useSearchableHidden(hidden: boolean, reveal: () => void, transition?: HiddenTransition): RefObject<HTMLDivElement>;
+export declare function useSearchableHidden(hidden: boolean, reveal: () => void, transition?: HiddenTransition): RefObject<HTMLDivElement | null>;
 //# sourceMappingURL=searchable-hidden.d.ts.map

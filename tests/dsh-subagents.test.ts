@@ -93,6 +93,26 @@ function fixture() {
     emit: (id: string) => events.forEach((notify) => notify(id)),
   }
 }
+it('rejects stopped catalogs and reads timing and model only at their own live cursor', async () => {
+  const f = fixture()
+  const observe = f.query.observeSession.getMockImplementation()!
+  const catalog = { registered: true, error: false, seq: 10 }
+  f.query.observeSession.mockImplementation(async (id) => {
+    const cut = await observe(id)
+    cut.projections!.meta = {
+      subagentCatalog: catalog,
+      subagentTiming: { registered: true, error: true, seq: 10 },
+      modelSelection: { registered: true, error: false, seq: 9 },
+    }
+    return cut
+  })
+  const [row] = await f.manager.list('parent', f.signal)
+  expect(row.status).toBe('unknown')
+  expect(row.model).toBeUndefined()
+  catalog.error = true
+  expect(await f.manager.list('parent', f.signal)).toEqual([])
+})
+
 it.each([
   [undefined, 'unknown'],
   [{ settledMs: 0 }, 'unknown'],

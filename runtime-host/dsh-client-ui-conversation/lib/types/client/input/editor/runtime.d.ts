@@ -1,7 +1,7 @@
 /** The Composer model's private Lexical editor, projections, and node operations. */
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store';
 import type { LexicalEditor } from 'lexical';
-import type { QuoteSummary } from '@deepseek-ai/dsh-client-ui-primitives';
+import type { QuoteSummary } from '@deepseek-ai/dsh-client-ui-primitives/client';
 import type { DraftQuote, DraftReference, ReferenceInsert } from '../../contract/draft-editor.ts';
 import type { CommandClaim } from '../../contract/input.ts';
 import type { QuoteNodeLabels } from './QuoteNode.tsx';
@@ -30,6 +30,8 @@ export declare class DraftEditorRuntime {
     /** Live lexicon subscription disposer; undefined until the controller resolves. */
     private lexiconOff;
     private lexiconSource;
+    /** Undo and redo state owned by the registered history listener. */
+    private readonly history;
     /** @param deps - model callbacks used by editor listeners and transforms. */
     constructor(deps: DraftEditorRuntimeDeps);
     /**
@@ -50,6 +52,22 @@ export declare class DraftEditorRuntime {
      */
     private applyEdit;
     /**
+     * Focus the editor and restore its stored selection. Edits made while the
+     * editor is unfocused skip the DOM selection, and Lexical begins a focus made
+     * inside a drop event or outside any event from that stale DOM selection, so
+     * an editor that was unfocused has its stored selection applied again.
+     * Called from inside an update of this editor, it focuses without restoring.
+     */
+    focus(): void;
+    /**
+     * Run a top-level edit now, or in a microtask when called from inside an
+     * update of this editor (a key command handler). Nested edits and update
+     * callbacks both run while the editor still counts as updating, so the
+     * edit's revision would not be observable when it returns.
+     * @param fn - the edit, run outside any update.
+     */
+    afterUpdate(fn: () => void): void;
+    /**
      * Reconnect decorations when the optional trigger provider changes.
      * The rescan reads the current editor and does not replace its content.
      */
@@ -63,10 +81,12 @@ export declare class DraftEditorRuntime {
     /**
      * Replace the whole draft (persisted-draft seed and programmatic writes).
      * Placeholder-sanitized; newlines split paragraphs; the caret lands at the
-     * end. Merged into history so a seed is not an undoable step of its own.
+     * end. Merged into history so a seed is not an undoable step of its own,
+     * unless `undoable` makes the replacement its own undo step.
      * @param text - the full next draft.
+     * @param undoable - record the replacement as a separate undo step.
      */
-    setDraft(text: string): void;
+    setDraft(text: string, undoable?: boolean): void;
     /**
      * Add plain text after the current draft as new paragraphs, keeping its text
      * and references; an empty draft takes the text as its whole content.
@@ -157,6 +177,12 @@ export declare class DraftEditorRuntime {
      * @param labels - localized quote controls.
      */
     restoreDraft(draft: string, occurrences: readonly DraftReference[], quotes?: readonly DraftQuote[], labels?: QuoteNodeLabels): void;
+    /**
+     * Make the current document the undo target of the next pushed step. A cut
+     * history (after a submission) has no current entry to undo to, and Lexical
+     * refuses to restore a root without a paragraph, so an empty root gains one first.
+     */
+    private keepUndoBaseline;
     /** Cut the editor's undo history after a committed clear or restoration. */
     clearHistory(): void;
 }

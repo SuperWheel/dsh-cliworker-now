@@ -1,9 +1,10 @@
+import { mountSessions, replaySession } from './fixtures/harness-sessions.ts'
 import { mountNativeTools } from './fixtures/harness-native-tools.ts'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
 import { AgentRegistry } from '@deepseek-ai/dsh-agent'
 import { LlmRuntime, type UserMessage } from '@deepseek-ai/dsh-llm'
-import { SessionStore, SessionId, Session } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { SubagentRuntime } from '@deepseek-ai/dsh-subagent'
 import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
@@ -62,7 +63,7 @@ async function fixture(initialSteering: 'ready' | 'pending' | 'unsupported' = 'u
     async admitPromptContent(content: unknown) { return content }
     fileHostPath() { return undefined }
   })
-  await ctx.plugin(SessionStore)
+  await mountSessions(ctx)
   await ctx.plugin(Projections)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(LlmRuntime)
@@ -70,7 +71,7 @@ async function fixture(initialSteering: 'ready' | 'pending' | 'unsupported' = 'u
   await mountNativeTools(ctx)
   await ctx.plugin(Persistence, { root: join(directory, 'sessions'), compression: 'none' })
   await ctx.plugin(Query)
-  await ctx.plugin(AgentLoop, { agents: [], maxParallelToolCalls: 1 })
+  await ctx.plugin(AgentLoop, { maxParallelToolCalls: 1 })
   // Newer official SubagentRuntime requires the actual working-directory
   // service; retain the older SDK fixture without inventing a service mock.
   if (SubagentRuntime.inject?.includes('workingDirectory')) {
@@ -393,11 +394,7 @@ it('waits for real cancellation cleanup, preserves queued work, and resumes it o
     reason: { kind: 'user' },
   })
   expect(f.child.session.log.filter((event) => event.type === 'tool/result')).toHaveLength(1)
-  const cold = Session.create(
-    f.child.id,
-    JSON.parse(JSON.stringify(f.child.session.log)),
-    f.child.session.header,
-  )
+  const cold = replaySession(f.child)
   expect(cold.deriveMessages().filter((message) => message.role === 'tool')).toHaveLength(1)
   await f.prompt('explicit new input')
   await vi.waitFor(() => expect(f.run).toHaveBeenCalledTimes(1))

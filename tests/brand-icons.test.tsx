@@ -1,15 +1,20 @@
 import { createElement } from 'react'
-import { create } from 'react-test-renderer'
+import { act, create } from 'react-test-renderer'
 import { expect, it, vi } from 'vitest'
 import { BrandIcon } from '../src/client/icons.tsx'
 
 vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({ IconSettingsOutlineRegular: () => null, IconCopyOutlineRegular: () => null }))
 
-const images = (cli: Parameters<typeof BrandIcon>[0]['cli']) =>
-  create(createElement(BrandIcon, { cli })).root.findAllByType('img').map(img => ({
+const images = (cli: Parameters<typeof BrandIcon>[0]['cli']) => {
+  let renderer!: ReturnType<typeof create>
+  act(() => { renderer = create(createElement(BrandIcon, { cli })) })
+  const result = renderer.root.findAllByType('img').map(img => ({
     className: img.props.className as string | undefined,
     src: String(img.props.src),
   }))
+  act(() => renderer.unmount())
+  return result
+}
 
 it('TRAE 浅色用黑线标识、深色用绿色标识，两张都不带底板且不反色', () => {
   const traecn = images('traecn')

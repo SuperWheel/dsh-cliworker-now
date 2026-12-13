@@ -4,6 +4,49 @@ import { browserPrimitiveExports, comparePrimitiveExports, requiredPrimitiveExpo
 const frontend = `const renamed = Object.freeze(Object.defineProperty({__proto__:null, Button: component, usePopover: hook}, Symbol.toStringTag, {value:'Module'}));
 const seeds = {'@deepseek-ai/dsh-client-ui-primitives':renamed};`
 
+const factory = (body: string) => `window.__ModuleLoader__.load({
+  id: '@deepseek-ai/dsh-client-ui-primitives',
+  factory: require => {
+    var module = { exports: {} };
+    var exports = module.exports;
+    ${body}
+    return module.exports;
+  }
+});`
+
+it.each([
+  'module["exports"] = {}',
+  '(module).exports = {}',
+  'const m = module; m.exports = {}',
+  'let m; m = module; m["exports"] = {}',
+  'const key = "exports"; module[key] = {}',
+  'if (enabled) module.exports = {}',
+  'module = { exports: {} }',
+  'Object.assign(module, { exports: {} })',
+  'Object.defineProperty(module, "exports", { value: {} })',
+  '(() => { module.exports = {} })()',
+  'delete module.exports',
+  'var exports = {}',
+  'var module = { exports: {} }',
+  'if (enabled) return {}',
+  'const out = exports; delete out.Button',
+  'exports = {}; exports.Label = Label',
+])('rejects unsupported factory export rebinding: %s', (replacement) => {
+  const host = factory(`exports.Button = Button; ${replacement};`)
+  const client = 'require("@deepseek-ai/dsh-client-ui-primitives").Button()'
+  expect(() => comparePrimitiveExports([host], { client })).toThrow(/原语导出/)
+})
+
+it('accepts the factory table without counting nested CommonJS modules or executing code', () => {
+  const host = factory(`
+    Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
+    function nested(module, exports) { exports.Fake = Fake; module.exports = {}; }
+    throw new Error("must not run");
+    exports.Button = Button; exports["Label"] = Label;
+  `)
+  expect([...browserPrimitiveExports([host])]).toEqual(['Button', 'Label'])
+})
+
 it('reports the missing hook that can crash the composer even though the module itself exists', () => {
   const stale = `const ui = require('@deepseek-ai/dsh-client-ui-primitives');
     function ContextMeter() { return (0, ui.useAnchoredPosition)({}); }`

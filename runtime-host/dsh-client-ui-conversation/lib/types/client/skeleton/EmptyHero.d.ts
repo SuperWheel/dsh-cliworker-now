@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from 'react';
+import type { ReactNode, Ref } from 'react';
 import type { ConversationContentProps } from '../contract/slots.ts';
 /** The owner's locale seat type, passed to hero chrome as a plain prop. */
 type HeroTranslate = ConversationContentProps['t'];
@@ -21,7 +21,7 @@ export declare function workspaceLabel(cwd: string): string;
  * @returns the chip button element.
  */
 export declare function WorkspaceChip({ buttonRef, label, menuOpen, onClick, t }: {
-    buttonRef?: RefObject<HTMLButtonElement>;
+    buttonRef?: Ref<HTMLButtonElement>;
     label?: string | undefined;
     menuOpen?: boolean;
     onClick?: () => void;
@@ -33,6 +33,8 @@ export interface HeroShellProps {
     t: HeroTranslate;
     /** Authorized renderer for the hero brand-mark slot. */
     renderSlot: ConversationContentProps['renderSlot'];
+    /** Text shown instead of the default headline and preview badge. */
+    headline?: string | undefined;
     /** Overlay content after the stack (modals). */
     children?: ReactNode;
 }
@@ -41,6 +43,6 @@ export interface HeroShellProps {
  * @param props - see {@link HeroShellProps}.
  * @returns the centered hero element tree.
  */
-export declare function HeroShell({ t, renderSlot, children }: HeroShellProps): import("react").JSX.Element;
+export declare function HeroShell({ t, renderSlot, headline, children }: HeroShellProps): import("react").JSX.Element;
 export {};
 //# sourceMappingURL=EmptyHero.d.ts.map

@@ -141,6 +141,8 @@ function fixture(permissionComponent?: ComponentType<any>, modelRegistration?: {
     sessionId,
     locked: false,
     available: false,
+    useMobile: () => false,
+    useDocumentPortal: () => React.Fragment,
     useProjection,
     useSession,
     useSessions,
@@ -265,6 +267,8 @@ it('lets the installed native PermissionSelect choose its glyph, trigger and men
   // SIMULATION: glyph/portal surfaces are test markers. The installed, unchanged
   // PermissionSelect owns glyph selection, its trigger, menu options and clicks.
   const primitives = {
+    PermissionIconWorkspaceWriteMedium: () => <svg data-native-glyph="workspace-write-trigger" />,
+    PermissionIconReadOnlyMedium: () => <svg data-native-glyph="read-only-trigger" />,
     PermissionIconWorkspaceWriteRegular: () => <svg data-native-glyph="workspace-write" />,
     PermissionIconReadOnlyRegular: () => <svg data-native-glyph="read-only" />,
     PermissionIconFullAccessRegular: () => <svg data-native-glyph="danger-full-access" />,
@@ -278,7 +282,7 @@ it('lets the installed native PermissionSelect choose its glyph, trigger and men
   expect(tree.root.findAllByType(Native)).toHaveLength(1)
   const trigger = tree.root.findByType('button')
   expect(trigger.props.className).toBe('iWlSmW_trigger')
-  expect(trigger.findAllByType(primitives.PermissionIconWorkspaceWriteRegular)).toHaveLength(1)
+  expect(trigger.findAllByType(primitives.PermissionIconWorkspaceWriteMedium)).toHaveLength(1)
   const currentMenu = () => menu.mock.calls.at(-1)![0]
   expect(currentMenu().open).toBe(false)
   await act(async () => trigger.props.onClick())
@@ -295,7 +299,7 @@ it('lets the installed native PermissionSelect choose its glyph, trigger and men
   expect(f.api.cliworker.configureWorkerPermission).toHaveBeenCalledExactlyOnceWith(
     'parent', 'worker', 'ask', expect.any(AbortSignal),
   )
-  expect(tree.root.findByType('button').findAllByType(primitives.PermissionIconReadOnlyRegular)).toHaveLength(1)
+  expect(tree.root.findByType('button').findAllByType(primitives.PermissionIconReadOnlyMedium)).toHaveLength(1)
   await act(async () => currentMenu().onSelect('workspace-write'))
   expect(f.api.cliworker.configureWorkerPermission).toHaveBeenLastCalledWith(
     'parent', 'worker', 'auto', expect.any(AbortSignal),
@@ -605,7 +609,7 @@ it.each(['read-first', 'save-first'] as const)(
 )
 
 
-/** Capture the unmodified published rc.2 ModelSelect and its real children table. */
+/** Capture the unmodified published ModelSelect and its real children table. */
 function officialModelSeat() {
   const sdk = selectBuildDependencies(resolve('.'), {})
   const requireDsh = createRequire(sdk.require.resolve('@deepseek-ai/dsh/package.json'))
@@ -614,7 +618,7 @@ function officialModelSeat() {
   const primitives = new Proxy({}, { get: (_target, name) => name === 'rankByName' ? (rows: unknown[]) => rows : icon })
   const dependencies: Record<string, unknown> = { react: React, 'react/jsx-runtime': ReactJsx,
     'react-dom': ReactDom, '@deepseek-ai/cordis': Cordis, '@deepseek-ai/dsh-client-store': Stores,
-    '@deepseek-ai/dsh-client-ui-primitives': primitives }
+    '@deepseek-ai/dsh-client-ui-primitives/client': primitives }
   let plugin: any, registration: any
   runInNewContext(readFileSync(source, 'utf8'), { window: { __ModuleLoader__: {
     load: ({ factory }: any) => { plugin = factory((id: string) => dependencies[id]) },
@@ -630,7 +634,7 @@ function officialModelSeat() {
   return registration as { component: ComponentType<any>; children: Record<string, unknown> }
 }
 
-it('preserves the official rc2 model label seat, child CLI directory and empty parent model control', async () => {
+it('preserves the official model label seat, child CLI directory and empty parent model control', async () => {
   const registration = officialModelSeat()
   const f = fixture(undefined, registration)
   const label = 'conversation.input.model.label'

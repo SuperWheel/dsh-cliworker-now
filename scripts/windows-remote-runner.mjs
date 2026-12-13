@@ -41,12 +41,19 @@ export async function acquireRunLock(root, runId) {
 }
 
 const errorText = (error) => error instanceof Error ? error.stack ?? error.message : String(error)
+/** Mirrors package.json engines.node (^24.22.3 || >=26.13.1), the DeepSeek Harness 0.3 requirement. */
+export function nodeSupported(major, minor, patch) {
+  if (major === 24) return minor > 22 || (minor === 22 && patch >= 3)
+  if (major === 26) return minor > 13 || (minor === 13 && patch >= 1)
+  return major > 26
+}
 export function stageOutcome(exitCode, signal) { return { exitCode, signal: signal ?? null, success: exitCode === 0 && !signal } }
 
 async function main() {
   if (process.platform !== 'win32') throw new Error('The remote runner requires native Windows')
   const [major, minor] = process.versions.node.split('.').map(Number)
-  if (major < 22 || (major === 22 && minor < 19)) throw new Error('Native Node >=22.19 is required')
+  const [, , patch] = process.versions.node.split('.').map(Number)
+  if (!nodeSupported(major, minor, patch)) throw new Error('Native Node ^24.22.3 || >=26.13.1 is required')
   const args = process.argv.slice(2)
   const cancel = args[0] === '--cancel'
   if (cancel) args.shift()

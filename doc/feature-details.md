@@ -127,7 +127,7 @@ dsh plugin --profile desktop add dsh-cliworker-now@latest
 <details>
 <summary>从 GitHub 源码安装或开发</summary>
 
-需要 Node.js ≥ 22.19 和可直接调用的 pnpm 11.25.0：
+需要 Node.js 24.22.3 或更高的 24.x（或 ≥ 26.13.1）和可直接调用的 pnpm 11.25.0：
 
 ```sh
 dsh plugin --profile desktop add github:SuperWheel/dsh-cliworker-now

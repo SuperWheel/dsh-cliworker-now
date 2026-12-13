@@ -11,8 +11,8 @@ import {
   IconPaperPlaneOutlineRegular,
   IconPlanOutlineRegular,
   PermissionIconFullAccessRegular,
-  rankByName,
 } from '@deepseek-ai/dsh-client-ui-primitives'
+import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
 import type {
   PopupSelectController,
   SelectOption,
@@ -225,7 +225,6 @@ export function installHarnessNativeCommands(
     popup.open(
       command,
       {
-        searchMode: command === 'model' ? 'fuzzy-label' : 'substring',
         options: async (_session, signal) => {
           popupSignal = signal
           signal.addEventListener('abort', finish, { once: true })
@@ -380,7 +379,10 @@ export function installHarnessNativeCommands(
         })),
       ]
       // Like the native menu: sections for an empty query, shared name-and-label ranking otherwise.
-      if (req.query) return rankByName(rows, req.query).map(({ section: _, ...row }) => row)
+      if (req.query)
+        return new TextSearchIndex(rows, (row) => ({ fuzzy: [row.name, row.label] }))
+          .search(req.query)
+          .map(({ section: _, ...row }) => row)
       const titles = sectionTitles(ctx)
       return (['add', 'commands'] as const).flatMap((section) =>
         rows.filter((row) => row.section === section).map((row) => ({ ...row, section: titles[section] })),

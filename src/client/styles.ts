@@ -2,6 +2,9 @@
 // Native md Button defines the 36px control height in Harness 0.2.0-rc.2.
 // Input has no size variant, so its wrapper shares that height here.
 // Conversation text uses the same host font-size preference as the main composer.
+// DSH loads ui-primitives CSS Modules dynamically. Repeat the plugin class on
+// shared elements to outrank a single module class even in body portals.
+// Modal's .header + .body needs an extra dialog ancestor for the same reason.
 export const styles = `
 .cwn-harness-conversation{--dsh-frame-leading-clearance:0px;flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
 .cwn-harness-conversation>[data-conversation-content]{flex:1;min-height:0}
@@ -11,9 +14,9 @@ export const styles = `
 .cwn-native-action-menu{max-height:calc(100vh - 170px);overflow-y:auto}
 .cwn-native-cli-model{max-width:240px;gap:6px;font-size:13px!important;font-weight:500;white-space:nowrap}.cwn-native-cli-model>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}.cwn-native-cli-model>span:last-child{color:var(--dsw-alias-label-caption);font-size:12px}
 .cwn-native-run-controls{flex:none}.cwn-native-run-controls>summary{cursor:pointer;padding:8px 12px;font-size:12px;color:var(--dsw-alias-label-secondary)}
-.cwn-legacy-history-dialog{width:min(760px,92vw);max-width:92vw}.cwn-legacy-history-content{min-height:0;max-height:80vh;overflow:auto}.cwn-legacy-history-nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;margin:12px 0}.cwn-legacy-history-rows{display:flex;flex-direction:column;gap:16px}
+.cwn-legacy-history-dialog.cwn-legacy-history-dialog{width:min(760px,92vw);max-width:92vw}.cwn-legacy-history-content{min-height:0;max-height:80vh;overflow:auto}.cwn-legacy-history-nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;margin:12px 0}.cwn-legacy-history-rows{display:flex;flex-direction:column;gap:16px}
 .cwn,.cwn-settings-dialog,.cwn-rename-dialog{--cwn-control-height:36px}
-.cwn-control-input{height:var(--cwn-control-height,36px)}
+.cwn-control-input.cwn-control-input{height:var(--cwn-control-height,36px)}
 .cwn{position:relative;--cwn-accent:var(--dsw-alias-state-business-primary);--cwn-muted:var(--dsw-alias-label-tertiary);--cwn-border:var(--dsw-alias-border-l3);display:flex;flex-direction:column;height:100%;min-height:0;overflow:hidden;container-type:inline-size}
 /* Legacy typography and control skins stop at the native Conversation boundary. */
 .cwn>:not(.cwn-harness-conversation){color:var(--dsw-alias-label-primary);font-family:inherit;font-size:var(--dsw-font-s-14-font-size);line-height:var(--dsw-font-s-14-line-height)}
@@ -97,7 +100,7 @@ export const modelPickerStyles = `
 .cwn-process-body{padding-top:12px;display:grid;gap:8px}.cwn-process-note{margin:0;font-size:var(--dsh-content-font-size-secondary,13px);color:var(--dsw-alias-label-tertiary)}.cwn-process-event{font-size:var(--dsh-content-font-size-secondary,13px)}
 .cwn-reasoning pre{font-family:inherit;color:var(--dsw-alias-label-secondary);line-height:1.7}
 
-.cwn-model-popover{width:max-content;min-width:min(240px,calc(100vw - 32px));max-width:min(420px,calc(100vw - 32px));max-height:min(360px,calc(100vh - 96px));padding:4px;color:var(--dsw-alias-label-primary);--dsw-elevation-stroke-color:var(--dsw-alias-border-l1);box-shadow:var(--dsw-elevation-prominent)}
+.cwn-model-popover.cwn-model-popover{width:max-content;min-width:min(240px,calc(100vw - 32px));max-width:min(420px,calc(100vw - 32px));max-height:min(360px,calc(100vh - 96px));padding:4px;color:var(--dsw-alias-label-primary);--dsw-elevation-stroke-color:var(--dsw-alias-border-l1);box-shadow:var(--dsw-elevation-prominent)}
 .cwn-model-popover button[role=menuitem]{min-height:34px;padding:5px 7px;font-size:13px;font-weight:400;line-height:20px;border-radius:var(--dsw-radius-md)}
 .cwn-model-cell{display:flex;align-items:center;gap:6px;width:100%;min-width:0}.cwn-model-cell>span:first-child{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cwn-model-cell-value{color:var(--dsw-alias-label-tertiary);text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:230px}
 .cwn-model-search{background:transparent!important;border:0!important;box-shadow:none!important;padding:5px 7px!important;margin:2px 0 3px;height:auto!important}.cwn-model-search input{font-size:12px!important;padding:0!important}.cwn-model-provider,.cwn-model-feedback{font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary);padding:8px}.cwn-model-feedback{max-width:280px;white-space:normal}
@@ -252,7 +255,7 @@ export const conversationInteractionStyles = `
 `
 
 export const settingsStyles = `
-.cwn-settings-dialog{width:min(800px,90vw);max-width:90vw;height:700px;max-height:100%}
+.cwn-settings-dialog.cwn-settings-dialog{width:min(800px,90vw);max-width:90vw;height:700px;max-height:100%}
 .cwn-settings-content{padding-top:4px!important;min-height:0;flex:1;overflow:hidden}
 .cwn-settings-content>div:last-child{flex:1;min-height:0}.cwn-settings-content>div:first-child{flex-shrink:0}
 .cwn-settings-layout{--cwn-settings-label-size:var(--dsw-font-s-14-font-size);--cwn-settings-label-line:22px;--cwn-settings-label-weight:400;--cwn-settings-heading-weight:500;--cwn-settings-description-size:var(--dsw-font-xxs-12-font-size);--cwn-settings-description-line:18px;--cwn-settings-description-gap:4px;--cwn-settings-control-height:36px;--cwn-settings-header-gap:8px;--cwn-settings-row-padding:16px;--cwn-settings-column-gap:24px;--cwn-settings-field-gap:16px;--cwn-settings-action-gap:8px;--cwn-settings-feedback-line:20px;--cwn-settings-border:.5px solid var(--dsw-alias-border-l2);display:grid;grid-template-columns:212px minmax(0,1fr);gap:24px;height:100%;min-height:0;font-family:var(--dsw-font-family);font-size:var(--cwn-settings-label-size);line-height:var(--cwn-settings-label-line);font-weight:var(--cwn-settings-label-weight);color:var(--dsw-alias-label-primary)}
@@ -288,8 +291,8 @@ export const settingsStyles = `
 .cwn-settings-section-head h3{font-size:var(--cwn-settings-label-size);line-height:var(--cwn-settings-label-line);font-weight:var(--cwn-settings-heading-weight);margin:0}
 .cwn-settings-form{display:flex;flex-direction:column;gap:0}.cwn-settings-form label{display:flex;flex-direction:column;gap:var(--cwn-settings-action-gap);color:var(--dsw-alias-label-secondary)}
 .cwn-settings-form .cwn-setting-row,.cwn-account-row,.cwn-cli-path-settings{padding:var(--cwn-settings-row-padding) 0}.cwn-settings-form .cwn-setting-row+.cwn-setting-row{border-top:var(--cwn-settings-border)}
-.cwn-settings-choice{display:block;width:min(240px,48%);min-width:0;flex-shrink:0}.cwn-settings-choice>button{width:100%;justify-content:space-between;gap:12px;background:var(--dsw-alias-interactive-bg-hover)}.cwn-settings-choice>button>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cwn-settings-choice-menu{width:var(--cwn-settings-choice-width,auto);min-width:0;max-width:none;max-height:300px;overflow:auto}
+.cwn-settings-choice.cwn-settings-choice{display:block;width:min(240px,48%);min-width:0;flex-shrink:0}.cwn-settings-choice>button{width:100%;justify-content:space-between;gap:12px;background:var(--dsw-alias-interactive-bg-hover)}.cwn-settings-choice>button>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cwn-settings-choice-menu.cwn-settings-choice-menu{width:var(--cwn-settings-choice-width,auto);min-width:0;max-width:none;max-height:300px;overflow:auto}
 .cwn-settings-hint,.cwn-settings-feedback,.cwn-account-summary,.cwn-account-instruction{margin:0;font-size:var(--cwn-settings-description-size,var(--dsw-font-xxs-12-font-size));line-height:var(--cwn-settings-feedback-line,20px);font-weight:var(--cwn-settings-label-weight,400);color:var(--dsw-alias-label-tertiary);overflow-wrap:anywhere}
 .cwn-account-row{display:flex;align-items:center;flex-wrap:wrap;gap:12px}.cwn-account-summary{display:flex;align-items:center;flex:1 1 max-content;min-width:0;max-width:100%;min-height:var(--cwn-settings-control-height);margin:0;color:var(--dsw-alias-label-secondary)}
 .cwn-account-status-line{display:flex;align-items:center;flex-wrap:wrap;min-width:0;max-width:100%;gap:var(--cwn-settings-action-gap);min-height:24px;font-size:var(--cwn-settings-label-size);line-height:var(--cwn-settings-label-line);font-weight:var(--cwn-settings-label-weight)}.cwn-account-login{display:inline-flex;align-items:center;gap:6px;min-width:0}.cwn-account-login:not([data-state=failed]):not([data-state=unverified]){flex-shrink:1;white-space:normal}.cwn-account-login[data-state=unverified]{overflow-wrap:anywhere}.cwn-account-login[data-state=connected]{color:var(--dsw-alias-state-success-primary)}.cwn-account-login[data-state=failed]{color:var(--dsw-alias-state-error-primary)}.cwn-account-login[data-state=disabled]{color:var(--dsw-alias-label-caption)}.cwn-account-status-dot{display:inline-block;flex-shrink:0;width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-label-caption)}.cwn-account-status-dot[data-state=connected]{background:var(--dsw-alias-state-success-primary)}.cwn-account-status-dot[data-state=failed]{background:var(--dsw-alias-state-error-primary)}.cwn-account-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary)}
@@ -368,7 +371,7 @@ export const settingsStyles = `
 .cwn-provider-control{position:relative;display:flex;min-width:0}
 .cwn-provider-input{flex:1;min-width:0;box-sizing:border-box}
 .cwn-provider-control[data-secret] .cwn-provider-input{padding-right:36px}
-.cwn-provider-reveal{position:absolute;top:4px;right:4px;width:28px;padding:0;color:var(--dsw-alias-label-secondary)}
+.cwn-provider-control .cwn-provider-reveal{position:absolute;top:4px;right:4px;width:28px;padding:0;color:var(--dsw-alias-label-secondary)}
 .cwn-provider-textarea{box-sizing:border-box;display:block;width:100%;min-height:80px;max-height:200px;margin:0;padding:6px 8px;border:0.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:14px;line-height:22px;resize:vertical;outline:none}
 .cwn-provider-textarea::placeholder{color:var(--dsw-alias-label-dimmed)}.cwn-provider-textarea:focus{border-color:var(--dsw-alias-state-business-primary)}.cwn-provider-textarea:disabled{opacity:.6}
 .cwn-provider-choice.cwn-settings-choice{width:100%}
@@ -378,7 +381,7 @@ export const settingsStyles = `
 .cwn-provider-actions{flex-wrap:wrap}.cwn-provider-actions>.cwn-provider-native{margin-right:auto}.cwn-provider-actions>button{white-space:nowrap}
 @media(prefers-reduced-motion:reduce){.cwn-login-step-mark{transition:none}}
 .cwn-account-terminal-head{margin-bottom:8px;min-height:36px}.cwn-account-terminal-head strong{font-size:12px;font-weight:500}.cwn-account-terminal-view{height:300px;min-height:200px;margin:12px 0;overflow:hidden}.cwn-account-terminal-view .xterm{height:100%}.cwn-account-terminal-view .xterm-viewport{background-color:var(--dsw-alias-bg-layer-2)!important}.cwn-account-terminal-view .xterm-helper-textarea{resize:none!important;min-height:0!important;max-height:0!important}
-.cwn-native-model-settings>p{margin:0 0 16px;color:var(--dsw-alias-label-secondary);font-size:var(--cwn-font-sm);line-height:1.6}.cwn-account-dialog{width:min(480px,90vw);max-width:90vw}.cwn-account-dialog:has(.cwn-account-terminal-view:not([hidden])){width:min(720px,90vw)}.cwn-account-dialog-content{min-height:0;overflow:auto}.cwn-account-dialog-content>:last-child{margin-top:4px}.cwn-account-dialog .cwn-account-terminal{margin:0;padding:0;border:0;background:transparent}.cwn-account-dialog .cwn-account-terminal-view{height:300px;max-height:48vh}.cwn-account-dialog .cwn-account-terminal>button,.cwn-account-dialog .cwn-account-terminal-head button{border:0!important;transition:background-color 180ms ease,color 180ms ease}.cwn-account-dialog .cwn-account-terminal>button:hover:not(:disabled),.cwn-account-dialog .cwn-account-terminal-head button:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-active)}
+.cwn-native-model-settings>p{margin:0 0 16px;color:var(--dsw-alias-label-secondary);font-size:var(--cwn-font-sm);line-height:1.6}.cwn-account-dialog.cwn-account-dialog{width:min(480px,90vw);max-width:90vw}.cwn-account-dialog:has(.cwn-account-terminal-view:not([hidden])){width:min(720px,90vw)}.cwn-account-dialog-content{min-height:0;overflow:auto}.cwn-account-dialog .cwn-account-dialog-content>:last-child{margin-top:4px}.cwn-account-dialog .cwn-account-terminal{margin:0;padding:0;border:0;background:transparent}.cwn-account-dialog .cwn-account-terminal-view{height:300px;max-height:48vh}.cwn-account-dialog .cwn-account-terminal>button,.cwn-account-dialog .cwn-account-terminal-head button{border:0!important;transition:background-color 180ms ease,color 180ms ease}.cwn-account-dialog .cwn-account-terminal>button:hover:not(:disabled),.cwn-account-dialog .cwn-account-terminal-head button:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-active)}
 /* OMP onboarding needs room for its native header and provider list. Small screens scroll the modal body. */
 .cwn-account-dialog .cwn-account-terminal[data-cli="omp"] .cwn-account-terminal-view{height:520px;max-height:none}
 @media(max-width:640px){.cwn-account-row{flex-wrap:wrap}.cwn-account-actions{margin-left:auto}.cwn-settings-content{overflow:auto}.cwn-settings-layout{--cwn-settings-column-gap:12px;grid-template-columns:clamp(112px,30vw,184px) minmax(0,1fr);gap:16px}.cwn-settings-nav-primary{padding:0 8px!important}.cwn-settings-nav button{gap:8px;min-width:0}.cwn-settings-cli-group-inner{padding-left:8px}.cwn-settings-cli-group-inner>button{padding:0 8px!important}.cwn-settings-pane{overflow:auto}.cwn-setting-description{max-width:180px}.cwn-account-terminal-view{height:240px}}
@@ -401,7 +404,7 @@ export const rolePresetStyles = `
 .cwn-role-editor-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}.cwn-role-editor-actions>.cwn-role-delete{margin-right:auto}.cwn-role-delete{background:var(--dsw-alias-state-error-primary)!important;color:#fff!important}.cwn-role-delete:hover:not(:disabled){background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 88%,#000)!important}.cwn-role-delete-confirm>button+button{margin-left:8px}
 .cwn-role-delete-confirm{padding:12px;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-interactive-bg-hover)}.cwn-role-delete-confirm p{margin:0 0 8px;font-size:var(--dsw-font-xxs-12-font-size)}
 .cwn-role-feedback{min-height:22px;margin-top:12px;font-size:var(--dsw-font-xxs-12-font-size);line-height:20px;color:var(--dsw-alias-label-tertiary);overflow-wrap:anywhere}.cwn-role-feedback[role=alert]{color:var(--dsw-alias-state-error-primary)}.cwn-role-empty{color:var(--dsw-alias-label-tertiary);font-size:var(--dsw-font-s-14-font-size)}
-.cwn-rename-dialog{width:min(420px,90vw);max-width:90vw}.cwn-rename-form>p{font-size:var(--dsw-font-xxs-12-font-size);color:var(--dsw-alias-label-tertiary);line-height:20px}
+.cwn-rename-dialog.cwn-rename-dialog{width:min(420px,90vw);max-width:90vw}.cwn-rename-form>p{font-size:var(--dsw-font-xxs-12-font-size);color:var(--dsw-alias-label-tertiary);line-height:20px}
 @media(max-width:700px){.cwn-role-grid{grid-template-columns:1fr}.cwn-roles-toolbar{flex-wrap:wrap}.cwn-roles-toolbar>span{flex-basis:100%}}
 `
 

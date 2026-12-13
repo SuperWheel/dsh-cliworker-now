@@ -1,4 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
+import type { WorkspaceSelectedHandler } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SlotCore, StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
 import { t } from './i18n.ts'
 
@@ -7,6 +8,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
     'cliworker.native.sidebar': {
       kind: 'single'
       scope: 'session'
+      inject: { readonly openWorkspace: WorkspaceSelectedHandler }
       owner: { composerPresentation?: 'default' | 'main'; commandSource?: string; childImageUploads?: boolean }
     }
   }
@@ -31,8 +33,8 @@ export function installHarnessNativeContent(ctx: Pick<Context, 'slots'>): () => 
       release = undefined
       current = undefined
       if (!next) return
-      // rc.2's official entry renders the public content factory and declares
-      // no child slots. A changed ownership contract must not be transplanted.
+      // The parent slot provides openWorkspace. Only the child registration
+      // travels with the component, which must own no slots itself.
       if (Object.keys(next.children ?? {}).length)
         throw new Error(t('Harness 原生侧栏对话入口的 Slot 合同已变更'))
       release = ctx.slots.register({

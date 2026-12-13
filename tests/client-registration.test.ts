@@ -205,6 +205,8 @@ it('preserves the native composer, queue and pending-interaction entries without
   const f = fixture()
   f.ctx.sessions = {}
   f.ctx.conversation = { blocks: {} }
+  const openWorkspace = vi.fn(async (_id: string, _adopt: () => void) => {})
+  f.ctx.uiWorkspace = { openWorkspace }
   const NativeBar = () => null
   const NativeQueue = () => null
   const NativeApproval = () => null
@@ -224,7 +226,14 @@ it('preserves the native composer, queue and pending-interaction entries without
     expect(f.core.entries(name)).toEqual(before[index])
   expect(inject).not.toHaveBeenCalled()
   expect(f.core.specDynamic('cliworker.harness.conversation')).toBeUndefined()
-  expect(f.core.entries('sidebar.right.pane.tab')[0]!.children).toEqual({ 'cliworker.native.sidebar': { kind: 'single', scope: 'session' } })
+  const children = f.core.entries('sidebar.right.pane.tab')[0]!.children
+  expect(children).toEqual({
+    'cliworker.native.sidebar': { kind: 'single', scope: 'session', inject: { openWorkspace: expect.any(Function) } },
+  })
+  const sidebar = children!['cliworker.native.sidebar']!.inject as { openWorkspace: typeof openWorkspace }
+  const adopt = vi.fn()
+  await sidebar.openWorkspace('workspace-1', adopt)
+  expect(openWorkspace).toHaveBeenCalledExactlyOnceWith('workspace-1', adopt)
   expect(f.core.factory('cliworker.native.frame')).toBeUndefined()
   expect(f.core.entries('cliworker.native.sidebar')).toHaveLength(1)
   expect(f.core.entries('cliworker.native.sidebar')[0]!.component).toBe(nativeSidebar.component)

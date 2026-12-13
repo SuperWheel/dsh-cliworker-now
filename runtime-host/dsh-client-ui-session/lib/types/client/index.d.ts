@@ -3,7 +3,7 @@ import { Service, type Context } from '@deepseek-ai/cordis';
 import type { ISessions, SessionBinding, SessionListState, SessionReference, SessionRetainInfo, SessionSnapshot, UseProjection } from '@deepseek-ai/dsh-api-session-controller/client';
 import type { SessionId } from '@deepseek-ai/dsh-session/types';
 import type { AccessEffect, RemoteEndpoint } from '@deepseek-ai/dsh-api-remote-access/client';
-import type { HostObservable, KeyedStandardSource, MaybeSnapshotSelectorHook, SlotScopeAdapter, SnapshotSelectorHook, StandardSourceBinding } from '@deepseek-ai/dsh-client-ui-slots';
+import type { HostObservable, KeyedStandardSource, MaybeSnapshotSelectorHook, SlotScopeAdapter, SnapshotSelectorHook, StandardSourceBinding } from '@deepseek-ai/dsh-client-ui-slots/client';
 /** Selector hook over the Session Controller list and current selection. */
 export type UseSessions = SnapshotSelectorHook<SessionListState>;
 /** Selector hook over one Session's lifecycle and control state. */
@@ -26,19 +26,6 @@ export interface SessionPendingInteractionMap {
 export type SessionPendingInteraction = [
     keyof SessionPendingInteractionMap
 ] extends [never] ? SessionPendingInteractionBase : SessionPendingInteractionMap[keyof SessionPendingInteractionMap];
-/** Independent UI status facts for one Session identity. */
-export interface SessionStatus {
-    /** Latest known running state; absent until a baseline or event establishes it. */
-    readonly running: boolean | undefined;
-    /** Highest-precedence domain request currently awaiting user interaction. */
-    readonly pendingInteraction: SessionPendingInteraction | undefined;
-    /** Whether an observed stop outside the main view still needs acknowledgement. */
-    readonly completionUnread: boolean;
-}
-/** Current UI status indexed by Session identity. */
-export type SessionStatusSnapshot = ReadonlyMap<SessionId, SessionStatus>;
-/** Selector hook over the unified Session UI status snapshot. */
-export type UseSessionStatus = SnapshotSelectorHook<SessionStatusSnapshot>;
 /** Selector hook for explicit or surrounding-Provider Session reference counts. */
 export interface UseSessionRetainInfo {
     /**
@@ -65,14 +52,13 @@ export interface UseSessionRetainInfo {
 }
 /** Publish one pending interaction and define how plugin teardown delegates it. */
 export type PendingInteractionPublisher<T extends SessionPendingInteractionBase> = (interaction: T, delegate: () => Promise<void>) => () => void;
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     interface SlotScopeTargetMap {
         session: SessionReference;
     }
     interface GlobalStandardProps {
         /** Session list and current selection. */
         useSessions: UseSessions;
-        useSessionStatus: UseSessionStatus;
         useSessionRetainInfo: UseSessionRetainInfo;
         /** Whether the current Peer may call `action` on one Session resource. */
         useSessionAccess: (sessionId: SessionId, action: RemoteEndpoint) => boolean;
@@ -106,8 +92,15 @@ declare module '@deepseek-ai/dsh-api-session-controller/client' {
 declare module '@deepseek-ai/cordis' {
     interface Context {
         /** Session Controller adapter and session-scoped source registry. */
-        uiSession: UiSession;
+        uiSession: UiSessionService;
     }
+}
+/**
+ * Type of `ctx.uiSession`: the {@link UiSession} service plus the sub-services other Client packages provide beneath
+ * it. A package declares its sub-service `x`, provided as the Cordis service `uiSession.x` and read as
+ * `ctx.uiSession.x`, by merging a member into this interface; Typert analysis rejects members merged into the class.
+ */
+export interface UiSessionService extends UiSession {
 }
 type SessionSourceRoster = readonly string[] | undefined;
 type SessionSourceRecord<Roster extends SessionSourceRoster, Value> = Roster extends readonly string[] ? Readonly<Record<Roster[number], Value>> : never;
@@ -138,15 +131,15 @@ export declare class UiSession extends Service {
     private readonly current;
     private readonly pendingDomains;
     private pendingSnapshot;
-    private readonly running;
-    private readonly completionUnread;
-    private statusSnapshot;
-    private readonly statusListeners;
+    private readonly pendingListeners;
     private mainRetainId;
     private disposeMainRetain;
     private active;
-    /** Root source combining running, pending-interaction, and completion-reminder facts. */
-    readonly sessionStatus: HostObservable<SessionStatusSnapshot>;
+    /**
+     * Read-only view of every Session's highest-precedence pending interaction. The snapshot keeps its
+     * reference until an effective request changes; a throwing listener is reported without stopping later listeners.
+     */
+    readonly pendingInteractions: HostObservable<ReadonlyMap<SessionId, SessionPendingInteraction>>;
     /** Renderer-facing adapter for `session` and `session-maybe` scopes. */
     readonly adapter: SlotScopeAdapter;
     /**
@@ -191,15 +184,11 @@ export declare class UiSession extends Service {
     private publishMain;
     private watchMainRetention;
     private publishPendingInteractions;
-    private observeRunning;
-    private reconcileStatus;
-    private isMain;
-    private publishStatus;
     private createMaterializedBinding;
     private materialize;
     private materializeAbsent;
 }
-/** Required Controller, renderer, Remote, and access services. */
+/** Required Controller, renderer, and access services. */
 export declare const inject: string[];
 /**
  * Install the Session root source and scoped adapter.

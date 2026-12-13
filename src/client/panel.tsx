@@ -139,7 +139,7 @@ function SessionPanel({
   const dshChild = showDsh && selectedDsh ? dsh.rows.find((row) => row.id === selectedDsh.id) ?? selectedDsh : undefined
   const visibleDsh = filterDshSubagents(dsh.rows, query, filter)
   useEffect(() => { if (!showDsh) selectDsh(undefined) }, [showDsh])
-  const seenActiveSession = useRef<string>()
+  const seenActiveSession = useRef<string>(undefined)
   useEffect(() => {
     if (!activeHarnessSessionId) { seenActiveSession.current = undefined; return }
     if (!renderHarnessConversation || seenActiveSession.current === activeHarnessSessionId) return
@@ -156,7 +156,7 @@ function SessionPanel({
   const stoppingRequest = stoppingWorkers.has(selected)
   const submissions = useMessageSubmissions(api, sessionId, snapshot, restoreDraft)
   const submittedDraft = useRef(new Map<string, string>())
-  const managementAbort = useRef<AbortController>()
+  const managementAbort = useRef<AbortController>(undefined)
   const [following, setFollowing] = useState(true)
   const alive = useRef(true),
     currentSelection = useRef(selected)
@@ -753,7 +753,7 @@ function SessionPanel({
                     <DshIcon /><strong>{DSH_GROUP_TITLE}</strong><span>{t('{count} 个 Agent', { count: visibleDsh.length })}</span><Glyph name="chevron" />
                   </button>
                   <div id={`${cliGroupId}-dsh`} className="cwn-cli-rows" data-expanded={!collapsed.dsh}
-                    aria-hidden={!!collapsed.dsh} {...(collapsed.dsh ? { inert: '' } : {})}>
+                    aria-hidden={!!collapsed.dsh} {...(collapsed.dsh ? { inert: true } : {})}>
                     <div className="cwn-cli-rows-inner">{visibleDsh.map((child) => <DshSubagentCard key={child.id}
                       child={child} collapsed={!!collapsed.dsh} busy={busy}
                       onOpen={() => { lastWorker.current = child.id; setSettings(false); select(''); selectDsh(child) }}
@@ -792,7 +792,7 @@ function SessionPanel({
                         className="cwn-cli-rows"
                         data-expanded={!collapsed[cli]}
                         aria-hidden={!!collapsed[cli]}
-                        {...(collapsed[cli] ? { inert: '' } : {})}
+                        {...(collapsed[cli] ? { inert: true } : {})}
                       >
                         <div className="cwn-cli-rows-inner">
                           {rows.map((w) => (

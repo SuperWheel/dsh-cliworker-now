@@ -22,8 +22,17 @@ type PlanProjections = { stateOf(session: Agent['session'], key: string): unknow
  */
 export function readHostPlanActive(agent: Agent, projections: () => PlanProjections | undefined): boolean {
   const service = agent.ctx.get('planMode') as PlanService | undefined
-  if (service) return !!service.get(agent).active
-  const state = projections()?.stateOf(agent.session, 'plan')
+  if (service) return service.get(agent)?.active !== false
+  // A released or stopped state can retain its last readable value. It does
+  // not authorize execution. Older hosts expose only the projection service.
+  let state: unknown
+  if (agent.session?.readonlyView) {
+    const data = agent.session.readonlyView()
+    const entry = data.getState('plan')
+    if (!entry) return false
+    if (!entry.meta.registered || entry.meta.error || entry.meta.seq !== data.seq - 1) return true
+    state = entry.value
+  } else state = projections()?.stateOf(agent.session, 'plan')
   if (state === undefined) return false
   if (
     typeof state !== 'object' ||

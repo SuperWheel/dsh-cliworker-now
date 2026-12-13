@@ -7,7 +7,7 @@ export const SCROLLBAR_HIDE_MS = 900
  * scrollbar only then; timers and the listener end with the element.
  */
 export function useScrollingMark() {
-  const release = useRef<() => void>()
+  const release = useRef<() => void>(undefined)
   return useCallback((element: HTMLElement | null) => {
     release.current?.()
     release.current = undefined

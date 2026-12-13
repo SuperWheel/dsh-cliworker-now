@@ -1,6 +1,6 @@
 /** Attachment error and limit copy owned by the conversation input flow. */
 import type { ImageAttachmentLimits } from '@deepseek-ai/dsh-attachment';
-import type { Translate } from '@deepseek-ai/dsh-client-ui-slots';
+import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client';
 import type { ConversationKey } from './locales.ts';
 /**
  * Byte count as user-facing megabytes (`10MB`, `2.5MB`).

@@ -13,16 +13,30 @@ import { ConversationViewRegistry } from './view-registry.ts';
 import { ConversationGroupRegistry } from './group-registry.ts';
 import { ConversationInteractionRegistry } from './interaction-registry.ts';
 import { UserTextRegistry } from './user-text-registry.ts';
-/** Observable faces published for one Session's Conversation assembly. */
+declare module '@deepseek-ai/dsh-api-session-controller/client' {
+    interface SessionRetainFacetMap {
+        /**
+         * Conversation assembly of the Session's event window. While a reference retains it, the binding folds the
+         * window and follows its changes; when the last such reference is released, the binding drops the fold and
+         * publishes the empty result, and retaining it again folds the current window once.
+         */
+        conversation: unknown;
+    }
+}
+/**
+ * Observable faces published for one Session's Conversation assembly. Every face follows the
+ * Session only while a reference retains the `conversation` facet.
+ */
 export interface ConversationBinding {
     readonly snapshot: ObservableSnapshot<ConversationSnapshot>;
     /**
      * Identity-stable source of the latest turn number, undefined unless its start is loaded and it remains open.
-     * Turn changes publish synchronously, including without an active View.
+     * Turn changes publish synchronously while the facet is retained, including without an active View.
      */
     readonly openTurn: ObservableSnapshot<number | undefined>;
     /**
-     * Add one selected target to the Session's monotonic active set.
+     * Add one selected target to the Session's monotonic active set; while the facet is not retained,
+     * the target's view stays empty until retention folds the window.
      * @param target - registered or subsequently registered Conversation target.
      */
     activate(target: string): void;
@@ -34,6 +48,13 @@ export interface ConversationBinding {
      * @returns identity-stable source following the target.
      */
     target<Target extends Extract<keyof ConversationViewSnapshotMap, string>>(target: Target): ObservableSnapshot<ConversationViewSnapshotMap[Target] | undefined>;
+    /**
+     * Keep the loaded rows before the Session's latest inherited `session/end-seed` marker out of the
+     * assembled window, or let them back in; `snapshot.inheritedHistoryFolded` reports whether rows are withheld.
+     * Changing the fold re-assembles the loaded window; pages loaded afterwards are not cut.
+     * @param folded - whether inherited history stays out of the window.
+     */
+    setInheritedHistoryFolded(folded: boolean): void;
 }
 /** Root service owning Conversation registries and per-Session bindings. */
 export declare class UiConversation extends Service {
@@ -62,6 +83,11 @@ export declare class UiConversation extends Service {
      * @throws if the Session is unknown or its binding is no longer current.
      */
     binding(source: SessionBinding | SessionId): ConversationBinding;
+    /**
+     * Whether a reference retains the `conversation` facet of this exact binding; a same-id
+     * replacement generation's counts do not apply to a binding that is no longer current.
+     */
+    private retainedConversation;
     /**
      * Resolve one Gateway-authorized durable image URL, cached per Session so
      * every Conversation target shares one read and one browser URL.

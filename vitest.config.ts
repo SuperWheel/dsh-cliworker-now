@@ -1,6 +1,16 @@
 import { defineConfig } from 'vitest/config'
 import ts from 'typescript'
 export default defineConfig({
+  // The package root is the empty Host row. Exercise the SDK's pure
+  // SlotCore directly without booting its browser module loader in Node.
+  resolve: {
+    alias: [
+      {
+        find: /^@deepseek-ai\/dsh-client-ui-slots$/,
+        replacement: '@deepseek-ai/dsh-client-ui-slots/src/client/index.ts',
+      },
+    ],
+  },
   plugins: [
     {
       name: 'test-host-remote-decorators',
@@ -21,5 +31,9 @@ export default defineConfig({
       },
     },
   ],
-  test: { include: ['tests/**/*.test.{ts,tsx}'], testTimeout: 15000 },
+  test: {
+    setupFiles: ['./tests/fixtures/react-act.ts'],
+    include: ['tests/**/*.test.{ts,tsx}'],
+    testTimeout: 15000,
+  },
 })

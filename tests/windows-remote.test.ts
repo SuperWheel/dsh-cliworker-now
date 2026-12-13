@@ -8,7 +8,7 @@ import {
   assertNoLinksWithin, runtimeManifestFromSnapshot,
 } from '../scripts/windows-remote-common.mjs'
 import { readConfig, verifyRemoteReport, verifyPreviewSnapshot } from '../scripts/windows-remote.mjs'
-import { acquireRunLock, isolatedEnvironment, stageOutcome } from '../scripts/windows-remote-runner.mjs'
+import { acquireRunLock, isolatedEnvironment, nodeSupported, stageOutcome } from '../scripts/windows-remote-runner.mjs'
 
 const roots: string[] = []
 // The repository's tracked runtime-host is the real packaged structure (203 manifest files plus manifest.json).
@@ -196,4 +196,11 @@ describe('Windows remote developer safety and evidence boundaries (synthetic fix
     expect(() => verifySkips([[skips[0]![0]!, 'an unexpected skip']])).toThrow('Unexpected skipped')
     expect(() => verifySkips([[skips[0]![0]!, skips[1]![1]!]])).toThrow('Unexpected skipped')
   })
+})
+
+it('requires the same native Node range as package.json engines', () => {
+  for (const [version, ok] of [
+    ['22.24.0', false], ['24.22.2', false], ['24.22.3', true], ['24.24.0', true], ['25.9.0', false],
+    ['26.13.0', false], ['26.13.1', true], ['27.0.0', true],
+  ] as const) expect(nodeSupported(...version.split('.').map(Number) as [number, number, number]), version).toBe(ok)
 })

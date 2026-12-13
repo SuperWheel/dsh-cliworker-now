@@ -105,14 +105,15 @@ it('follows nested declarers and cycles, ignores dev-only packages, and tolerate
 it('bundles the real model directory store and its engine while preserving host singleton imports', async () => {
   const selected = selectBuildDependencies(root, {})
   const { build } = await import(pathToFileURL(selected.require.resolve('tsdown')).href)
-  const singletons = ['react', 'react-dom', 'react/jsx-runtime', '@deepseek-ai/cordis', '@deepseek-ai/dsh-client-ui-primitives']
-  const localPackages = ['@deepseek-ai/dsh-client-store', 'zustand', 'immer']
+  const singletons = ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', '@deepseek-ai/cordis', '@deepseek-ai/dsh-client-ui-primitives']
+  const localPackages = ['@deepseek-ai/dsh-client-store', 'zustand', 'immer', '@deepseek-ai/dsh-util-text-search', 'fuzzysort']
   mkdirSync(join(root, '.test-data'), { recursive: true })
   const directory = realpathSync.native(mkdtempSync(join(root, '.test-data/market-peer-bundle-')))
   temporary.push(directory)
   const entry = join(directory, 'entry.mjs')
   writeFileSync(entry, [
     `export * from ${JSON.stringify(pathToFileURL(join(root, 'src/client/native-cli-model-directory.ts')).href)}`,
+    'export { TextSearchIndex } from "@deepseek-ai/dsh-util-text-search"',
     ...singletons.map((name, index) => `export * as singleton${index} from ${JSON.stringify(name)}`),
   ].join('\n'))
   let emitted = '', imports: string[] = [], modules: string[] = []

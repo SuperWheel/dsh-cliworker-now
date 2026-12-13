@@ -264,7 +264,7 @@ Config (local private JSON; all fields required):
 Builds an isolated Mac preview, transfers allowlisted source and that package,
 runs frozen native dependencies, typecheck, the Windows CI files and Host load.
 Evidence: .test-data/windows-remote/runs/<id>. No model calls or Desktop changes.
-Requires pnpm and system ssh/scp on Mac, native Node >=22.19 and Windows tar.
+Requires pnpm and system ssh/scp on Mac, native Node ^24.22.3 || >=26.13.1 and Windows tar.
 Verify the Windows SSH fingerprint before creating knownHosts. Never paste keys into config.`)
     return
   }

@@ -1,10 +1,13 @@
 import { hostServiceFixture } from './fixtures/host-service.ts'
 import { mountNativeTools } from './fixtures/harness-native-tools.ts'
+import { realpathSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { agentEvents, assembleContextFor, type Agent } from '@deepseek-ai/dsh-agent'
 import { createUserMessage, type UserMessage } from '@deepseek-ai/dsh-llm'
-import { SystemPrompt, renderPrompt } from '@deepseek-ai/dsh-system-prompt'
+import { renderPrompt } from '@deepseek-ai/dsh-system-prompt'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { createScope } from '@deepseek-ai/dsh-scope'
 import { CLI_IDS } from '../src/shared/types.ts'
@@ -203,11 +206,10 @@ describe('explicit requests from this human step', () => {
 async function fixture() {
   const ctx = new Context()
   cleanup.push(() => ctx.fiber.dispose())
-  await ctx.plugin(SystemPrompt, { includeHarnessIdentity: false })
   await mountNativeTools(ctx)
   const agent = {
     id: 'synthetic-parent',
-    session: { header: { cwd: '/synthetic/project' } },
+    session: { header: { cwd: '/synthetic/project' }, seq: 0, inheritedEventCount: 0, snapshotEvents: () => [] },
     ctx: {
       get: (name: string) =>
         name === 'sandboxPolicy' ? { resolve: () => ({ mode: 'workspace-write' }) } : undefined,
@@ -453,7 +455,7 @@ describe('native prompt/tool integration', () => {
     const child = {
       ...f.agent,
       id: 'synthetic-child',
-      session: { header: { origin: 'subagent' } },
+      session: { header: { origin: 'subagent' }, seq: 0, inheritedEventCount: 0, snapshotEvents: () => [] },
     } as unknown as Agent
     expect((await f.request(messages, child)).text).toContain('cliworker_start')
   })
@@ -517,7 +519,7 @@ describe('native prompt/tool integration', () => {
     await expect(f.start('agy')).rejects.toThrow('role cancelled')
     expect(f.launch).not.toHaveBeenCalled()
     for (const target of [
-      { ...f.agent, session: { header: { origin: 'subagent' } } },
+      { ...f.agent, session: { header: { origin: 'subagent' }, seq: 0, inheritedEventCount: 0, snapshotEvents: () => [] } },
       {
         ...f.agent,
         ctx: { get: (name: string) => (name === 'planMode' ? { get: () => ({ active: true }) } : undefined) },
@@ -736,6 +738,44 @@ describe('native DSH dispatch from this human step', () => {
     expect(f.launch).not.toHaveBeenCalled()
   })
 
+  it('routes mixed and external requests through live PTC bindings and honors scoped denials', async () => {
+    const f = await fixture()
+    f.exposeSubagent()
+    const runtime = createRequire(
+      realpathSync(new URL('../node_modules/@deepseek-ai/dsh/package.json', import.meta.url)),
+    )
+    const { PtcToolRegistry } = await import(
+      pathToFileURL(runtime.resolve('@deepseek-ai/dsh-tool-registry-ptc')).href
+    )
+    const scope = createScope(f.ctx, f.agent)
+    cleanup.push(() => scope.dispose())
+    const root = new PtcToolRegistry(f.ctx, {
+      name: 'run_code',
+      runtime: { language: 'typescript', run: vi.fn() },
+    })
+    await scope.ctx.inject(['tools'], (ctx) => ctx.tools.setRoot(root))
+    expect(f.ctx.tools.getAll(f.agent).map((tool) => tool.name)).toEqual(['run_code'])
+    expect(root.bindings(f.agent).map((tool: { name: string }) => tool.name)).toEqual(
+      expect.arrayContaining(['subagent', 'cliworker_start']),
+    )
+    const mixed = () => f.request([user('调用 dsh 和 codex 分别审查这个模块')])
+    const both = await mixed()
+    expect.soft(both.text).toContain('直接调用 DSH 原生工具 subagent')
+    expect.soft(both.text).toContain('必须显式传入 cli="codex"')
+    expect.soft(both.text).not.toMatch(/没有原生子 Agent 工具|看不到 CLI Worker 的派遣入口/)
+    expect
+      .soft((await f.request([user('调用 codex 审查这个模块')])).text)
+      .toContain('必须显式传入 cli="codex"')
+
+    await scope.ctx.inject(['tools'], (ctx) => ctx.tools.restrict({ deny: ['subagent'] }))
+    const restricted = await mixed()
+    expect(restricted.text).toContain('没有原生子 Agent 工具')
+    expect.soft(restricted.text).toContain('必须显式传入 cli="codex"')
+    await scope.ctx.inject(['tools'], (ctx) => ctx.tools.restrict({ deny: ['cliworker_start'] }))
+    expect((await mixed()).text).toContain('看不到 CLI Worker 的派遣入口')
+    expect(f.ctx.tools.getAll(f.agent).map((tool) => tool.name)).toEqual(['run_code'])
+  })
+
   it('routes DSH and Codex tasks separately and keeps Codex selection, also when one entry is missing', async () => {
     const f = await fixture()
     const missing = await f.request([user('调用 dsh 和 codex 分别审查这个模块')])
@@ -793,7 +833,7 @@ describe('native DSH dispatch from this human step', () => {
     const child = {
       ...f.agent,
       id: 'synthetic-child',
-      session: { header: { origin: 'subagent' } },
+      session: { header: { origin: 'subagent' }, seq: 0, inheritedEventCount: 0, snapshotEvents: () => [] },
     } as unknown as Agent
     const childRequest = await f.request(request, child)
     expect(childRequest.decision).toEqual({ kind: 'enter', messages: request })

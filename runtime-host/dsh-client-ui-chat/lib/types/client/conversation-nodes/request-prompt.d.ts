@@ -1,11 +1,15 @@
 import type { Context } from '@deepseek-ai/cordis';
-import type { ConversationNodeDefinition, RequestPromptInspector, SystemPromptState, SystemPromptInspector } from '@deepseek-ai/dsh-client-ui-conversation/client';
+import type { ConversationNodeDefinition, RequestPromptInspector, SystemMessageSections, SystemPromptState, SystemPromptInspector } from '@deepseek-ai/dsh-client-ui-conversation/client';
 declare module '../contract/chat-nodes.ts' {
     interface ChatNodeDataMap {
-        /** Complete system prompt rendered for one model request, or an in-history prompt update at its own position. */
+        /**
+         * Complete system prompt rendered for one model request, or an in-history prompt update at its own position.
+         * `message` splits an update by the sources it names when the event carries section metadata.
+         */
         'system-prompt': {
             readonly text: string;
             readonly update?: true;
+            readonly message?: SystemMessageSections;
         };
     }
 }
@@ -20,7 +24,8 @@ interface RequestPromptState extends ReturnType<RequestPromptInspector> {
  * `system/message` event on the Chat target so the unknown-surface fallback
  * never renders the prompt as a transcript row. Each nonempty append owns a
  * prompt card, even without a loaded request header. Initial cards precede
- * their step's input; in-history updates stay at their own positions. The
+ * their step's input; in-history updates stay at their own positions, and one
+ * carrying section metadata is the only prompt card Chat shows. The
  * request-prompt Definition owns replacement and later-series cards. Positional
  * replacements advance the effective prompt without changing historical cards.
  * A published node becomes `hidden` under the same key while a prepended replacement

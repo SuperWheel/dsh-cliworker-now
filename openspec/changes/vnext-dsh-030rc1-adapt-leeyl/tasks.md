@@ -1,0 +1,77 @@
+# Tasks
+
+## 1. SDK 来源、差异与工具链 〔后端｜4h〕
+
+- [x] 1.1 建立独立 worktree 与验收目录，固定两个官方 tag、npm 发布时间和本机 Desktop 版本。
+  - 实施 worktree 为 `/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/worktrees/2026-12-13-dsh-030rc1-adapt`，分支 `dsh-030rc1-adapt`，基于 main `60bd28c8`。
+  - 验收目录为 `/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-12-13-dsh-030rc1-adapt`（0700）。
+  - `dsh-v0.3.0-rc.1` 为 `bb6cdc38265d7e445b9ae6e18ff025cc918a9b87`，是 `dsh-v0.2.2-rc.5`（`9c2670d3…`）的后代。Desktop Info.plist 为 0.3.0-rc.1，自带 Node 24.22.3。
+- [x] 1.2 逐包比较两版 npm 产物与官方升级指南，判定插件需适配项。
+  - 报告 `sdk-compare/report.md`（SHA-256 `b6e55dc1…ebadc79`），80 个 tarball SHA-512 与 registry 一致；78 条升级指南判定为 11 P0、3 P1、16 回归、48 无需改动。主会话抽查 `prepareContinuable`、`rankByName`、`setExecutor`、`searchMode` 在新 tag 源码中均已移除，ui-slots 类型入口改为 `lib/types/client/index.d.ts`。
+- [x] 1.3 准备 Node 24 工具链。
+  - 用户批准后 Homebrew 安装 `node@24` 24.24.0（keg-only）。安装连带升级 simdjson，默认 node@22 一度无法启动，升级到 22.24.0 后恢复。
+
+## 2. 插件源码与依赖升级 〔后端｜12h｜前置 1〕
+
+- [x] 2.1 记录升级前 typecheck、lint 与全量 Vitest 基线。
+  - 基线 HEAD `60bd28c8`。Node 22.24.0 与 Node 24.24.0 全量 Vitest 均为 374 文件通过、4 跳过；9,269 项通过、15 跳过、0 失败（369.22 秒 / 317.92 秒），隔离 HOME、`KIMI_CODE_NO_AUTO_UPDATE=1`、`--maxWorkers=2`。
+  - 基线正式 typecheck 已因 worktree 缺生成的 `dsh-cliworker-now/remote` 声明报 Client 13 条错误；lint 0 error / 332 warning。
+- [x] 2.2 DSH 开发依赖锁定 0.3.0-rc.1，同步 Cordis、React、workspace 发布期限例外与锁文件，核对非 DSH 包集合变化。
+  - 提交 `a9ffffa0`。48 个 `@deepseek-ai/dsh*` 精确锁 0.3.0-rc.1（原 39 项升级，新增 `dsh-api-settings-controller`、`dsh-client-config`、`dsh-client-ui-layout`、`dsh-permission-presets` 等 9 项）。Cordis `~4.2.0`，React / DOM / test-renderer `^19.3.1`，类型 `~19.3`，Schemastery 3.20.0。
+  - 锁文件 1,037 → 1,100 项，DSH 332 → 384，非 DSH 705 → 716；非 DSH 增删均可追溯到 SDK、Cordis、React、Schemastery、Zustand 链，记录在 `sdk-logs/lock-parents.log`。workspace 发布期限例外 391 项。`pnpm peers check` 无问题，冻结安装通过。
+  - 插件 `engines.node` 暂保留 `>=22.19.0`，CI 仍为 Node 22，待集成时决定。
+- [x] 2.3 迁移根工具注册表、执行管道、命令弹窗与模型目录导入。
+  - `agent-name-tools`、`service-harness`、`native-harness-executor`、`harness-observed-tools`、`harness-conversation-stream`、`harness-native-commands`（改用 `TextSearchIndex`）、`native-cli-model-directory`。逐文件 SDK 证据在 `sdk-logs/file-evidence.log`。
+- [x] 2.4 重新设计可续聊子 Agent 的绑定、回滚与 fork seed，冷会话写权限改走 SessionData 写租约。
+  - 子 Agent：provider 声明 `continuable: true`，在 `agent/created` 生命周期内校验授权后绑定；失败回滚；Worker fork 用 `sessionData.create` 写入 seed 与 `inheritedEventCount`。旧 `prepareContinuable` 仅在无 SessionData 的旧接口保留。
+  - 冷会话：`open(read)` 预检 → `open(write)` 复检 → `prepare(restore)` → flush/enter/announce → detach/close。
+  - Codex 独立审查（gpt-6.3-astra high，只读，用已安装 SDK 复现）对 `a9ffffa0` 提出 6 条：P1 缺 0.3.0-rc.1 构建目标（并入任务 3）；P1 PTC 根下回执检查抛错并连带停止 Worker（主会话核对 `harness-observed-tools.ts:161-165` 属实）；P1 fork 准入失败残留只追加的 catalog 条目；P1 fork 名称未覆盖原生 `startLocal()` 在途预留，可出现同名兄弟；P2 `agent/created` 内绑定失败时普通与替换子 Agent 未归档；P2 PTC 嵌套调用下改名后 `send_message` 无法按新名解析。
+  - 修复分两路并行：分支 `fix-030-ptc-receipts`（worktree `…/worktrees/2026-12-13-dsh-030rc1-fix-ptc`）修 PTC 两条；分支 `fix-030-child-lifecycle`（worktree `…/worktrees/2026-12-13-dsh-030rc1-fix-children`）修子 Agent 三条。审查未覆盖 `service-permissions.ts` 与 React 19 迁移，集成后再审一次。
+  - PTC 两条：提交 `6b995d01`（5 文件），回执不可直接调用时改为只读会话记录，不执行原工具或 `run_code`、不停止 Worker；嵌套调用按准入阶段的定义与执行上下文校验改名。回归测试修复前失败（`stop()` 被调用 1 次；新名 `send_message` 失败），修复后通过；相关 9 文件 Node 22/24 均 219 通过。合并为 `b4e3ad12`。
+  - 子 Agent 三条：提交 `ad6c1e30`（`harness-conversation.ts` 与 `worker-fork-official.test.ts`），fork 改走 SDK `SubagentManager.startLocal()`／`startActivation`，名称预留、容量与 catalog 提交由 SDK 统一处理；同父 Worker seed 通过限定到该次调用与子 id 的临时 Cordis `internal/get` 扩展提供给 `AgentRegistry.create`；`session/created` 跟踪新物化子会话，准入前失败时归档普通与替换子 Agent，接收回执丢失时保留已接受绑定。修复前 8 项失败，修复后 `worker-fork-official` 13/13；四个指定文件 Node 22/24 均 76/76。合并为 `c577960f`。
+  - 合并后在集成分支（含 0.3.0-rc.1 目标表）重跑 5 个相关文件：89 通过、1 跳过。
+  - 残留风险：临时 Cordis 扩展依赖 SDK 当前 `agents.create` 调用方解析路径，SDK 改动后会拒绝启动 fork 而非静默出错；已存在的孤儿 catalog 条目因 SDK 只追加无法清理；持久化后端在 `session/created` 前异步取消的极早窗口与真实 Workspace 归档失败需宿主实测。
+  - 集成分支复审（`cf4be2b7` 对 main，Codex gpt-6.3-astra high 只读）：临时 Cordis `internal/get` 扩展未见跨调用泄漏；四包来源、浏览器导出与差异空白检查通过。新发现 4 条 P1、5 条 P2，均附真实 SDK 复现：fork 继承历史截点中未消费的排队消息致重复执行、fork 初始化失败后 `dispose()` 永久等待、已确认初始化失败被当作回执丢失、flush 后 announce 前取消不归档（`harness-conversation.ts`）；PTC 根下 `routing.ts` 误注入「无子 Agent／无派遣入口」提示、`service-harness.ts` 工具桥丢失已授权工具与 `cliworker_*`；无关 `tools/change` 使进行中 PTC 改名失效（`agent-name-tools.ts`）；只读回执早于先行正文写入（`harness-conversation-stream.ts`）；冷会话权限 read 预检与写租约之间的恢复写入（`service-permissions.ts`）。按文件分四路并行修复：`fix2-030-fork`、`fix2-030-ptc-scope`、`fix2-030-ptc-receipt`、`fix2-030-cold-perm`（worktree `…/test/worktrees/2026-12-14-dsh-030rc1-*`，基于 `81193df5`）。React 19、`TextSearchIndex`、`openWorkspace` 注入与构建脚本未单独给出结论。
+  - 客户端与构建脚本补充复审（`5ce51ba0`）：React 19 迁移、StrictMode 下订阅关闭、`ctx[Context.root]` 原地重挂（真实 Cordis 探测）、`TextSearchIndex` 排序、`openWorkspace` 注入、样式选择器、主题 token、HTML 处理与导入边界均无问题；运行时资源 256 文件校验通过、246 个继承资源与 SDK 逐字节一致。新发现 P2（隔离构建时 `@deepseek-ai/dsh-util-text-search` 未从所选依赖图解析、被当外部依赖）与 P3（原语检查器漏认 `module["exports"]` 等价重绑定），分支 `fix2-030-build-scripts`（基于 `5ce51ba0`）修复。
+  - 冷会话权限：提交 `75cb9426`（合并 `0fedc70f`）。SDK `open(write)` 无关闭自动恢复的选项（`dsh-session-data/data.ts:353-358`），改为经公开 `sessionPersistence.open(id,'write')` 取排他租约，在租约内校验原始事件、会话身份、继承边界与投影后再 `prepare(restore)`，两条权限事件一次批量发布，失败按归属回滚 Worker 设置，所有出口释放 Session 与租约。真实 JSONL 后端回归修复前事件 1→2（多出 `turn/end: interrupted`），修复后拒绝时事件不变；SQLite 后端同样通过。权限相关 9 文件 Node 24/22 均 216 通过；合并后集成分支 5 个权限文件 82 通过。残留：Worker 文件与事件日志跨存储无法原子提交，发布后 flush 失败时返回失败并保留 Worker 选择。
+  - Node 版本（2026-12-14 用户决定改为 Node 24）：提交 `3a702e11`，`engines.node` 改为 `^24.22.3 || >=26.13.1`，Linux/Windows CI 改 Node 24，Windows 远程测试守卫 `nodeSupported` 同步并补边界测试，README 与使用、功能、设计、发布模板文档同步；`windows-remote`、`build-dependencies` 测试 46 通过。Windows 测试机原生 Node 需 24.22.3+ 才能运行远程测试；12-14 只读核对该机为 `v24.15.0`（`C:\Program Files\nodejs`），远程测试守卫会拒绝，待升级。Desktop 自带 Node，不受影响。
+  - Worker fork 四条：提交 `e2874c53`（合并 `5522904a`）。新子会话首次投递前 `inbox.clear()` 并持久化，避免继承截点里的排队消息重放；初始化消息未被消费时响应调用方取消与桥接关闭、主动结束并等待对应 activation；已确认初始化失败经 `child.initializationError` 暴露、保留绑定与 catalog，引导成功后回执丢失不标记失败；准入失败时经 `sessionPersistence.stat()` 核验子 ID、父会话、来源与种子标记后归档（异父记录不归档）。真实 SDK 回归修复前 6 项失败，修复后 8 项新增全过；9 个关联文件 Node 24/22 均 208 通过、1 跳过。外层接入由主会话补提交 `252d4e20`：`forkWorkerConversation` 在 commit 后读取 `initializationError`，在回滚路径之外抛出带 cause 的错误，Worker 与 catalog 保留、不调用 `rollback`／`remove`；fork 相关 7 文件 163 通过、1 跳过。
+  - PTC 改名与回执顺序：提交 `0be4dad1`（合并 `5aa7fc49`）。改名准入改为按调用者用独立作用域 `NativeToolRegistry` 实时核验本次调用的原工具定义，无关注册不再失效，绑定撤销或替换时仍拒绝；只读回执先提交已 yield 正文，再按块索引投影工具记录与后续内容，不向 AgentLoop 提交可执行调用。修复前别名 1 例、顺序 2 例失败；修复后 12 文件 Node 24/22 均 375 通过。
+  - PTC 作用域：提交 `f1bf0578`（合并 `974ed981`）。`routing.ts` 按当前 Agent 实时注册定义判断 `subagent`／`cliworker_start` 可见性；工具桥经公开 `createScope()`、`setRoot()`、`ToolEntries.get()`、`resolveAll()` 取作用域内定义，执行走 `ToolExecutionPipeline`／`executeToolBatch()`，保留策略、审批与撤销检查，不放行 `run_code`。真实 `PtcToolRegistry` 回归修复前失败（错误派遣提示、空工具目录、已授权工具不执行），修复后 16 文件 Node 24/22 均 554 通过、1 跳过。残留：SDK 未公开当前 PTC 根实例，依赖 rc.1 的注册表包含与卸载保留约定。
+  - 三路合并后集成分支 routing、工具桥、改名、fork 相关文件重跑均通过（153／125／163 项）。各修复 worktree 与分支已删除。
+- [ ] 2.5 React 19 类型与运行时迁移，修复 Typert 暂存，适配 `overlayPaths` 预检与 projections 停止状态。
+  - 代码已在 `a9ffffa0`：30 处零参 `useRef`、7 处 `inert`、`root-recovery` 改 `ctx[Context.root]`、Typert 暂存排除 `dsh-exec-host/daemon.js`（独立声明检查在两版 Node 下生成 83 个方法）、`host-extension-guard` 按 profile → home → overlay 顺序。待四包与目标表落地后正式验证。
+- [ ] 2.6 Node 22 与 Node 24 下 typecheck、lint 0 error、全量 Vitest 无新增失败。
+  - 提交后：lint 0 error / 332 warning，与基线逐条相同；独立 tsc Host 0 / Client 13，与基线相同。正式 typecheck 与 11 个测试文件因缺 0.3.0-rc.1 目标表与 ui-chat 新随包资源受阻（任务 3）。另有若干模拟 CLI 用例在高负载全量运行中失败、单跑通过，需在集成后复测。
+
+## 3. 随包四包与构建目标 〔前端｜8h｜前置 1〕
+
+- [x] 3.1 在 0.3.0-rc.1 源码上迁移四包补丁，解决冲突并做语义审查，四包官方 typecheck、构建、包内测试与基线对照。
+  - 按包三路并行（各用 gpt-6.3-astra high 与独立源码 worktree，目录 `…/2026-12-13-dsh-030rc1-adapt/patch-migration/`）：ui-subagent + ui-session 12 文件 16 处冲突，补丁 `e078d025…`；ui-conversation 15 文件 8 处，`200355b7…`；ui-chat 24 文件 2 处，`ff9dfad6…`。主会话逐份核对补丁与各 worktree 暂存区导出逐字节一致、只含本包文件，合并 51 文件后在干净 `bb6cdc38` 上 `git apply --index` 与空白检查通过。
+  - 四包合并验证（Node 24.24.0、pnpm 11.28.5 冻结离线安装）：官方 typecheck 5/5、build:check 2/2、四包构建通过、未解析导入 0；包内 Vitest 137 文件 2,391/2,391（基线 2,248，新增 143），逐条对照无基线用例丢失。重新生成 `docs/subsystems/slots.i18n.yaml` 后最终补丁 52 文件，SHA-256 `91ef32314afe845adfb69f35ce297709568f457c7f881594913c3759677fd9e3`。ui-chat 运行状态图片与官方 npm 包逐字节一致。明细见 `patch-migration/out/COMBINED.md`。
+- [ ] 3.2 新增 `host-extensions/dsh-0.3.0-rc.1/` 与 0.3.0-rc.1 构建目标，设为 `vendorDefault`，适配构建脚本与 `check-browser-primitives.mjs`，更新 `runtime-host/` 及 manifest。
+  - 已在 worktree 套用 `plugin-side.final.diff`（12 文件，`0a660079…`）、`runtime-files.diff`（142 文件，`f9a8da90…`）与 `plugin-side.overlap.diff`（3 文件，`403cd740…`，`openWorkspace` 注入经模拟探针确认必要）。`host-extensions/dsh-0.3.0-rc.1/source.patch`、`runtime-host/source.patch` 与最终补丁 SHA 一致；`vendorDefault` 为 0.3.0-rc.1，manifest 上游为 `dsh-v0.3.0-rc.1` / `bb6cdc38`。`host-runtime-package.test.ts` 的上游身份期望改为 0.3.0-rc.1。
+  - 原先因缺目标表失败的 8 个文件重跑（Node 24）：修正期望前 70/71，唯一失败为该测试写死的旧版本号。构建与正式 typecheck 待复核。
+
+## 4. 构建与宿主验收 〔测试｜8h｜前置 2,3〕
+
+- [ ] 4.1 `pnpm build:preview` 隔离构建，隔离 `DSH_HOME` 启动 0.3.0-rc.1 Web 宿主，核对四包唯一来源、主界面、CLI Worker 面板与设置。
+  - 第一轮（集成提交 `1024ee66`，修复分支合并前）：Node 24 下 `build:preview`、`build`、正式 `typecheck` 均退出 0（`Host/Client typecheck passed against DSH 0.3.0-rc.1`），lint 0 error / 332 warning 与基线相同。预览包 `dsh-cliworker-now-0.9.5.tgz` SHA-256 `fca56335…53ab7`。验收目录 `web-isolated/`（临时 `HOME`、`DSH_HOME` 均 0700），Desktop 自带 `dsh --version` 0.3.0-rc.1，`plugin --profile web add --save-exact` 退出 0；`--profile web --no-open --host 127.0.0.1 --port 0` 启动，Host 日志仅地址行与 Electron codesign 提示，无插件报错。
+  - 内置浏览器：主界面、右侧栏 CLI Worker 入口与面板（空态）、「CLI Worker 设置」与 CLI 连接列表可渲染，控制台无错误。已装 `cordis.patch.yml` 停用官方四包并以 `./runtime-host/dsh-client-ui-*/lib/index.js` 插入；页面合包含 ui-conversation 补丁词条 `context.availability.awaiting-data` 与 ui-chat 补丁词条 `chat.external.*`（77 处）。
+  - 发现回归：设置弹窗只有 380px 宽，内容栏被挤成一字一行。官方 Modal `.dialog{width:min(380px,100%)}` 两版相同；0.3.0 动态加载客户端包后官方样式表（styleSheets[30]）晚于插件样式（[2]），同优先级规则覆盖插件 `.cwn-settings-dialog` 宽度。分支 `fix-030-style-order`（worktree `…/2026-12-13-dsh-030rc1-fix-style`）系统排查修复。
+  - 样式修复：提交 `33df856e`（合并 `90c3a454`），排查出 13 条受加载顺序影响的插件覆盖（设置、账号、改名、旧历史弹窗宽度与正文间距，输入框高度，设置选择菜单与模型弹层尺寸，密钥显示按钮，「已删除」按下态），改为重复类或加插件祖先限定提高优先级，未新增 `!important`、未改数值。jsdom 级联测试在旧代码「官方后加载」顺序下 18 处断言失败、修复后两种顺序均通过，但 jsdom 不是插件依赖、常规运行会跳过；主会话补一组始终运行的优先级守卫（`cf4be2b7`），临时把设置弹窗改回单类时守卫失败、恢复后通过。
+  - 同提交修复 `scripts/windows-remote-common.mjs` 白名单：0.3.0 四包新增 `locale/*.json`（4 包 × 8 语言 = 32 文件）被拒，导致 `windows-remote.test.ts` 4 项失败；修复后该文件通过。
+  - 三个修复分支合并后删除 worktree 与本地分支；各分支 worktree 内未提交的 `.test-data/` 运行日志随之删除，其结论保留在本清单。
+  - 宿主会话目录引用了用户已有的 `~/Documents/deepseek-harness/default-workspace`（2026-10 创建，最后修改 10-22，本次未写入），会话仅存于隔离 `DSH_HOME`。后续轮次显式指定测试工作区。宿主已 TERM 退出。
+  - 集成分支 `cf4be2b7` 全量 Vitest：Node 24 与 Node 22 均为 376 文件通过、4 跳过；9,296 通过、17 跳过、0 失败（日志 `sdk-logs/vitest-integrated-node{24,22}.log`）。
+  - 第二轮（`81193df5`，Node 24 `build:preview`）：预览包 SHA-256 `be86e9e4…daece`，全新隔离 `HOME`/`DSH_HOME`（`web-isolated-2/`）`plugin --profile web add` 退出 0。内置浏览器 1280×800：CLI Worker 面板正常，设置弹窗实测 800×700（第一轮 380px），Codex 连接页两栏正常；620×760 窄窗口两栏布局与 CLI 列表正常；控制台无错误。宿主日志无错误，TERM 退出。
+  - 隔离 `HOME` 下宿主仍把默认工作区解析为 `~/Documents/deepseek-harness/default-workspace`（未经 `HOME` 环境变量），该目录修改时间仍为 10-22，本轮未写入。
+- [ ] 4.2 Mac Desktop 0.3.0-rc.1 正式构建：派遣、续聊、停止、热开关、Worker 改名与原生子 Agent。
+- [x] 4.3 同步中英文 README、设计文档、原生会话宿主扩展协议文档与 `runtime-host/README.md` 的当前适配版本，更新 `package-distribution` 增量规格。
+  - 2026-12-14 在 `test/worktrees/2026-12-14-dsh-030rc1-docs`（基于 `81193df5`）核对 SDK、默认 vendor 目标、四包版本、manifest、官方 tag 与提交、两份补丁的 SHA-256。中英文 README、设计与协议已同步，`runtime-host/README.md` 已为 0.3.0-rc.1，仅读取。历史段落保留。
+  - [增量规格](specs/package-distribution/spec.md)保留 12 个场景，更新当前版本，新增四包唯一来源、样式顺序、Desktop 调用与续聊、停止共 4 个场景。对照源码与既有规格，工具回执与改名路由、停止终态、分支失败清理、父会话归属和权限档位规则不变，SDK 准入和冷会话写租约只改变实现。Desktop 实测仍由 4.2 跟进。
+  - Node 24.24.0、pnpm 11.25.0 下，`corepack pnpm spec status --change vnext-dsh-030rc1-adapt-leeyl` 显示 4/4，`corepack pnpm spec:check` 严格校验 37/37 通过。按 pmspec 格式将工时从工作日换算为小时（8h/日），前置编号用英文逗号分隔。`corepack pnpm lint` 0 error、332 warning，`corepack pnpm format:check` 相对 main 的 54 个存量失败文件与修改前完全一致。
+
+## 5. 收尾 〔后端｜2h｜前置 4〕
+
+- [ ] 5.1 lint、格式检查、`pnpm spec:check`，记录未执行的真实账号、模型与 Windows 验证后归档。

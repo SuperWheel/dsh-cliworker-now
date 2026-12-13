@@ -1,10 +1,11 @@
+import { mountSessions, replaySession } from './fixtures/harness-sessions.ts'
 import { createNativeHarnessExecutor } from '../src/host/native-harness-executor.ts'
 import { mountNativeTools } from './fixtures/harness-native-tools.ts'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { AgentRegistry, type Agent } from '@deepseek-ai/dsh-agent'
 import { LlmRuntime, ToolCallId, createUserMessage } from '@deepseek-ai/dsh-llm'
-import { SessionStore, SessionId, Session } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
 import { createRequire } from 'node:module'
 import { existsSync, realpathSync } from 'node:fs'
@@ -13,14 +14,14 @@ import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { runNativeClaude } from '../src/host/native-claude.mjs'
 import { HarnessConversationStream } from '../src/host/harness-conversation-stream.ts'
-import { HarnessObservedTools } from '../src/host/harness-observed-tools.ts'
+import { HarnessObservedTools, installReceiptTool, RECEIPT_TOOL } from '../src/host/harness-observed-tools.ts'
 import type {
   HarnessConversationDependencies,
   HarnessConversationRecord,
 } from '../src/host/harness-conversation-types.ts'
 import type { TimelineItem, Worker, WorkerEvent } from '../src/shared/types.ts'
 
-// Actual installed rc.2 AgentLoop and Session; synthetic Worker events only.
+// Actual installed AgentLoop and Session; synthetic Worker events only.
 // No CLI, account, filesystem task, provider or network is invoked.
 const runtimeRequire = createRequire(
   realpathSync(new URL('../node_modules/@deepseek-ai/dsh/package.json', import.meta.url)),
@@ -32,6 +33,7 @@ afterEach(async () => {
 
 async function fixture(
   options: {
+    ptc?: boolean
     pendingTool?: boolean
     maxParallelToolCalls?: number
     inputSettlement?: Promise<void>
@@ -58,7 +60,7 @@ async function fixture(
     stream?.close()
     await ctx.fiber.dispose()
   })
-  await ctx.plugin(SessionStore)
+  await mountSessions(ctx)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(TokenMeter)
   await ctx.plugin(AgentRegistry)
@@ -73,12 +75,24 @@ async function fixture(
     output: { schema: {}, render: () => [] },
     execute: realTool,
   })
-  await ctx.plugin(AgentLoop, { agents: [], maxParallelToolCalls: options.maxParallelToolCalls ?? 1 })
+  await ctx.plugin(AgentLoop, { maxParallelToolCalls: options.maxParallelToolCalls ?? 1 })
   const created = await ctx.agents.create({
     sessionId: SessionId(randomUUID()),
     agentOptions: { provider: 'synthetic-cli-projection', model: 'not-a-model' },
   })
   const agent: Agent = created.agent
+  const runCode = vi.fn(async () => ({ output: [] }))
+  if (options.ptc) {
+    const { PtcToolRegistry } = await import(
+      pathToFileURL(runtimeRequire.resolve('@deepseek-ai/dsh-tool-registry-ptc')).href
+    )
+    // 模拟运行时仅用于检测误派遣，注册表与 AgentLoop 均来自已安装的 SDK。
+    new PtcToolRegistry(agent.ctx, {
+      name: 'run_code',
+      runtime: { language: 'typescript', run: runCode },
+    }).mountRoot()
+  }
+  installReceiptTool(agent)
   const worker: Worker = {
     id: randomUUID(),
     parentSessionId: 'synthetic-parent',
@@ -214,6 +228,7 @@ async function fixture(
     agentErrors,
     cancel,
     realTool,
+    runCode,
     worker,
     begin,
     finish,
@@ -281,11 +296,7 @@ it('settles one proven response with public reasoning/text once and supplies nat
     cacheReadTokens: 300,
     cacheWriteTokens: 0,
   })
-  const cold = Session.create(
-    f.agent.id,
-    JSON.parse(JSON.stringify(f.agent.session.log)),
-    f.agent.session.header,
-  )
+  const cold = replaySession(f.agent)
   expect(cold.deriveMessages().filter((message) => message.role === 'assistant')).toHaveLength(1)
   expect(f.requestErrors).not.toHaveBeenCalled()
 })
@@ -414,15 +425,197 @@ it('lets the official loop settle an observed tool response once without executi
   expect(f.turnUsage()?.totalTokens).toBe(14)
   expect(f.requestErrors).not.toHaveBeenCalled()
   expect(f.agentErrors).not.toHaveBeenCalled()
-  const cold = Session.create(
-    f.agent.id,
-    JSON.parse(JSON.stringify(f.agent.session.log)),
-    f.agent.session.header,
-  )
+  const cold = replaySession(f.agent)
   expect(cold.deriveMessages().filter((message) => message.role === 'tool')).toHaveLength(1)
   expect(f.agent.ctx.tools.get('synthetic_cli_tool', f.agent)?.description).toBe(
     'Synthetic real tool to detect duplicate dispatch',
   )
+})
+
+it('模拟 CLI：PTC 根只读投影成组回执，继续显示后续回答且不停止 Worker', async () => {
+  const usage = { inputTokens: 5, outputTokens: 2, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 7 }
+  const f = await fixture({
+    ptc: true,
+    sourceEvents: [
+      { kind: 'user', text: '模拟输入' },
+      {
+        kind: 'reasoning',
+        text: '模拟摘要',
+        step: 0,
+        state: 'COMPLETED',
+        response: { id: 'group', blockId: 'summary', index: 0 },
+      },
+      ...[1, 2].map((index) => ({
+        kind: 'tool' as const,
+        text: 'synthetic_cli_tool',
+        step: index,
+        state: index === 1 ? 'COMPLETED' : 'FAILED',
+        toolCall: {
+          callId: `call-${index}`,
+          name: 'synthetic_cli_tool',
+          input: { index },
+          output: `result-${index}`,
+        },
+        response: {
+          id: 'group',
+          blockId: `tool-${index}`,
+          index,
+          ...(index === 2 ? { complete: true as const, usage } : {}),
+        },
+      })),
+      {
+        kind: 'assistant',
+        text: '模拟后续回答',
+        step: 3,
+        response: { id: 'answer', blockId: 'answer', index: 0, complete: true, usage },
+      },
+    ],
+  })
+  expect(f.agent.ctx.tools.getAll(f.agent).map((tool) => tool.name)).toEqual(['run_code'])
+  const dispatch = vi.fn()
+  f.agent.ctx.on('tools/pre-execute', (exec, next) => {
+    dispatch(exec.name)
+    return next()
+  })
+  await f.begin()
+  await f.finish('completed')
+  expect(f.deps.stop).not.toHaveBeenCalled()
+  expect(f.requestErrors).not.toHaveBeenCalled()
+  expect(f.agentErrors).not.toHaveBeenCalled()
+  expect(f.streamFrames.some((frame) => frame.chunk?.type === 'tool-call-delta')).toBe(false)
+  expect(dispatch).not.toHaveBeenCalled()
+  expect(f.realTool).not.toHaveBeenCalled()
+  expect(f.runCode).not.toHaveBeenCalled()
+  const calls = (await f.agent.session.readEvents()).filter((event) => event.type === 'tool/call')
+  expect(calls.map((event) => event.data)).toMatchObject(
+    [1, 2].map((index) => ({
+      callId: `cliworker:${f.worker.runId}:call-${index}`,
+      name: 'synthetic_cli_tool',
+      arguments: JSON.stringify({ index }),
+    })),
+  )
+  const messages = replaySession(f.agent).deriveMessages()
+  expect(messages.filter((message) => message.role === 'tool')).toMatchObject([
+    { isError: false, content: [{ type: 'text', text: 'result-1' }] },
+    { isError: true, content: [{ type: 'text', text: 'result-2' }] },
+  ])
+  expect(messages.at(-1)?.content).toEqual([{ type: 'text', text: '模拟后续回答' }])
+  expect(f.projections().tokenUsage).toMatchObject({ uncachedInputTokens: 10, outputTokens: 4 })
+})
+
+it.each(['assistant', 'reasoning'] as const)(
+  '模拟 CLI：PTC 回放保留先行 %s 与只读工具的顺序',
+  async (kind) => {
+    const f = await fixture({
+      ptc: true,
+      sourceEvents: [
+        {
+          kind,
+          text: 'before',
+          state: 'COMPLETED',
+          step: 0,
+          response: { id: 'first', blockId: 'prefix', index: 0 },
+        },
+      ],
+    })
+    await f.begin()
+    await vi.waitFor(() => expect(f.streamFrames.some((frame) => frame.chunk?.text === 'before')).toBe(true))
+    f.publish({
+      kind: 'tool',
+      text: 'read',
+      step: 1,
+      state: 'COMPLETED',
+      toolCall: { callId: 'observed', name: 'read', output: 'result' },
+      response: { id: 'first', blockId: 'read', index: 1, complete: true },
+    })
+    f.publish({
+      kind: 'assistant',
+      text: 'after',
+      step: 2,
+      response: { id: 'second', blockId: 'answer', index: 0, complete: true },
+    })
+    await f.finish('completed')
+    const events = await replaySession(f.agent).readEvents()
+    const order: string[] = []
+    for (const event of events) {
+      if (event.type === 'assistant/message') {
+        for (const block of event.data.message.content) {
+          if (block.type === 'text' || block.type === 'reasoning') order.push(block.text)
+          if (block.type === 'tool-call') order.push(block.name)
+        }
+      } else if (event.type === 'tool/call' || event.type === 'tool/result') order.push(event.type)
+    }
+    expect(order).toEqual(['before', 'read', 'tool/call', 'tool/result', 'after'])
+    expect(events.filter((event) => event.type === 'step/start')).toHaveLength(2)
+    expect(f.streamFrames.some((frame) => frame.chunk?.type === 'tool-call-delta')).toBe(false)
+    expect(f.runCode).not.toHaveBeenCalled()
+    expect(f.realTool).not.toHaveBeenCalled()
+    expect(f.requestErrors).not.toHaveBeenCalled()
+    expect(f.agentErrors).not.toHaveBeenCalled()
+  },
+)
+
+it('模拟 CLI：PTC 同一响应内交替出现的正文和工具按块索引回放，用量只记一次', async () => {
+  const usage = { inputTokens: 5, outputTokens: 2, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 7 }
+  const f = await fixture({
+    ptc: true,
+    sourceEvents: ['before', 'read', 'between', 'write', 'after'].map((text, index) => ({
+      kind: index % 2 ? 'tool' : 'assistant',
+      text,
+      step: index,
+      state: 'COMPLETED',
+      ...(index % 2 ? { toolCall: { callId: text, name: text, output: text + '-result' } } : {}),
+      response: {
+        id: 'one',
+        blockId: text,
+        index,
+        ...(index === 4 ? { complete: true as const, usage } : {}),
+      },
+    })),
+  })
+  await f.begin()
+  await f.finish('completed')
+  const messages = replaySession(f.agent).deriveMessages()
+  const order = messages.flatMap((message) => {
+    if (message.role !== 'assistant' && message.role !== 'tool') return []
+    return message.content.map((block) =>
+      block.type === 'tool-call' ? block.name : block.type === 'text' ? block.text : block.type,
+    )
+  })
+  expect(order).toEqual(['before', 'read', 'read-result', 'between', 'write', 'write-result', 'after'])
+  expect(f.projections().tokenUsage).toMatchObject({ uncachedInputTokens: 5, outputTokens: 2 })
+  expect(f.streamFrames.filter((frame) => frame.chunk?.type === 'usage')).toHaveLength(1)
+  expect(f.runCode).not.toHaveBeenCalled()
+  expect(f.requestErrors).not.toHaveBeenCalled()
+  expect(f.agentErrors).not.toHaveBeenCalled()
+})
+
+it('模拟 CLI：PTC 等待结果时拒绝同一调用被替换的参数', async () => {
+  const response = { id: 'pending', blockId: 'tool', index: 0, complete: true as const }
+  const toolCall = { callId: 'observed', name: 'synthetic_cli_tool', input: { index: 1 } }
+  const f = await fixture({
+    ptc: true,
+    sourceEvents: [{ kind: 'tool', text: toolCall.name, state: 'RUNNING', toolCall, response }],
+  })
+  await f.begin()
+  await vi.waitFor(async () => {
+    const events = await f.agent.session.readEvents()
+    expect(events.filter((event) => event.type === 'tool/call')).toHaveLength(1)
+  })
+  expect(f.deps.stop).not.toHaveBeenCalled()
+  f.publish({
+    kind: 'tool',
+    text: toolCall.name,
+    state: 'COMPLETED',
+    response,
+    toolCall: { ...toolCall, input: { index: 2 }, output: '模拟其他调用结果' },
+  })
+  await f.finish('completed')
+  const events = await f.agent.session.readEvents()
+  expect(events.findLast((event) => event.type === 'turn/end')?.data.reason.kind).toBe('error')
+  expect(JSON.stringify(events)).not.toContain('模拟其他调用结果')
+  expect(f.realTool).not.toHaveBeenCalled()
+  expect(f.runCode).not.toHaveBeenCalled()
 })
 
 it('keeps receipt execution available for the next run while withdrawing expired receipts (synthetic)', async () => {
@@ -631,11 +824,7 @@ it('cancels a known-response tool waiter only after the CLI cleanup and releases
   expect(f.agent.ctx.tools.get('synthetic_cli_tool', f.agent)?.description).toBe(
     'Synthetic real tool to detect duplicate dispatch',
   )
-  const cold = Session.create(
-    f.agent.id,
-    JSON.parse(JSON.stringify(f.agent.session.log)),
-    f.agent.session.header,
-  )
+  const cold = replaySession(f.agent)
   expect(cold.log.filter((event) => event.type === 'turn/end').at(-1)?.data.reason.kind).toBe('aborted')
   // 模拟：Harness cancels with a structured { kind: 'user' } reason.
   expect(JSON.stringify(cold.log.filter((event) => event.type === 'tool/result'))).not.toContain('[object Object]')
@@ -751,11 +940,7 @@ it.each(['interrupted', 'failed'] as const)(
       .join('')
     expect(resultText).toContain('Its outcome is unknown.')
     expect(resultText).toContain('Do not retry blindly.')
-    const cold = Session.create(
-      f.agent.id,
-      JSON.parse(JSON.stringify(f.agent.session.log)),
-      f.agent.session.header,
-    )
+    const cold = replaySession(f.agent)
     expect(cold.deriveMessages().filter((message) => message.role === 'tool')).toHaveLength(1)
     expect(cold.log.filter((event) => event.type === 'turn/end').at(-1)?.data.reason.kind).toBe(
       status === 'interrupted' ? 'aborted' : 'error',
@@ -997,7 +1182,7 @@ it('publishes an identified tool start before response settlement while argument
   ] })
   await f.begin()
   await vi.waitFor(() => expect(f.streamFrames.some((frame) => frame.chunk?.type === 'tool-call-delta'
-    && frame.chunk.name === 'synthetic_cli_tool' && frame.chunk.argumentsDelta === '')).toBe(true))
+    && frame.chunk.name === RECEIPT_TOOL && frame.chunk.argumentsDelta === '')).toBe(true))
   expect(f.worker.status).toBe('running')
   expect(f.agent.session.log.filter((event) => event.type === 'tool/call')).toHaveLength(0)
   expect(f.streamFrames.some((frame) => frame.chunk?.type === 'usage')).toBe(false)
@@ -1011,7 +1196,7 @@ it('publishes an identified tool start before response settlement while argument
   await f.finish('completed')
   expect(f.streamFrames.filter((frame) => frame.chunk?.type === 'block-start' && frame.chunk.blockType === 'tool-call')).toHaveLength(1)
   expect(f.streamFrames.filter((frame) => frame.chunk?.type === 'usage')).toHaveLength(1)
-  expect(f.agent.session.log.find((event) => event.type === 'tool/call')?.data.arguments).toBe('{"observed":true}')
+  expect(f.agent.session.log.find((event) => event.type === 'tool/call')?.data.arguments).toBe('{"name":"synthetic_cli_tool","input":{"observed":true}}')
   expect(f.agent.session.log.filter((event) => event.type === 'tool/result')).toHaveLength(1)
   expect(f.turnUsage()?.totalTokens).toBe(7)
   expect(f.realTool).not.toHaveBeenCalled()
@@ -1155,7 +1340,7 @@ it('shows the command of a command-only CLI tool as its call arguments, live and
   await live.begin()
   await live.finish('completed')
   expect(live.agent.session.log.filter((event) => event.type === 'tool/call').map((event) => event.data.arguments))
-    .toEqual([JSON.stringify({ command: 'printf live\nsecond' }), JSON.stringify({ path: 'a.txt' })])
+    .toEqual([JSON.stringify({ name: 'commandExecution', input: { command: 'printf live\nsecond' } }), JSON.stringify({ name: 'synthetic_cli_tool', input: { path: 'a.txt' } })])
   const passive = await fixture({ cli: 'hermes', transport: 'hermes-http-v1', sourceEvents: [
     { kind: 'user', text: 'synthetic input' },
     { kind: 'tool', step: 1, text: 'printf passive', state: 'COMPLETED',

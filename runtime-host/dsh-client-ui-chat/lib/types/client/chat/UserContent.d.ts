@@ -1,4 +1,4 @@
-import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots';
+import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client';
 /**
  * Render prepared text, ordered attachments, and references without message chrome.
  * The caller owns row identity, pending/echo state, time, and message actions.

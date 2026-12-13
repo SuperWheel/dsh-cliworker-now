@@ -1,6 +1,6 @@
 {
   "extensionDefault": "0.2.0-rc.2",
-  "vendorDefault": "0.2.2-rc.5",
+  "vendorDefault": "0.3.0-rc.1",
   "targets": {
     "0.2.0-rc.2": {
       "suffix": "020rc2",
@@ -53,6 +53,12 @@
     "0.2.2-rc.5": {
       "suffix": "022rc5",
       "commit": "9c2670d3bce5275e0d1610272958121af87787bb",
+      "vendor": true,
+      "frozenToolchain": true
+    },
+    "0.3.0-rc.1": {
+      "suffix": "030rc1",
+      "commit": "bb6cdc38265d7e445b9ae6e18ff025cc918a9b87",
       "vendor": true,
       "frozenToolchain": true
     }

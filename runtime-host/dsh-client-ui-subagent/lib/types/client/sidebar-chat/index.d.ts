@@ -1,17 +1,19 @@
-/** Right-Sidebar presentation of an existing subagent Conversation. */
+/** Right-Sidebar presentation of an existing subagent or dragged root Session Conversation. */
 import type { Context } from '@deepseek-ai/cordis';
-import type { SessionReference } from '@deepseek-ai/dsh-api-session-controller/client';
-import type { ConversationViewsProps } from '@deepseek-ai/dsh-client-ui-conversation/client';
-import type { PropsRenderFactories, PropsRenderSlots, PropsRuntime, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots';
+import type { SessionReference, SessionTarget } from '@deepseek-ai/dsh-api-session-controller/client';
+import type { ConversationViewsProps, WorkspaceSelectedHandler } from '@deepseek-ai/dsh-client-ui-conversation/client';
+import type { HostObservable, PropsRenderFactories, PropsRenderSlots, PropsRuntime, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client';
+import type { SessionId } from '@deepseek-ai/dsh-session/types';
 import type { SubagentAddress } from '@deepseek-ai/dsh-subagent/client';
-import type { NS } from '../locales.ts';
+import { NS } from '../locales.ts';
+import { type SessionDrag } from './SessionDropZone.tsx';
 /** Stable implementation identity for the Sidebar tab body. */
 export declare const SUBAGENT_CHAT_ID = "@deepseek-ai/dsh-client-ui-subagent";
 /** Resource-address prefix for an embedded Session chat. */
 export declare const SUBAGENT_CHAT_ADDRESS = "dsh-resource://subagentchat/session/";
 /** Value retained by one live chat resource occurrence. */
 export interface SubagentChatResource {
-    readonly address: SubagentAddress;
+    readonly address: SessionTarget;
     readonly reference: SessionReference;
 }
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
@@ -19,7 +21,7 @@ declare module '@deepseek-ai/dsh-api-session-controller/client' {
         sidebarChat: unknown;
     }
 }
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     interface ResourceProtocolMap {
         subagentchat: SubagentChatResource;
     }
@@ -28,6 +30,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
         'sidebar.chat.conversation': {
             kind: 'single';
             scope: 'session';
+            inject: SidebarChatInjected;
         };
     }
 }
@@ -38,17 +41,39 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
  */
 export declare function subagentChatAddress(address: SubagentAddress): string;
 /**
+ * Address one root Session, which carries no routing query.
+ * @param sessionId - Session dragged from the Session list.
+ * @returns canonical Sidebar resource address.
+ */
+export declare function sessionChatAddress(sessionId: SessionId): string;
+/**
  * Parse one canonical Sidebar chat resource address.
  * @param value - possible chat resource address.
- * @returns the encoded direct-parent address, or undefined for another or malformed resource.
+ * @returns the encoded direct-parent address, the root Session id of an address without a query,
+ * or undefined for another or malformed resource.
  */
-export declare function parseSubagentChatAddress(value: string): SubagentAddress | undefined;
+export declare function parseSubagentChatAddress(value: string): SessionTarget | undefined;
+/**
+ * Track Session rows dragged from the Session list while another Session is on screen.
+ * @param doc - document whose drag events carry the rows' data.
+ * @param mounted - reads the on-screen Session.
+ * @returns the dragged Session with its drop targets, and the listener disposer.
+ */
+export declare function trackSessionDrags(doc: Document, mounted: () => SessionId | undefined): {
+    readonly source: HostObservable<SessionDrag | undefined>;
+    readonly dispose: () => void;
+};
+/** Navigation injected into the child-Session Conversation host. */
+export interface SidebarChatInjected {
+    /** Open the Workspace's blank Session as the main Session. */
+    readonly openWorkspace: WorkspaceSelectedHandler;
+}
 /** Fixed Chat selection used by an embedded Conversation occurrence. */
 export declare function FixedChatConversationView(props: ConversationViewsProps): import("react").JSX.Element;
 /** Props supplied to the child-Session Conversation host. */
 export type ConversationSlotPanelProps = PropsRuntime<'sidebar.chat.conversation'> & PropsRenderFactories;
 /** Render the shared Conversation content for one explicitly provided child Session. */
-export declare function ConversationSlotPanel({ sessionId, useSession, useConversation, useSessions, renderFactorySlot, }: ConversationSlotPanelProps): import("react").ReactNode;
+export declare function ConversationSlotPanel({ sessionId, useSession, useConversation, useSessions, renderFactorySlot, openWorkspace, }: ConversationSlotPanelProps): import("react").ReactNode;
 /** Props supplied to the parent-Session Sidebar tab body. */
 export type SidebarChatTabProps = PropsRuntime<'sidebar.right.pane.tab'> & PropsRenderSlots<'sidebar.chat.conversation'>;
 /** Bind a chat resource's child reference around its Conversation slot. */

@@ -10,12 +10,14 @@
  */
 import type { Context } from '@deepseek-ai/cordis';
 import type { InboxState } from '@deepseek-ai/dsh-agent/types';
+import type { SessionEventSource, SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client';
 import { type ObservableSnapshot, type SnapshotStore } from '@deepseek-ai/dsh-client-store';
 import type { LexicalEditor } from 'lexical';
-import type { QuoteSummary } from '@deepseek-ai/dsh-client-ui-primitives';
+import type { QuoteSummary } from '@deepseek-ai/dsh-client-ui-primitives/client';
 import type { CommandClaim, ConsumeTokenRequest, DraftAttachmentId, DraftInitializationOptions, DraftInitializationResult, InputActions, InputNotice, InputState, InputTriggerController, SessionInput, SubmitAttachment, SubmitOutcome } from '../contract/input.ts';
 import type { ArbitrateKey, ArbitrateOutcome, ComposerKeyboard, DraftInput, DraftSnapshot, ReferenceInsert, TokenSpan } from '../contract/draft-editor.ts';
 import type { InputSubmitMode, MessageSubmission, MessageSubmissionState } from '../contract/composer-submission.ts';
+import type { ComposerBlock } from '../contract/composer-blocks.ts';
 /** Popup face the shell needs (dismissal only; typed structurally to avoid a value import). */
 export interface PopupDismissFace {
     dismiss(): void;
@@ -38,6 +40,8 @@ export interface SessionInputDeps {
     popup?: (() => PopupDismissFace | undefined) | undefined;
     /** Agent Inbox projection; its next-turn list is overlaid onto InputState.queue. */
     inbox?: ObservableSnapshot<InboxState | undefined> | undefined;
+    /** Loaded Session event window whose human prompts the arrow keys recall; absent = no recall. */
+    events?: SessionEventSource | undefined;
     /**
      * Steer every still-pending queued message into the running turn, in FIFO
      * order (the empty-draft accelerated-Enter gesture); absent = unsupported.
@@ -50,8 +54,10 @@ export interface SessionInputDeps {
      * shrinks before the message's echo renders.
      */
     defaultSink(text: string, attachmentIds: readonly DraftAttachmentId[], mode: InputSubmitMode, signal: AbortSignal, accept: () => void): Promise<SubmitOutcome>;
-    /** Live Session and composer-block policy for transcript insertion. */
-    quoteInsertionAllowed?: () => boolean;
+    /** Read the Session facts whose removal and subagent mode gate quote and reference insertion; absent permits both. */
+    session?: (() => Pick<SessionSnapshot, 'removed' | 'subagent'>) | undefined;
+    /** Read the Session's current composer block; absent means never blocked. */
+    composerBlock?: (() => ComposerBlock | undefined) | undefined;
     /** Current localized quote removal copy. */
     quoteRemoveLabel?: () => string;
     /** Command-plane attachment plumbing (the hub owns the conversation face and the copy). */
@@ -98,6 +104,14 @@ export declare class SessionInputShell implements SessionInput {
     /** The mounted composer's file-picker opener (scoped pick-files event target). */
     private filePicker;
     private readonly unsubscribeInbox;
+    /**
+     * The log seq of the recalled prompt the draft shows and the draft revision
+     * that showed it. Neighbours are looked up by seq in the current window on
+     * every arrow, so prompts appended or loaded while browsing do not shift
+     * the position. Any later content change, including an undo, leaves the
+     * revisions unequal and ends browsing.
+     */
+    private recallPosition;
     constructor(deps: SessionInputDeps);
     /** Re-project, sync the claim with the leading command chip, publish, and feed trigger tracking after every editor commit. */
     private onEditorUpdate;
@@ -140,15 +154,25 @@ export declare class SessionInputShell implements SessionInput {
      */
     requestDraftInitialization(options: DraftInitializationOptions): DraftInitializationResult;
     private draftInitializationBlocked;
+    /** Whether the Session lets features outside the composer insert quotes or references. */
+    private sessionAcceptsInsertion;
     /** Append ordered attachment ids unless an admission transaction is locked. */
     addAttachments(ids: readonly DraftAttachmentId[]): boolean;
     /**
      * Add validated file references and attachment ids while admission is editable.
+     * Drop and paste use this wiring-layer method; other packages use {@link addReferences}.
      * @param references - reference chips in source order.
      * @param ids - newly allocated attachment ids.
-     * @returns false when admission is locked or the editor refuses the insertion.
+     * @returns false after disposal, when admission is locked, or when the editor refuses insertion.
      */
     addFiles(references: readonly ReferenceInsert[], ids: readonly DraftAttachmentId[]): boolean;
+    /**
+     * @param references - validated reference chips in source order.
+     * @returns whether the draft accepted the references.
+     */
+    addReferences(references: readonly ReferenceInsert[]): boolean;
+    /** @inheritdoc */
+    canInsertReferences(): boolean;
     /**
      * Remove one attachment id from this draft. Busy admission phases refuse, like
      * {@link addAttachments}: a removal landing while a send serializes would
@@ -196,6 +220,15 @@ export declare class SessionInputShell implements SessionInput {
      * @returns true = a claim/insert was applied — the caller preventDefaults.
      */
     space(): boolean;
+    /**
+     * Step through the human prompts in the loaded Session history as plain
+     * text. Browsing starts from an empty draft and continues only while the
+     * draft is the unedited prompt it last showed. Inside an editor update (a
+     * key command), the replacement runs in a microtask after that update.
+     * @param direction - history direction.
+     * @returns whether an adjacent prompt exists and the replacement is scheduled.
+     */
+    recallHistory(direction: 'older' | 'newer'): boolean;
     /** Dismiss the popupSelect shell (any interaction outside the box). */
     dismissPopup(): void;
     /**
@@ -268,9 +301,8 @@ export declare class SessionInputShell implements SessionInput {
      */
     notify(level: 'info' | 'error', text: string): void;
     /**
-     * Return the keyboard to the composer with the caret it last held. Lexical's
-     * own focus restores its stored selection; a bare DOM focus on the
-     * contenteditable would land the caret at the start instead.
+     * Return the keyboard to the composer with the caret its editor last held;
+     * a bare DOM focus on the contenteditable would land the caret at the start instead.
      */
     focus(): void;
     /**

@@ -16,10 +16,10 @@ export declare class StopSequence {
     private first;
     private timer;
     /**
-     * @param intervalMs - validated maximum time between independent presses.
+     * @param intervalMs - reads the current validated maximum time between independent presses; each first press reads it.
      * @param release - releases observations retained by the pending first press.
      */
-    constructor(intervalMs: number, release: () => void);
+    constructor(intervalMs: () => number, release: () => void);
     /** Clear the first press and its expiry timer. */
     reset(): void;
     /**

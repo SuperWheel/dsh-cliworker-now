@@ -25,7 +25,12 @@ import type {
   HarnessConversationRecord,
   HarnessConversationRun,
 } from './harness-conversation-types.ts'
-import { HarnessObservedTools, observedToolInput } from './harness-observed-tools.ts'
+import {
+  HarnessObservedTools,
+  needsPassiveReceipts,
+  passiveToolArguments,
+  receiptToolName,
+} from './harness-observed-tools.ts'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {
@@ -75,6 +80,7 @@ export class HarnessConversationStream {
   private readonly abort: () => void
   private readonly settledResponses = new Set<string>()
   private observedTools?: HarnessObservedTools
+  private passiveTail?: TimelineItem[]
 
   constructor(
     readonly record: HarnessConversationRecord,
@@ -248,9 +254,13 @@ export class HarnessConversationStream {
   private async *responseSegment(
     agent: Agent,
     first: TimelineItem,
+    turn: number,
+    step: number,
     signal: AbortSignal,
   ): AsyncGenerator<StreamChunk> {
     const responseId = first.response!.id
+    let passive: boolean | undefined
+    const passiveRows: TimelineItem[] = []
     const blocks = new Map<
       string,
       { index: number; kind: 'text' | 'reasoning'; text: string; started: boolean }
@@ -267,6 +277,9 @@ export class HarnessConversationStream {
       for (let index = this.row; rows[index]?.response?.id === responseId; index++) group.push(rows[index]!)
       count = group.length
       complete = group.some((row) => row.response?.complete)
+      if (group.some((row) => row.kind === 'tool')) passive ??= needsPassiveReceipts(agent)
+      if (passive) group.sort((a, b) => a.response!.index - b.response!.index)
+      let afterPassiveTool = false
       for (const row of group) {
         const identity = row.response!
         if (identity.usage) {
@@ -275,21 +288,37 @@ export class HarnessConversationStream {
           usage = identity.usage
         }
         if (row.kind === 'tool') {
-          const observedId = row.toolCall?.callId, name = row.toolCall?.name
-          if (observedId && name && name !== 'run_code' && /^[a-zA-Z0-9_.:-]{1,128}$/u.test(name)) {
+          if (passive) afterPassiveTool = true
+          const observedId = row.toolCall?.callId,
+            name = row.toolCall?.name
+          if (
+            observedId &&
+            name &&
+            (passive || (name !== 'run_code' && /^[a-zA-Z0-9_.:-]{1,128}$/u.test(name)))
+          ) {
             const id = ToolCallId(`cliworker:${this.run.runId}:${observedId}`)
             const started = toolStarts.get(identity.blockId)
             if (started) {
               if (started.index !== identity.index || started.id !== id || started.name !== name)
                 throw new Error('CLI 工具响应块身份发生变化')
             } else {
-              if ([...blocks.values(), ...toolStarts.values()].some((entry) => entry.index === identity.index))
+              if (
+                [...blocks.values(), ...toolStarts.values()].some((entry) => entry.index === identity.index)
+              )
                 throw new Error('CLI 响应块顺序发生冲突')
               toolStarts.set(identity.blockId, { index: identity.index, id, name })
               // Publish the real start while arguments/usage are still pending.
               // No receipt is registered or dispatched before response completion.
-              yield { type: 'block-start', index: identity.index, blockType: 'tool-call' }
-              yield { type: 'tool-call-delta', index: identity.index, id, name, argumentsDelta: '' }
+              if (!passive) {
+                yield { type: 'block-start', index: identity.index, blockType: 'tool-call' }
+                yield {
+                  type: 'tool-call-delta',
+                  index: identity.index,
+                  id,
+                  name: receiptToolName(agent, name),
+                  argumentsDelta: '',
+                }
+              }
             }
           }
           if (!complete) continue
@@ -305,6 +334,11 @@ export class HarnessConversationStream {
             },
             stop: () => this.stop(),
           })
+          if (passive) {
+            this.observedTools.observePassive(row)
+            passiveRows.push(row)
+            continue
+          }
           const block = await this.observedTools.declare(row)
           const previous = tools.get(identity.blockId)
           if (previous) {
@@ -337,6 +371,13 @@ export class HarnessConversationStream {
           blocks.set(identity.blockId, block)
         }
         if (block.index !== identity.index || block.kind !== kind) throw new Error('CLI 响应块身份发生变化')
+        // A later narrative belongs after the preceding receipts, including
+        // when several tool groups alternate with text in a single response.
+        if (afterPassiveTool) {
+          if (block.started) throw new Error('CLI 响应块顺序发生冲突')
+          if (complete && textOf(row)) passiveRows.push(row)
+          continue
+        }
         // Snapshot-based public reasoning can be withdrawn until finalized.
         const text = kind === 'reasoning' && !complete && !terminalTool(row.state) && !this.appendOnlyReasoning() ? '' : textOf(row)
         if (!text.startsWith(block.text)) throw new Error('CLI 公开正文发生不可单调覆盖，已停止原生投影')
@@ -356,7 +397,7 @@ export class HarnessConversationStream {
       const next = rows[this.row + count]
       if (next && !complete) throw new Error('CLI 新响应先于当前响应的完成边界')
       // A native step must not be opened merely to wait for process cleanup.
-      if ((complete && (next || tools.size)) || this.outcome || this.issue) break
+      if ((complete && (next || tools.size || passiveRows.length)) || this.outcome || this.issue) break
       await this.changed(signal)
     }
     // Open tool previews must never turn into dispatchable calls merely because
@@ -368,13 +409,56 @@ export class HarnessConversationStream {
     if (complete && usage) yield { type: 'usage', usage }
     this.settledResponses.add(responseId)
     this.row += count
+    if (passiveRows.length) {
+      // AgentLoop commits streamed blocks only after this iterator ends. Let it
+      // persist the prefix first, then append receipts before the next response.
+      this.passiveTail = passiveRows
+      if ([...blocks.values()].some((block) => block.started)) {
+        this.continuation(agent)
+        yield { type: 'finish', reason: { kind: 'stop' } }
+        return
+      }
+      yield* this.projectPassiveTail(agent, turn, step, signal)
+    }
     if (tools.size) {
       yield { type: 'finish', reason: { kind: 'tool-calls' } }
       return
     }
+    yield* this.finishResponse(agent)
+  }
+
+  private async *projectPassiveTail(
+    agent: Agent,
+    turn: number,
+    step: number,
+    signal: AbortSignal,
+  ): AsyncGenerator<StreamChunk, boolean> {
+    signal.throwIfAborted()
+    const rows = this.passiveTail!
+    let cursor = 0
+    while (rows[cursor]?.kind === 'tool') cursor++
+    await this.projectPassiveTools(agent, turn, step, rows.slice(0, cursor), signal)
+    const hasNarrative = cursor < rows.length
+    while (cursor < rows.length && rows[cursor]!.kind !== 'tool') {
+      const row = rows[cursor++]!
+      const index = row.response!.index
+      const type = row.kind === 'reasoning' ? 'reasoning' : 'text'
+      const text = textOf(row)
+      yield { type: 'block-start', index, blockType: type }
+      yield { type: type === 'reasoning' ? 'reasoning-delta' : 'text-delta', index, text }
+      yield { type: 'block-end', index, block: { type, text } }
+    }
+    this.passiveTail = cursor < rows.length ? rows.slice(cursor) : undefined
+    if (!this.passiveTail) {
+      while (!this.rows()[this.row] && !this.outcome && !this.issue) await this.changed(signal)
+    }
+    return hasNarrative
+  }
+
+  private async *finishResponse(agent: Agent): AsyncGenerator<StreamChunk> {
     if (this.outcome || this.issue) await this.nativeInputs?.settled()
     const rows = this.rows()
-    if (rows[this.row] || !this.outcome || !endsNormally(this.outcome) || this.issue) {
+    if (this.passiveTail || rows[this.row] || !this.outcome || !endsNormally(this.outcome) || this.issue) {
       this.continuation(agent)
       yield { type: 'finish', reason: { kind: 'stop' } }
     } else {
@@ -383,12 +467,125 @@ export class HarnessConversationStream {
     }
   }
 
+  /** Append observed calls directly to the session. AgentLoop dispatches every
+   * tool-call block in its stream, even when the finish reason is stop. */
+  private async projectPassiveTools(
+    agent: Agent,
+    turn: number,
+    step: number,
+    rows: TimelineItem[],
+    signal: AbortSignal,
+  ) {
+    const projection = new AssistantStreamAccumulator()
+    const time = Date.now()
+    const push = (chunk: StreamChunk) => projection.push({ time, chunk })
+    const blocks = rows.map((row, index) => {
+      const id = ToolCallId(`cliworker:${this.run.runId}:${row.toolCall?.callId ?? row.id}`)
+      const block = {
+        type: 'tool-call' as const,
+        id,
+        name: row.toolCall?.name || row.text || 'CLI 工具',
+        arguments: passiveToolArguments(row),
+      }
+      push({ type: 'block-start', index, blockType: 'tool-call' })
+      push({ type: 'tool-call-delta', index, id, name: block.name, argumentsDelta: block.arguments })
+      push({ type: 'block-end', index, block })
+      return block
+    })
+    push({ type: 'finish', reason: { kind: 'tool-calls' } })
+    // Session v4 requires a matching assistant declaration before tool/call,
+    // including a complete stream for cold reads.
+    const recovery = new ToolCallRecovery()
+    recovery.observe(
+      agent.session.append(
+        'assistant/message',
+        {
+          turn,
+          step,
+          message: createAssistantMessage({ content: blocks, source: this.source }),
+          stream: [...projection.snapshot()],
+        },
+        { surfaceOp: 'append' },
+      ),
+    )
+    const pending = new Map(
+      rows.map((row, index) => {
+        const { id: callId, name, arguments: args } = blocks[index]!
+        const call = agent.session.append('tool/call', { turn, step, callId, name, arguments: args })
+        recovery.observe(call)
+        return [row.id, { row, callId, seq: call.seq }] as const
+      }),
+    )
+    while (pending.size) {
+      signal.throwIfAborted()
+      for (const current of this.rows()) {
+        const entry = pending.get(current.id)
+        if (!entry) continue
+        if (entry.row.response) {
+          if (current.toolCall?.callId !== entry.row.toolCall?.callId)
+            throw new Error('CLI 工具响应块身份发生变化')
+          this.observedTools!.observePassive(current)
+        }
+        if (!terminalTool(current.state)) continue
+        const output = current.toolCall?.output
+        const isError = failedTool(current.state)
+        const text = isError
+          ? toolErrorText(output ?? current.detail ?? current.text)
+          : output === undefined
+            ? (current.detail ?? current.text)
+            : typeof output === 'string'
+              ? output
+              : json(output)
+        recovery.observe(
+          agent.session.append(
+            'tool/result',
+            {
+              turn,
+              step,
+              message: createToolResultMessage({
+                callId: entry.callId,
+                isError,
+                content: [
+                  {
+                    type: 'text',
+                    text: current.truncated ? `${text}\n\n[${truncationNote(current)}]` : text,
+                  },
+                ],
+              }),
+            },
+            { surfaceOp: 'append', sourceEventSeqs: [entry.seq] },
+          ),
+        )
+        pending.delete(current.id)
+      }
+      if (!pending.size) return
+      if (this.outcome || this.issue) break
+      await this.changed(signal)
+    }
+    // The CLI settled without publishing a result for the remaining calls.
+    // Use Harness's unknown-outcome repair, never retry the operation.
+    for (const event of recovery.results())
+      agent.session.append('tool/result', event.data, {
+        surfaceOp: 'append',
+        ...(event.sourceEventSeqs === undefined ? {} : { sourceEventSeqs: event.sourceEventSeqs }),
+      })
+  }
+
   /** Project one native boundary; adjacent ungrouped narrative rows share a step. */
   async *segment(agent: Agent, turn: number, step: number, signal: AbortSignal): AsyncGenerator<StreamChunk> {
     if (this.closed || this.active) throw new Error('当前 CLI 流已关闭或正在被消费')
     this.active = true
     let natural = false
     try {
+      if (this.passiveTail) {
+        const hasNarrative = yield* this.projectPassiveTail(agent, turn, step, signal)
+        // A tools-only tail can share the next step with the next response.
+        if (hasNarrative) {
+          yield* this.finishResponse(agent)
+          natural = true
+          return
+        }
+      }
       let rows = this.rows()
       while (!rows[this.row]) {
         if (this.outcome || this.issue) {
@@ -405,7 +602,7 @@ export class HarnessConversationStream {
       }
       const first = rows[this.row]!
       if (first.response) {
-        yield* this.responseSegment(agent, first, signal)
+        yield* this.responseSegment(agent, first, turn, step, signal)
         natural = true
         return
       }
@@ -420,99 +617,7 @@ export class HarnessConversationStream {
             { surfaceOp: 'append' },
           )
       } else if (first.kind === 'tool') {
-        // These are already executed CLI operations. A passive log entry is not
-        // a tool-call stream chunk, so AgentLoop cannot dispatch it a second time.
-        const callId = ToolCallId(`cliworker:${this.run.runId}:${first.toolCall?.callId ?? first.id}`)
-        const input = first.toolCall && observedToolInput(first.toolCall)
-        const block = {
-          type: 'tool-call' as const,
-          id: callId,
-          name: first.toolCall?.name || first.text || 'CLI 工具',
-          arguments: input === undefined ? '' : json(input),
-        }
-        // Released Session v4 requires a model-advertised call before a call
-        // lifecycle. Append this observed CLI declaration directly, with a
-        // complete projection stream, rather than yielding an executable call
-        // through AgentLoop. This also remains valid after JSONL cold reads.
-        const projection = new AssistantStreamAccumulator()
-        const chunks: StreamChunk[] = [
-          { type: 'block-start', index: 0, blockType: 'tool-call' },
-          {
-            type: 'tool-call-delta',
-            index: 0,
-            id: callId,
-            name: block.name,
-            argumentsDelta: block.arguments,
-          },
-          { type: 'block-end', index: 0, block },
-          { type: 'finish', reason: { kind: 'tool-calls' } },
-        ]
-        const time = Date.now()
-        for (const chunk of chunks) projection.push({ time, chunk })
-        const declaration = agent.session.append(
-          'assistant/message',
-          {
-            turn,
-            step,
-            message: createAssistantMessage({ content: [block], source: this.source }),
-            stream: [...projection.snapshot()],
-          },
-          { surfaceOp: 'append' },
-        )
-        const call = agent.session.append('tool/call', {
-          turn,
-          step,
-          callId,
-          name: block.name,
-          arguments: block.arguments,
-        })
-        const recovery = new ToolCallRecovery()
-        recovery.observe(declaration)
-        recovery.observe(call)
-        let current = first
-        while (!terminalTool(current.state) && !this.outcome && !this.issue) {
-          await this.changed(signal)
-          current = this.rows()[this.row]!
-        }
-        if (terminalTool(current.state)) {
-          const output = current.toolCall?.output
-          agent.session.append(
-            'tool/result',
-            {
-              turn,
-              step,
-              message: createToolResultMessage({
-                callId,
-                isError: failedTool(current.state),
-                content: [
-                  {
-                    type: 'text',
-                    // A cut preview names itself, so the main agent never mistakes it for the whole output.
-                    text:
-                      (failedTool(current.state)
-                        ? toolErrorText(output ?? current.detail ?? current.text)
-                        : output === undefined
-                          ? (current.detail ?? current.text)
-                          : typeof output === 'string'
-                            ? output
-                            : json(output)) + (current.truncated ? `\n\n[${truncationNote(current)}]` : ''),
-                  },
-                ],
-              }),
-            },
-            { surfaceOp: 'append', sourceEventSeqs: [call.seq] },
-          )
-        } else {
-          // The CLI has settled without a public result for this observed
-          // call. Use Harness's conservative unknown-outcome repair before
-          // closing this step, so a stopped/failed turn remains cold-readable.
-          // This neither reports success nor executes/retries the CLI tool.
-          for (const event of recovery.results())
-            agent.session.append('tool/result', event.data, {
-              surfaceOp: 'append',
-              ...(event.sourceEventSeqs === undefined ? {} : { sourceEventSeqs: event.sourceEventSeqs }),
-            })
-        }
+        await this.projectPassiveTools(agent, turn, step, [first], signal)
       } else {
         // Without a proven response identity, a display row is not an LLM
         // boundary. In particular Hermes can publish public reasoning after

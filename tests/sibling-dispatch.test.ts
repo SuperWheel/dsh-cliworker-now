@@ -1,6 +1,5 @@
 import { hostServiceFixture } from './fixtures/host-service.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
 import { Context } from '@deepseek-ai/cordis'
 import { createScope } from '@deepseek-ai/dsh-scope'
 import { WorkerReferenceMissing, WorkerRuntime } from '../src/host/runtime.ts'
@@ -12,7 +11,6 @@ const cleanups: Array<() => unknown> = []
 afterEach(async () => { for (const close of cleanups.splice(0).reverse()) await close() })
 async function fixture() {
   const ctx = new Context()
-  await ctx.plugin(SystemPrompt, { includeHarnessIdentity: false })
   await mountNativeTools(ctx)
   cleanups.push(() => ctx.fiber.dispose())
   const sessions = new Map<string, any>(), workers = new Map<string, any>()
@@ -149,11 +147,11 @@ describe('direct children dispatch siblings under the main conversation', () => 
     const f = await fixture()
     const scope = createScope(f.ctx, f.child)
     cleanups.push(() => scope.dispose())
-    const names = f.ctx.tools.schemas(f.child).map(tool => tool.name)
+    const names = f.ctx.tools.getAll(f.child).map(tool => tool.name)
     expect(names).toContain('cliworker_start'); expect(names).toContain('cliworker_status')
     // An explicit user/preset tool restriction remains authoritative.
     await scope.ctx.inject(['tools'], ctx => ctx.tools.restrict({ deny: ['cliworker_start'] }))
-    expect(f.ctx.tools.schemas(f.child).map(tool => tool.name)).not.toContain('cliworker_start')
+    expect(f.ctx.tools.getAll(f.child).map(tool => tool.name)).not.toContain('cliworker_start')
   })
 })
 

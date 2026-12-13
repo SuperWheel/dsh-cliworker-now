@@ -1,10 +1,11 @@
 /**
  * Composer keymap over the Lexical command layer: menu arbitration
- * (arrows/escape/enter), space adjudication, the Enter submit gesture, and
- * paste routing. Registered at CRITICAL priority so it decides before
- * @lexical/plain-text's own Enter/paste defaults; a handler returning false
- * falls through to those defaults (Shift+Enter's line break, ordinary
- * spaces, text paste the bar routes itself).
+ * (arrows/escape/enter), prompt recall on draft-end arrows, space
+ * adjudication, the Enter submit gesture, and paste routing. Registered at
+ * CRITICAL priority so it decides before @lexical/plain-text's own
+ * Enter/paste defaults; a handler returning false falls through to those
+ * defaults (Shift+Enter's line break, ordinary spaces, text paste the bar
+ * routes itself).
  *
  * IME guard: a composition-closing Enter/Space must not submit or adjudicate.
  * KeyboardEvent.isComposing covers most engines; Safari delivers the closing
@@ -24,6 +25,8 @@ export interface ComposerKeymapHandlers {
     space(): boolean;
     /** Dismiss the popupSelect shell (Escape layering: an open overlay closes first). */
     dismissPopup(): void;
+    /** Replace the draft with an adjacent recalled prompt when recall applies; true = the arrow is consumed. */
+    recallHistory(direction: 'older' | 'newer'): boolean;
     /** Whether Enter may submit right now (locked/busy states refuse). */
     canSubmit(): boolean;
     /** Plain Enter submits; exactly Ctrl+Enter or Cmd+Enter selects accelerated delivery. */

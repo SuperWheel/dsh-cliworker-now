@@ -6,10 +6,10 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types';
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store';
 /**
  * Subscribe fixed input to the same Session cancellation used by the stop button.
- * @param shortcuts - window keyboard arbitration and validated sequence interval.
+ * @param shortcuts - window keyboard arbitration and the current validated sequence interval, read at each first press.
  * @param sessions - live Session identities and lifecycle sources.
  * @param openTurn - stable current-turn source for a live Session binding.
- * @param uiSession - current pending-interaction status.
+ * @param uiSession - effective pending interaction of each Session.
  * @param cancel - scoped stop operation that preserves Queue and reports failures.
  * @returns disposer releasing the input subscription, pending watches and expiry timer.
  */

@@ -344,7 +344,7 @@ export function LoginWindow({
 }) {
   useT()
   const [submitted, setSubmitted] = useState(false)
-  const lastStep = useRef<string>()
+  const lastStep = useRef<string>(undefined)
   const step = guide?.step
   useEffect(() => {
     // A new step from the Host takes the place of the pending answer.

@@ -4,7 +4,13 @@ import { readNativeColdSessionState } from './native-cold-session-state.ts'
 import { readHostPlanActive } from './host-plan-state.ts'
 import { setSandboxMode } from '@deepseek-ai/dsh-sandbox-policy'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { SessionId } from '@deepseek-ai/dsh-session'
+import {
+  checkSessionLog,
+  interruptedTurnClosers,
+  SessionId,
+  type SessionEventInput,
+} from '@deepseek-ai/dsh-session'
+import { ArraySessionData, type ReadonlySessionData } from '@deepseek-ai/dsh-session-data'
 import { setApprovalPolicy } from '@deepseek-ai/dsh-user-approval'
 import type { ApprovalRequestEvent } from '@deepseek-ai/dsh-user-approval/types'
 import {
@@ -227,6 +233,18 @@ export async function answerHarnessApproval(
   return outcomeFromDecision(decision)
 }
 
+// DSH 0.3 also injects model narration for an idle plan switch. The CLI
+// already receives the mode via its native protocol. Remove only the notice
+// just inserted by this switch, never a queued user input.
+export function setWorkerPlan(child: Agent, active: boolean) {
+  const plan = child.ctx.get('planMode')
+  if (!plan) return
+  const before = child.inbox.nextStep.length
+  if (plan.set(child, active) !== 'committed') return
+  const added = child.inbox.nextStep[before]
+  if (added?.source.kind === 'plan-mode') child.inbox.splice('next-step', before, 1, [])
+}
+
 export function assertNativeWorkerSettingsIdle(this: ServiceContext, worker: Worker): void {
   const id = worker.harnessConversation?.sessionId
   if (!id) return
@@ -251,13 +269,13 @@ export async function configureColdWorkerPermission(
     async (control, preparationId) => {
       const persistence = this.ctx.get('sessionPersistence')
       const sessions = this.ctx.get('sessions')
-      const query = this.ctx.get('sessionQuery')
-      const projections = this.ctx.get('sessionProjections')
-      if (!persistence || !sessions || !query || !projections)
-        throw new Error('原生历史会话服务尚未就绪，未修改权限')
+      const sessionData = this.ctx.get('sessionData')
+      if (!persistence || !sessions || !sessionData) throw new Error('原生历史会话服务尚未就绪，未修改权限')
       const validateCurrent = () => {
         control.throwIfAborted()
         if (this.ctx.agents.get(parent.id) !== parent) throw new Error('所属主对话已关闭，未修改权限')
+        if (this.ctx.get('sessionPersistence')?.identity !== persistence.identity)
+          throw new Error('原生历史会话服务已变化，未修改权限')
         this.assertExecution(parent, true)
         const current = this.runtime.get(parent.id, worker.id)
         const record = this.harnessConversation?.lookup(sessionId)
@@ -268,75 +286,102 @@ export async function configureColdWorkerPermission(
           current.harnessConversation.parentSessionId !== parent.id ||
           record?.sessionId !== sessionId ||
           record.workerId !== worker.id ||
-          record.parentSessionId !== parent.id
-        )
-          throw new Error('CLI 子会话所属主对话不匹配，未修改权限')
-        this.assertNativeWorkerSettingsIdle(current)
-      }
-      validateCurrent()
-      // The public writer is the exclusive cold-session mutation lease. It
-      // also prevents a concurrent native resume from using an older mode.
-      const writer = await persistence.open(sessionId, 'write', { signal: control })
-      let detach: (() => void) | undefined
-      try {
-        validateCurrent()
-        const read = await writer.read(0, undefined, { signal: control })
-        validateCurrent()
-        if (
-          writer.header.origin !== 'subagent' ||
-          writer.header.parentSession !== parent.id ||
-          writer.header.cwd !== worker.project ||
+          record.parentSessionId !== parent.id ||
           this.ctx.agents.get(sessionId)
         )
           throw new Error('CLI 子会话所属主对话不匹配，未修改权限')
-        const session = sessions.prepare(sessionId, {
-          seed: read.events,
-          meta: structuredClone(writer.header),
-          inheritedEventCount: writer.inheritedEventCount,
-          eventState: read.eventState,
-        })
+        return current
+      }
+      validateCurrent()
+      const validateData = (data: ReadonlySessionData) => {
+        validateCurrent()
+        if (
+          data.header.origin !== 'subagent' ||
+          data.header.parentSession !== parent.id ||
+          data.header.cwd !== worker.project
+        )
+          throw new Error('CLI 子会话所属主对话不匹配，未修改权限')
+        const state = (key: string) => {
+          const entry = data.getState(key)
+          if (!entry?.meta.registered || entry.meta.error || entry.meta.seq !== data.seq - 1)
+            throw new Error('原生历史会话投影尚未就绪或格式不兼容，未修改权限')
+          return entry.value
+        }
         const { inbox, turn, plan } = readNativeColdSessionState(
-          projections.stateOf(session, 'inbox'),
-          projections.stateOf(session, 'turnBoundary'),
-          projections.stateOf(session, 'plan'),
+          state('inbox'),
+          state('turnBoundary'),
+          state('plan'),
         )
         if (plan.running !== null) throw new Error('原生规划命令尚未完成，未修改权限')
         if (inbox['next-turn'].length || inbox['next-step'].length || turn.openTurnStartSeq !== null)
           throw new Error('请等待原生对话结束，并发送或移除原生待发消息后再修改设置')
-        detach = sessions.enter(session)
-        // Native restore may append a lifecycle marker before publication.
-        // Read that suffix through the public query rather than private logs.
-        const observation = await query.observeSession(sessionId, {
-          signal: control,
-          projectionMode: 'none',
-        })
-        try {
-          const suffix = observation.events.slice(read.events.length)
-          if (suffix.length) await writer.append(suffix, { signal: control })
-        } finally {
-          observation[Symbol.dispose]()
+        return plan
+      }
+      // A read snapshot may include synthetic interrupted-turn closers.
+      const snapshot = await sessionData.open(sessionId, { mode: 'read', signal: control })
+      validateData(snapshot)
+      if (snapshot.persistedEventCount !== snapshot.seq)
+        throw new Error('请等待原生对话结束，并发送或移除原生待发消息后再修改设置')
+      // SessionData.open(write) would persist crash repairs before we could
+      // reject a concurrent turn. Hold the raw writer through validation and publication.
+      const writer = await persistence.open(sessionId, 'write', { signal: control })
+      let detach: (() => void) | undefined
+      try {
+        const { events, eventState } = await writer.read(0, undefined, { signal: control })
+        control.throwIfAborted()
+        if (
+          snapshot.seq !== events.length ||
+          snapshot.header.createdAt !== writer.header.createdAt ||
+          snapshot.inheritedEventCount !== writer.inheritedEventCount ||
+          interruptedTurnClosers(events).length
+        )
+          throw new Error('原生历史会话已变化，未修改权限')
+        const log = checkSessionLog(
+          sessionId,
+          structuredClone(writer.header),
+          events,
+          writer.inheritedEventCount,
+          eventState,
+        )
+        const data = new ArraySessionData(log, sessionData)
+        const plan = validateData(data)
+        const session = sessions.prepare(data, { mode: 'restore' })
+        // ArraySessionData is in-memory. Only the restore marker precedes
+        // entry. Live events go to this same writer via session/event.
+        if (data.seq !== snapshot.seq) {
+          const marker = await data.readEvents(snapshot.seq)
+          if (marker.length !== 1 || marker[0]?.type !== 'session/end-seed')
+            throw new Error('原生历史会话恢复事件不兼容，未修改权限')
+          validateCurrent()
+          await writer.append(marker, { signal: control })
         }
         validateCurrent()
+        detach = sessions.enter(session)
         sessions.announce(session)
-        validateCurrent()
+        const current = validateCurrent()
         const saved = this.runtime.configureWorkerPermission(parent.id, worker.id, selected, preparationId)
-        const { sandbox } = this.childPermission(parent, saved)
-        if (parent.ctx.get('sandboxPolicy')!.resolve({ session }).mode !== sandbox)
-          setSandboxMode(session, sandbox)
-        // This is the native persisted collaboration event. There is no
-        // Agent to queue a pending intent or inject a synthetic user message.
-        if (plan.active !== (saved.mode === 'plan') || plan.wanted !== null)
-          session.append('plan/mode', { active: saved.mode === 'plan' })
-        if (!(await sessions.flush(session)))
-          throw new Error('原生会话权限持久化服务不可用，请重新读取当前状态')
+        try {
+          // The SDK validates the entire batch before publishing either setting.
+          const changes: SessionEventInput[] = []
+          const { sandbox } = this.childPermission(parent, saved)
+          if (parent.ctx.get('sandboxPolicy')!.resolve({ session }).mode !== sandbox)
+            changes.push(['sandbox/mode', { mode: sandbox }])
+          if (plan.active !== (saved.mode === 'plan') || plan.wanted !== null)
+            changes.push(['plan/mode', { active: saved.mode === 'plan' }])
+          session.append(changes)
+        } catch (error) {
+          if (this.runtime.storage.workers.get(worker.id) === saved) this.runtime.storage.save(current)
+          throw error
+        }
+        // Once published, a failed durability barrier cannot prove the events
+        // were lost. Rolling back only the Worker could contradict the log.
+        if (!(await sessions.flush(session))) throw new Error('原生会话权限未确认持久化')
         return saved
       } finally {
-        // Finish the writer even on cancellation/failure before releasing the
-        // Session and the outer Worker preparation lease.
         try {
-          await writer.close()
-        } finally {
           detach?.()
+        } finally {
+          await writer.close()
         }
       }
     },
@@ -421,7 +466,7 @@ export async function configureWorkerPermission(
       const { sandbox } = host.childPermission(parent, saved)
       if (child.ctx.get('sandboxPolicy')!.resolve({ session: child.session }).mode !== sandbox)
         setSandboxMode(child.session, sandbox)
-      child.ctx.get('planMode')?.set(child, saved.mode === 'plan')
+      setWorkerPlan(child, saved.mode === 'plan')
     }
     return JSON.stringify(saved)
   } catch (error) {

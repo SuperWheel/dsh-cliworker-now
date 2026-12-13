@@ -1,7 +1,14 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
+import type { Scope } from '@deepseek-ai/dsh-scope'
 import type { SubagentRuntime } from '@deepseek-ai/dsh-subagent'
-import { validateJsonSchemaValue, type ToolExecutionResult } from '@deepseek-ai/dsh-tools'
+import {
+  validateJsonSchemaValue,
+  type ToolDefinition,
+  type ToolExecution,
+  type ToolExecutionResult,
+  type ToolRegistry,
+} from '@deepseek-ai/dsh-tools'
 import { agentNameKey, DSH_ROOT_AGENT_NAME } from '../shared/agent-names.ts'
 import type { AgentNameOverrides, PendingAgentNames } from './agent-name-overrides.ts'
 
@@ -60,6 +67,68 @@ async function aliasTarget(
 }
 
 export function registerAgentNameTools(ctx: Context, deps: AgentNameToolDependencies): () => void {
+  // PTC's root exposes only the program. A native registry in a private scope
+  // gets the same live registrations, including the viewing Agent's restrictions
+  // and overrides, without changing any Agent's root or dispatching a call.
+  const bindings = new WeakMap<ToolExecution, ToolDefinition>()
+  let view: { registry: ToolRegistry; scope: Scope } | undefined
+  let disposed = false
+
+  async function ensureView() {
+    if (view || !ctx.get('tools')?.setRoot) return
+    // Older hosts do not export the pipeline subpath.
+    const [{ NativeToolRegistry }, { createScope }] = await Promise.all([
+      import('@deepseek-ai/dsh-tools/pipeline'),
+      import('@deepseek-ai/dsh-scope'),
+    ])
+    if (disposed || view) return
+    const registry = new NativeToolRegistry()
+    const scope = createScope(ctx, {})
+    try {
+      const tools = scope.ctx.get('tools')
+      if (!tools) return
+      tools.setRoot(registry)
+      view = { registry, scope }
+    } finally {
+      if (!view) await scope.dispose()
+    }
+  }
+
+  function admitted(exec: ToolExecution) {
+    const { agent, definition, name, parent, schema, toolStep } = exec
+    if (!agent || definition?.name !== name || (toolStep && toolStep.agent !== agent)) return false
+    // PTC resolves the caller's binding against its pinned step before policy.
+    // The root lookup and step.declares() cover direct entries only.
+    if (parent)
+      return (
+        schema?.name === name &&
+        exec.rootCallId !== exec.callId &&
+        bindings.get(exec) === definition &&
+        view?.registry.get(name, agent) === definition
+      )
+    return definition === ctx.get('tools')?.get(name, agent) && (!toolStep || toolStep.declares(definition))
+  }
+
+  const offCapture = ctx.on(
+    'tools/pre-execute',
+    async (exec, next) => {
+      if (
+        exec.parent &&
+        exec.definition &&
+        ['send_message', 'interrupt_agent', 'list_agents'].includes(exec.name)
+      ) {
+        bindings.set(exec, exec.definition)
+        try {
+          await ensureView()
+        } catch {
+          deps.log('无法核验子 Agent 工具绑定，交由 DSH 处理')
+        }
+      }
+      return next()
+    },
+    { prepend: true },
+  )
+
   const offPre = ctx.on('tools/pre-execute', async (exec, next) => {
     const args = exec.arguments
     if (
@@ -108,14 +177,11 @@ export function registerAgentNameTools(ctx: Context, deps: AgentNameToolDependen
     try {
       service = deps.subagents()
       // A wrapper runs before the tool body, including the body's input validation and executable lookup.
-      const tools = ctx.get('tools')
-      const definition = tools?.executable(exec.name, caller, exec.toolSet)
-      // Compare with the caller's scope view: Desktop registers the control tools in an agent scope,
-      // where the global view has no send_message and every overlay name would fall back to DSH.
+      const definition = exec.definition
       if (
         !service ||
         !definition ||
-        definition !== tools?.get(exec.name, caller) ||
+        !admitted(exec) ||
         validateJsonSchemaValue(definition.parameters, args).length
       )
         return next()
@@ -128,10 +194,11 @@ export function registerAgentNameTools(ctx: Context, deps: AgentNameToolDependen
     }
     if (!target) return next()
 
-    // From here on, failures belong to this call. Falling through could send twice or bypass a refusal.
+    // Recheck after async lookups. Never retry or fall through after sending or interrupting.
     exec.signal.throwIfAborted()
     const id = target.id ?? (await service.resolveName(caller, target.path, exec.signal))
     exec.signal.throwIfAborted()
+    if (!admitted(exec)) return next()
     if (exec.name === 'send_message' && typeof message === 'string') {
       const messageId = await service.sendMessage(caller, id, [{ type: 'text', text: message }], {
         signal: exec.signal,
@@ -151,19 +218,21 @@ export function registerAgentNameTools(ctx: Context, deps: AgentNameToolDependen
   })
 
   const offPost = ctx.on('tools/post-execute', async (exec, result, next) => {
-    if (
-      exec.name !== 'list_agents' ||
-      !exec.agent ||
-      exec.signal.aborted ||
-      result.isError ||
-      !Array.isArray(result.value)
-    )
-      return next()
+    if (exec.name !== 'list_agents' || !exec.agent || exec.signal.aborted || result.isError) return next()
     try {
+      if (!admitted(exec)) return next()
       const parent = deps.subagents()?.rootOf(exec.agent).id
       if (!parent) return next()
       let changed = false
-      const value = result.value.map((row) => {
+      // 0.3 wraps the list with capacity counters. Preserve the whole envelope
+      // for the official renderer, changing only matching agent names.
+      const envelope =
+        result.value && typeof result.value === 'object' && 'agents' in result.value
+          ? result.value
+          : undefined
+      const rows = envelope ? envelope.agents : result.value
+      if (!Array.isArray(rows)) return next()
+      const value = rows.map((row) => {
         if (
           !row ||
           typeof row !== 'object' ||
@@ -179,7 +248,7 @@ export function registerAgentNameTools(ctx: Context, deps: AgentNameToolDependen
         changed = true
         return { ...row, name: effective + row.name.slice(head.length) }
       })
-      if (changed) return { kind: 'accept', value }
+      if (changed) return { kind: 'accept', value: envelope ? { ...envelope, agents: value } : value }
     } catch {
       deps.log('无法读取子 Agent 显示名，保留 DSH 列表')
     }
@@ -190,5 +259,10 @@ export function registerAgentNameTools(ctx: Context, deps: AgentNameToolDependen
     offPost()
     offExecute()
     offPre()
+    offCapture()
+    disposed = true
+    const current = view
+    view = undefined
+    return current?.scope.rawDispose()
   }
 }

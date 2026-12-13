@@ -1,6 +1,6 @@
 /** General Settings row for work-details presentation. */
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store';
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots';
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client';
 import { type TranscriptViewMode } from '../../chat-settings.ts';
 import { type CollapseTiming, type FoldedReplies } from '../presentation-policy.ts';
 /** Registration-side work-details preference face. */
@@ -21,7 +21,7 @@ export interface TranscriptViewRowInjected {
     setFoldedReplies: (replies: FoldedReplies) => void;
 }
 /** Full Settings-row props. */
-export type TranscriptViewRowProps = PropsRuntime<'settings.general.item'> & PropsLocale<'chat'> & InjectFace<TranscriptViewRowInjected>;
+export type TranscriptViewRowProps = PropsRuntime<'settings.general.group.display.item'> & PropsLocale<'chat'> & InjectFace<TranscriptViewRowInjected>;
 /**
  * Render the independent, Host-backed work-details, collapse-timing, and folded-reply selectors.
  * Verbose never folds a Turn, so it omits the folded-reply selector.

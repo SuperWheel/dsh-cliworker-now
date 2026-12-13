@@ -1,5 +1,5 @@
 import type { SessionAssistantSettlementEntry, SessionEventLikeEntry } from '@deepseek-ai/dsh-api-session-controller/client';
-import type { LlmAttemptId } from '@deepseek-ai/dsh-llm/brand';
+import type { LlmAttemptId } from '@deepseek-ai/dsh-llm/types';
 import type { ConversationNodeDefinition, ConversationPublication, ConversationViewDefinition, ConversationViewSnapshotMap, ConversationViewSnapshotStore } from '../contract/conversation.ts';
 import type { ConversationGroupData, ConversationGroupDefinition, ConversationGroupedView } from '../contract/groups.ts';
 import type { ConversationEventRegistry } from './event-registry.ts';
@@ -109,9 +109,11 @@ export declare class ConversationNodeAssembler implements ConversationViewSnapsh
     prepend(entries: readonly SessionEventLikeEntry[], hasMore: boolean): ConversationPublication;
     /**
      * Rebuild against the current Registry set after a low-frequency plugin change.
+     * @param entries - complete window to rebuild from; omitted replays the loaded inputs.
+     * @param hasMore - whether older history remains outside `entries`.
      * @returns immediate publication request.
      */
-    rebuildRegistry(): ConversationPublication;
+    rebuildRegistry(entries?: readonly SessionEventLikeEntry[], hasMore?: boolean): ConversationPublication;
     /**
      * Materialize dirty Contexts and advance every active view builder.
      * When an incremental update throws, the assembler replays the complete loaded

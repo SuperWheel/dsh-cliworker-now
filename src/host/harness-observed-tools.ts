@@ -13,46 +13,66 @@ const terminal = (state?: string) =>
   /^(?:COMPLETED|COMPLETE|DONE|SUCCESS|FAILED|ERROR|CANCELLED|CANCELED)$/u.test(state ?? '')
 const failed = (state?: string) => /^(?:FAILED|ERROR|CANCELLED|CANCELED)$/u.test(state ?? '')
 
-const receiptExecutors = new WeakMap<Agent, Promise<Set<ToolDefinition>>>()
+// AgentLoop snapshots the exact definitions before pre-step, while the CLI
+// supplies its operation names later. Only this fixed entry reads receipts.
+export const RECEIPT_TOOL = 'cliworker_receipt'
+type ReceiptReader = (exec: ToolRunContext) => Promise<unknown>
+const readers = new WeakMap<Agent, { definition: ToolDefinition; calls: Map<string, ReceiptReader> }>()
 
-/**
- * CLI receipt names arrive after model-step admission has been snapshotted.
- * This child-owned executor admits only our live receipt definitions, whose
- * bodies verify the exact run/call/arguments and never execute real tools.
- * It lives with the Agent so disposing one run does not leave the next turn
- * with an unavailable executor. The MCP bridge uses its separate pipeline.
- */
-function receiptDefinitions(agent: Agent): Promise<Set<ToolDefinition>> {
-  let pending = receiptExecutors.get(agent)
-  if (pending) return pending
-  pending = (async () => {
-    const definitions = new Set<ToolDefinition>()
-    // Legacy tools has live lookup already and no executor subpath.
-    if ('presentAs' in agent.ctx.tools) return definitions
-    const [{ ToolExecutionPipeline, executeToolBatch }, { projectToolSchema }] = await Promise.all([
-      import('@deepseek-ai/dsh-tools/pipeline'), import('@deepseek-ai/dsh-tools'),
-    ])
-    const pipeline = new ToolExecutionPipeline(agent.ctx, {
-      get(name, scope) {
-        if (scope !== agent) return undefined
-        const definition = agent.ctx.tools.get(name, agent)
-        return definition && definitions.has(definition) ? definition : undefined
-      },
-    })
-    agent.ctx.tools.setExecutor({
-      describe: tools => ({ schemas: tools.map(tool => projectToolSchema(tool, false)) }),
-      execute: input => executeToolBatch(input, pipeline, () => 1),
-    })
-    return definitions
-  })()
-  receiptExecutors.set(agent, pending)
-  return pending
+export const receiptToolName = (agent: Agent, name: string) => readers.has(agent) ? RECEIPT_TOOL : name
+
+// Resolve before emitting even a preview. PTC exposes registered tools only
+// inside programs and must never receive an executable stream block here.
+export function needsPassiveReceipts(agent: Agent) {
+  if (!agent.ctx.tools?.setRoot) return false // Legacy per-name receipt adapters.
+  const reader = readers.get(agent)
+  if (!reader) return true
+  try {
+    // Host registries may derive an entry from the scoped registration.
+    for (let entry = agent.ctx.tools.get(RECEIPT_TOOL, agent); entry; entry = entry.origin)
+      if (entry === reader.definition) return false
+  } catch {
+    // An unavailable or ambiguous root also cannot safely dispatch a receipt.
+  }
+  return true
+}
+
+export function installReceiptTool(agent: Agent) {
+  if (readers.has(agent) || !agent.ctx.tools?.setRoot) return
+  const calls = new Map<string, ReceiptReader>()
+  const definition: ToolDefinition = {
+    name: RECEIPT_TOOL,
+    description: '读取已由 CLI 执行的这次调用回执，不执行工具',
+    parameters: {},
+    output: {
+      schema: {},
+      render: (_args, value) => [{ type: 'text', text: typeof value === 'string' ? value : json(value) }],
+    },
+    execute: async (_args, exec) => {
+      const reader = calls.get(exec.callId)
+      if (exec.agent !== agent || !reader) throw new Error('CLI 工具回执已关闭或不属于当前子会话')
+      return reader(exec)
+    },
+    isConcurrencySafe: () => true,
+  }
+  const dispose = agent.ctx.tools.register(definition)
+  readers.set(agent, { definition, calls })
+  agent.ctx.effect(() => () => {
+    readers.delete(agent)
+    calls.clear()
+    dispose()
+  }, 'cliworker:tool-receipts')
 }
 
 /** Call arguments of an observed CLI tool; a command-only entry (Codex commandExecution) shows its command. */
 export function observedToolInput(toolCall: NonNullable<TimelineItem['toolCall']>): unknown {
   if (toolCall.input !== undefined) return toolCall.input
   return typeof toolCall.command === 'string' ? { command: toolCall.command } : undefined
+}
+
+export function passiveToolArguments(row: TimelineItem) {
+  const input = row.toolCall && observedToolInput(row.toolCall)
+  return input === undefined ? '' : json(input)
 }
 
 /** AgentLoop receives an existing CLI receipt; this registry cannot execute a tool. */
@@ -106,17 +126,24 @@ export class HarnessObservedTools {
     }
   }
 
+  private assertOwner() {
+    const worker = this.deps.getWorker(this.record.parentSessionId, this.record.workerId)
+    if (
+      this.disposed ||
+      this.agent.id !== this.record.sessionId ||
+      worker.parentSessionId !== this.record.parentSessionId ||
+      worker.runId !== this.runId ||
+      (worker.harnessConversation && worker.harnessConversation.sessionId !== this.record.sessionId)
+    )
+      throw new Error('CLI 工具回执不属于当前子会话、运行或调用')
+  }
+
   private async readReceipt(exec: ToolRunContext): Promise<unknown> {
     const receipt = this.receipts.get(exec.callId)
     const assertOwner = () => {
-      const worker = this.deps.getWorker(this.record.parentSessionId, this.record.workerId)
+      this.assertOwner()
       if (
-        this.disposed ||
         exec.agent !== this.agent ||
-        this.agent.id !== this.record.sessionId ||
-        worker.parentSessionId !== this.record.parentSessionId ||
-        worker.runId !== this.runId ||
-        (worker.harnessConversation && worker.harnessConversation.sessionId !== this.record.sessionId) ||
         !receipt ||
         receipt.name !== exec.name ||
         receipt.arguments !== json(exec.arguments)
@@ -152,20 +179,37 @@ export class HarnessObservedTools {
     return JSON.parse(json(output))
   }
 
-  async declare(row: TimelineItem): Promise<Extract<ContentBlock, { type: 'tool-call' }>> {
+  private observe(row: TimelineItem, passive: boolean) {
     if (this.disposed || !row.response || !row.toolCall?.callId || !row.toolCall.name)
       throw new Error('CLI 工具声明缺少响应或调用身份')
     const name = row.toolCall.name
-    if (name === 'run_code' || !/^[a-zA-Z0-9_.:-]{1,128}$/u.test(name))
+    if (!passive && (name === 'run_code' || !/^[a-zA-Z0-9_.:-]{1,128}$/u.test(name)))
       throw new Error('CLI 工具名称不能安全注册为回执适配')
     const callId = ToolCallId(`cliworker:${this.runId}:${row.toolCall.callId}`)
-    const args = json(observedToolInput(row.toolCall) ?? {})
+    const calls = passive ? undefined : readers.get(this.agent)?.calls
+    const operation = calls ? RECEIPT_TOOL : name
+    const input = observedToolInput(row.toolCall) ?? {}
+    const args = passive ? passiveToolArguments(row) : json(calls ? { name, input } : input)
     const previous = this.receipts.get(callId)
-    if (previous && (previous.rowId !== row.id || previous.name !== name || previous.arguments !== args))
+    if (previous && (previous.rowId !== row.id || previous.name !== operation || previous.arguments !== args))
       throw new Error('CLI 工具调用身份或参数发生变化')
-    const definitions = await receiptDefinitions(this.agent)
-    if (this.disposed) throw new Error('CLI 工具回执已关闭')
-    if (!this.names.has(name)) {
+    this.receipts.set(callId, { rowId: row.id, name: operation, arguments: args })
+    return { callId, name, calls, previous, operation, args }
+  }
+
+  // Check both declaration and settlement without installing an executable reader.
+  observePassive(row: TimelineItem) {
+    this.assertOwner()
+    this.observe(row, true)
+  }
+
+  async declare(row: TimelineItem): Promise<Extract<ContentBlock, { type: 'tool-call' }>> {
+    const { callId, name, calls, previous, operation, args } = this.observe(row, false)
+    if (calls && !previous) {
+      calls.set(callId, exec => this.receipt(exec))
+      this.disposers.push(() => calls.delete(callId))
+    }
+    if (name !== RECEIPT_TOOL && !this.names.has(name)) {
       const definition: ToolDefinition = {
         name,
         description: '读取已由 CLI 执行的这次调用回执，不执行工具',
@@ -178,12 +222,10 @@ export class HarnessObservedTools {
         isConcurrencySafe: () => true,
       }
       const dispose = this.agent.ctx.tools.register(definition)
-      definitions.add(definition)
       this.names.add(name)
-      this.disposers.push(() => { definitions.delete(definition); dispose() })
+      this.disposers.push(dispose)
     }
-    this.receipts.set(callId, { rowId: row.id, name, arguments: args })
-    return { type: 'tool-call', id: callId, name, arguments: args }
+    return { type: 'tool-call', id: callId, name: operation, arguments: args }
   }
 
   close() {

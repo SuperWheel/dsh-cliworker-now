@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-client-ui-chat",
   "description": "Chat Conversation target, node definitions, renderers, and details surface",
-  "version": "0.2.2-rc.5",
+  "version": "0.3.0-rc.1",
   "type": "module",
   "license": "MIT",
   "main": "lib/index.js",
@@ -28,10 +28,10 @@
     }
   },
   "dependencies": {
-    "@deepseek-ai/schemastery": "~3.19.0"
+    "@deepseek-ai/schemastery": "~3.20.0"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.1.0"
+    "@deepseek-ai/cordis": "~4.2.0"
   },
   "repository": {
     "type": "git",

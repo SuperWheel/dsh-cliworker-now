@@ -20,7 +20,7 @@ export function CopyText({
   const t = useT()
   const [feedback, setFeedback] = useState<'' | MessageKey>('')
   const [busy, setBusy] = useState(false)
-  const timer = useRef<ReturnType<typeof setTimeout>>()
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const current = useRef(text),
     alive = useRef(true)
   current.current = text

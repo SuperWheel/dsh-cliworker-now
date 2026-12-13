@@ -91,6 +91,8 @@ export interface ForkChild {
   binding: HarnessConversationBinding
   commit(): Promise<void>
   rollback(): Promise<void>
+  /** Set once the child was admitted and persisted but its bootstrap turn failed. */
+  readonly initializationError?: Error
 }
 export interface WorkerForkDependencies {
   worker: Worker
@@ -157,7 +159,6 @@ export async function forkWorkerConversation(deps: WorkerForkDependencies, atMes
     deps.publish(worker, history, Object.keys(state).length ? state : undefined)
     await child.commit()
     deps.changed()
-    return { workerId: worker.id, childSessionId: child.binding.sessionId }
   } catch (error) {
     const issues: unknown[] = [error]
     // Cleanup is not cancelled by caller abort; preserve every failed cleanup report.
@@ -167,4 +168,9 @@ export async function forkWorkerConversation(deps: WorkerForkDependencies, atMes
     if (issues.length > 1) throw new AggregateError(issues, `会话分支失败；清理说明：${issues.slice(1).map(String).join('；')}`)
     throw error
   }
+  // The child is admitted and owns its catalog entry, so the Worker stays; only
+  // report the confirmed bootstrap failure instead of a normal fork result.
+  const failure = child.initializationError
+  if (failure) throw new Error(`已创建分支 Worker「${worker.agentName}」，但原生子会话初始化失败：${failure.message}`, { cause: failure })
+  return { workerId: worker.id, childSessionId: child.binding.sessionId }
 }

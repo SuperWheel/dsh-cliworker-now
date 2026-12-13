@@ -5,6 +5,12 @@ import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client';
 import type { DraftInitializationOptions, DraftInitializationResult, InputTriggerController, SessionInputResolver, SessionInput } from '../contract/input.ts';
 import type { ComposerKeyboard } from '../contract/draft-editor.ts';
 import { SessionInputShell } from './facade.ts';
+declare module '@deepseek-ai/dsh-api-session-controller/client' {
+    interface SessionReferenceSourceMap {
+        /** A Session whose composer draft holds attachments, kept without its event connection. */
+        draft: unknown;
+    }
+}
 /** Session-addressed input facade registry (SessionInputResolver face + composer-layer extras). */
 export declare class InputHub implements SessionInputResolver {
     private readonly rootCtx;
@@ -30,6 +36,14 @@ export declare class InputHub implements SessionInputResolver {
      * @returns the shell.
      */
     shellFor(binding: SessionBinding): SessionInputShell;
+    /**
+     * Hold the Session without its event connection while its draft has attachments, so leaving the recent views
+     * keeps the scope, and with it the shell and its attachments.
+     * @returns disposer releasing the hold.
+     */
+    private holdDraft;
+    /** Sessions a draft reference currently holds. */
+    private draftHeldSessions;
     /**
      * Resident shell by session id (service-face path; the provide channel has
      * normally created it already — this covers direct id-addressed access).

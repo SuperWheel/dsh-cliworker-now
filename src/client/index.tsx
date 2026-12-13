@@ -4,10 +4,11 @@ import type { Context } from '@deepseek-ai/cordis'
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import type { PropsRuntime, PropsRenderSlots, SlotCore } from '@deepseek-ai/dsh-client-ui-slots'
 import { Button, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { WorkspaceSelectedHandler } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import remoteContribution from 'dsh-cliworker-now/remote'
 import { active } from '../shared/types.ts'
@@ -61,6 +62,7 @@ export const inject = [
   'conversation',
   'uiConversation',
   'uiSession',
+  'uiWorkspace',
 ]
 const installationKey = Symbol.for('dsh-cliworker-now.client.installation')
 type Installation = { generation: symbol; release: () => Promise<void> }
@@ -293,13 +295,21 @@ function installClient(ctx: Context): void {
         ],
       }),
     )
+    const openWorkspace: WorkspaceSelectedHandler = (workspaceId, adopt) =>
+      scope.uiWorkspace.openWorkspace(workspaceId, adopt)
     scope.effect(() =>
       scope.slots.inject('sidebar.right.pane.tab', () =>
         scope.slots.register(
           {
             name: 'sidebar.right.pane.tab',
             key: ID,
-            children: { 'cliworker.native.sidebar': { kind: 'single', scope: 'session' } },
+            children: {
+              'cliworker.native.sidebar': {
+                kind: 'single',
+                scope: 'session',
+                inject: { openWorkspace },
+              },
+            },
             inject: () => ({
               api,
               openNativeSettings: () => {

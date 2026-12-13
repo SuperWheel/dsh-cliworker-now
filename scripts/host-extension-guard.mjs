@@ -140,6 +140,17 @@ export function installHostSettingsAliases(ctx,{ resolveConfig, interpolate }, r
   }
 }
 
+// Preserve the launcher's profile, home, then ordered CLI overlay precedence.
+export function readGuardPatches(profile, boot) {
+  const { loadOptionalPatches, loadOverlayPatches } = boot
+  if (typeof loadOptionalPatches !== 'function') fail('missing-profile-patch-interface')
+  return [profile.patchPath, join(profile.home, 'cordis.patch.yml')]
+    .flatMap(path => loadOptionalPatches('CLI Worker', path) ?? [])
+    .concat(profile.overlayPaths
+      ? profile.overlayPaths.flatMap(path => loadOverlayPatches('CLI Worker', path))
+      : profile.overlays ?? [])
+}
+
 export async function apply(ctx) {
   const directory = dirname(fileURLToPath(import.meta.url))
   const root = resolve(directory, basename(directory) === 'native-runtime-guard' ? '../..' : '..')
@@ -149,11 +160,7 @@ export async function apply(ctx) {
     let patches = []
     if (profile) {
       const require = createRequire(profile.installAnchor)
-      const { loadOptionalPatches } = require(require.resolve('@deepseek-ai/dsh-app-boot'))
-      if (typeof loadOptionalPatches !== 'function') fail('missing-profile-patch-interface')
-      patches = [profile.patchPath, join(profile.home, 'cordis.patch.yml')]
-        .flatMap(path => loadOptionalPatches('CLI Worker', path) ?? [])
-        .concat(profile.overlays ?? [])
+      patches = readGuardPatches(profile, require(require.resolve('@deepseek-ai/dsh-app-boot')))
     }
     inspectHostRuntimeEntries(ctx.loader.entries(), ctx.loader.root.data, patches, root)
     const require = createRequire(profile.installAnchor)

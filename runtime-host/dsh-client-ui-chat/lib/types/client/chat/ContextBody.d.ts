@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { ChatViewSlotProps } from '../contract/slots.ts';
 import type { ContextMessageNode } from '../contract/snapshot.ts';
-import type { KnownContextForm } from '@deepseek-ai/dsh-client-ui-conversation/client';
+import type { KnownContextForm, SystemMessageSections } from '@deepseek-ai/dsh-client-ui-conversation/client';
 type Translate = ChatViewSlotProps['t'];
 /**
  * Default presentation: the model-facing text as text, with its real line
@@ -63,6 +63,16 @@ export declare function CatalogBody({ content, source, t }: {
 export declare function SnapshotBody({ content, source, t }: {
     content: ContextMessageNode['content'];
     source: unknown;
+    t: Translate;
+}): ReactNode;
+/**
+ * One incremental system message split by the sources it names, in the order the model read them:
+ * what each source did, the notices attached to it, then the text the message carries for it.
+ * @param props - Section-attributed reading of the message and the locale seat.
+ * @returns The system update body.
+ */
+export declare function SystemSectionsBody({ message, t }: {
+    message: SystemMessageSections;
     t: Translate;
 }): ReactNode;
 /**

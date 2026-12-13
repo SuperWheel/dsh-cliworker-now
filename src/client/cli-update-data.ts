@@ -100,7 +100,7 @@ export function useCliUpdateData(api: API, sessionId: string): CliUpdateData {
   const [attempt, setAttempt] = useState(0)
   /** Lowest revision still accepted; cleared before a resync so a restarted Host is taken as is. */
   const floor = useRef<{ session: string; revision?: number }>({ session: sessionId })
-  const lifetime = useRef<AbortController>()
+  const lifetime = useRef<AbortController>(undefined)
 
   const accept = useCallback((session: string, snapshot: CliUpdateSnapshot) => {
     const current = floor.current

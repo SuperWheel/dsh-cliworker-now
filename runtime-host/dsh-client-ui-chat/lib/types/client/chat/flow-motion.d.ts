@@ -101,7 +101,7 @@ export declare function createFlowMotion(driver: () => InputFoldDriver | null, f
  * @param motion - owning viewport's row callbacks; undefined applies visibility synchronously.
  * @returns the stable subtree ref.
  */
-export declare function useFlowHidden(hidden: boolean, reveal: () => void, motion: FlowMotionRows | undefined): RefObject<HTMLDivElement>;
+export declare function useFlowHidden(hidden: boolean, reveal: () => void, motion: FlowMotionRows | undefined): RefObject<HTMLDivElement | null>;
 /**
  * Toggle a plain hidden attribute on the fold clock, growing newly revealed headers.
  * @param ref - element whose visibility follows hidden.

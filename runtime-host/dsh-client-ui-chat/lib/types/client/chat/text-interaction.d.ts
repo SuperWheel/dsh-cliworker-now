@@ -15,5 +15,5 @@ export interface TextInteractionBinding extends Omit<TextInteractionSurface, 'tr
  * @param registeredIds - live registered owners used to dismiss removed plugins.
  * @returns current owner and area-local selection actions.
  */
-export declare function useTextInteraction(rootRef: RefObject<HTMLElement>, surfaceRef: RefObject<HTMLElement>, dispatchInteraction: (gesture: TextInteractionGesture) => string | null, registeredIds: readonly string[]): TextInteractionBinding;
+export declare function useTextInteraction(rootRef: RefObject<HTMLElement | null>, surfaceRef: RefObject<HTMLElement | null>, dispatchInteraction: (gesture: TextInteractionGesture) => string | null, registeredIds: readonly string[]): TextInteractionBinding;
 //# sourceMappingURL=text-interaction.d.ts.map

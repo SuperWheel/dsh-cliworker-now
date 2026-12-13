@@ -36,6 +36,22 @@ describe('readHostPlanActive', () => {
     expect(on.stateOf).toHaveBeenCalledWith(session, 'plan')
     expect(readHostPlanActive(agent(), () => projections({ active: false, wanted: false }))).toBe(false)
   })
+  it('uses only live plan state at the current cursor and rejects stale or stopped entries', () => {
+    const target = agent()
+    const fallback = vi.fn(() => projections({ active: false }))
+    const entry = { value: { active: false }, meta: { registered: true, error: false, seq: 4 } }
+    target.session = { readonlyView: () => ({ seq: 5, getState: () => entry }) }
+    expect(readHostPlanActive(target, fallback)).toBe(false)
+    entry.meta.error = true
+    expect(readHostPlanActive(target, fallback)).toBe(true)
+    entry.meta.error = false
+    entry.meta.seq = 3
+    expect(readHostPlanActive(target, fallback)).toBe(true)
+    entry.meta.seq = 4
+    entry.meta.registered = false
+    expect(readHostPlanActive(target, fallback)).toBe(true)
+    expect(fallback).not.toHaveBeenCalled()
+  })
   it('treats a deployment without plan mode as not planning', () => {
     expect(readHostPlanActive(agent(), () => projections(undefined))).toBe(false)
     expect(readHostPlanActive(agent(), () => undefined)).toBe(false)

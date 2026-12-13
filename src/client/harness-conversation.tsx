@@ -170,7 +170,7 @@ export function HarnessConversation({
     previousSessionId: string
     binding: HarnessConversationBinding
   }>()
-  const repairRequest = useRef<AbortController>()
+  const repairRequest = useRef<AbortController>(undefined)
   const [state, setState] = useState<{
     key: string
     binding?: HarnessConversationBinding

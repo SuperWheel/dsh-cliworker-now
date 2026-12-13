@@ -56,7 +56,7 @@ export function RenameDialog({
   const feedback = validateName && problem ? hostText(problem) : error
   const descriptionId = useId()
   const errorId = useId()
-  const pending = useRef<AbortController>()
+  const pending = useRef<AbortController>(undefined)
   useEffect(() => () => pending.current?.abort(), [])
   const close = () => {
     pending.current?.abort()

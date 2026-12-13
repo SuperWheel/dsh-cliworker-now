@@ -9,6 +9,8 @@ export interface ContextMeterProps {
     useProjection: UseProjection;
     /** The owning bar's locale seat, passed down as a plain prop. */
     t: ComposerBarProps['t'];
+    /** The owning bar's application-document portal, which holds the breakdown panel. */
+    Portal: ReturnType<ComposerBarProps['useDocumentPortal']>;
 }
-export declare function ContextMeter({ useProjection, t }: ContextMeterProps): import("react").JSX.Element | null;
+export declare function ContextMeter({ useProjection, t, Portal }: ContextMeterProps): import("react").JSX.Element | null;
 //# sourceMappingURL=ContextMeter.d.ts.map

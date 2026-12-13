@@ -1,5 +1,5 @@
 import type { UseProjection } from '@deepseek-ai/dsh-api-session-controller/client';
-import type { InjectFace, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots';
+import type { InjectFace, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots/client';
 import type { TokenUsageProjection } from '@deepseek-ai/dsh-token-meter/client';
 import type { ChatViewSlotProps, PerformanceUsageInjected } from '../contract/slots.ts';
 import type { ChatSnapshot } from '../contract/snapshot.ts';

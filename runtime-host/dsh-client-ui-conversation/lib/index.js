@@ -15,7 +15,10 @@ z.object(ConversationSettingsFields);
 //#endregion
 //#region lib/types/index.js
 /** Live preferences projected to the browser. */
-const Config = z.object({ [BUSY_ENTER_FIELD]: ConversationSettingsFields[BUSY_ENTER_FIELD].volatile() });
+const Config = z.object({
+	[BUSY_ENTER_FIELD]: ConversationSettingsFields[BUSY_ENTER_FIELD].volatile(),
+	maxConcurrentFileUploads: z.natural().min(1).default(2).volatile()
+});
 /** Register browser conversation preferences.
 * @param ctx Plugin context used for optional settings presentation.
 */

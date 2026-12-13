@@ -248,6 +248,12 @@ async function buildPlugin() {
     cpSync(join(installed, 'lib/types'), join(directory, 'declarations'), { recursive: true })
     sdkDeclarations.push(...ts.sys.readDirectory(join(directory, 'declarations'), ['.d.ts']))
     for (const [subpath, value] of Object.entries(packageManifest.exports ?? {})) {
+      // Runtime-only executables (e.g. dsh-exec-host/daemon.js) have no
+      // declaration in this analysis workspace. Typert otherwise infers src/*.ts.
+      if (leaf === 'dsh-exec-host' && subpath === './daemon.js' && typeof value === 'string') {
+        delete packageManifest.exports[subpath]
+        continue
+      }
       if (typeof value?.types !== 'string' || !value.types.startsWith('./lib/types/')) continue
       const declaration = value.types.replace('./lib/types/', './declarations/')
       packageManifest.exports[subpath] = { types: declaration, default: declaration }

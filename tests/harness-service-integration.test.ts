@@ -1,12 +1,13 @@
+import { mountSessions } from './fixtures/harness-sessions.ts'
 import { mountNativeTools } from './fixtures/harness-native-tools.ts'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { AgentRegistry } from '@deepseek-ai/dsh-agent'
 import { LlmRuntime } from '@deepseek-ai/dsh-llm'
-import { SessionStore, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { SubagentRuntime } from '@deepseek-ai/dsh-subagent'
 import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
-import { defineTool } from '@deepseek-ai/dsh-tools'
+import { defineTool, ToolRuntime } from '@deepseek-ai/dsh-tools'
 import { SandboxPolicyService, setSandboxMode } from '@deepseek-ai/dsh-sandbox-policy'
 import { mkdtempSync, realpathSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -87,7 +88,7 @@ function deferred<T = void>() {
   return { promise, resolve }
 }
 
-it('runs real native child submissions through CLI once and preserves owned cleanup and recovery', async () => {
+async function launchFirst(ptc = false) {
   const [{ default: AgentLoop }, { default: Projections }, { default: Persistence }, { default: Query }] =
     await Promise.all([
       loadRuntime('@deepseek-ai/dsh-agent-loop'),
@@ -106,16 +107,25 @@ it('runs real native child submissions through CLI once and preserves owned clea
     await ctx.fiber.dispose()
     rmSync(directory, { recursive: true, force: true })
   })
-  await ctx.plugin(SessionStore)
+  await mountSessions(ctx)
   await ctx.plugin(Projections)
   await ctx.plugin(SandboxPolicyService, { mode: 'workspace-write', workspaceRoot: directory })
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(LlmRuntime)
   await ctx.plugin(SystemPrompt, { includeHarnessIdentity: false })
-  await mountNativeTools(ctx)
+  let root
+  if (ptc) {
+    const { PtcToolRegistry } = await loadRuntime('@deepseek-ai/dsh-tool-registry-ptc')
+    await ctx.plugin(ToolRuntime)
+    root = new PtcToolRegistry(ctx, {
+      name: 'run_code',
+      runtime: { language: 'typescript', run: vi.fn() },
+    })
+    ctx.tools.setRoot(root)
+  } else await mountNativeTools(ctx)
   await ctx.plugin(Persistence, { root: join(directory, 'native-sessions'), compression: 'none' })
   await ctx.plugin(Query)
-  await ctx.plugin(AgentLoop, { agents: [], maxParallelToolCalls: 2 })
+  await ctx.plugin(AgentLoop, { maxParallelToolCalls: 2 })
   // Newer official SubagentRuntime requires the actual working-directory
   // service; retain the older SDK fixture without inventing a service mock.
   if (SubagentRuntime.inject?.includes('workingDirectory')) {
@@ -220,6 +230,86 @@ it('runs real native child submissions through CLI once and preserves owned clea
   expect(activeWorker.status).toBe('running')
   expect(activeWorker.harnessConversation?.sessionId).toBeDefined()
   const child = ctx.agents.get(SessionId(activeWorker.harnessConversation.sessionId))!
+  return { ctx, parent, child, service, receipt, activeWorker, calls, jobRuns, releaseFirst, root }
+}
+
+it('lists live PTC bindings for the Worker and runs them under child approval and guards (synthetic CLI)', async () => {
+  const { ctx, child, releaseFirst, jobRuns, root, activeWorker } = await launchFirst(true)
+  try {
+    const body = vi.fn(async () => 'synthetic success')
+    const name = 'synthetic_lookup'
+    ctx.tools.register(
+      defineTool({
+        name,
+        description: 'Synthetic lookup',
+        parameters: {},
+        output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
+        execute: body,
+      }),
+    )
+    const bridge = leases.options[0]
+    const allowed = async () =>
+      (await bridge.tools())
+        .filter((tool: { execution: string }) => tool.execution === 'host')
+        .map((tool: { name: string }) => tool.name)
+    const call = (tool = name, args = {}) =>
+      bridge.execute({
+        binding: bridge.binding,
+        callId: randomUUID(),
+        name: tool,
+        arguments: args,
+        signal: new AbortController().signal,
+      })
+    const expected = [name, 'cliworker_start', 'cliworker_status']
+    expect(ctx.tools.getAll(child).map((tool) => tool.name)).toEqual(['run_code'])
+    expect(root.bindings(child).map((tool: { name: string }) => tool.name)).toEqual(
+      expect.arrayContaining(expected),
+    )
+    const visible = await allowed()
+    expect(visible).toEqual(expect.arrayContaining(expected))
+    for (const denied of ['run_code', 'subagent', 'cliworker_followup']) expect(visible).not.toContain(denied)
+    const status = await call('cliworker_status', { worker_id: activeWorker.id })
+    expect(status.isError).toBe(false)
+    expect(JSON.parse(status.value).id).toBe(activeWorker.id)
+    expect((await call('run_code')).isError).toBe(true)
+
+    const request = vi.fn(async (_input: { agent: typeof child; toolName: string }) => 'allowed-once')
+    ctx.provide('approval', { request } as never)
+    ctx.on('tools/pre-execute', async (exec, next) =>
+      exec.name === name ? { kind: 'ask', reason: 'synthetic approval' } : next(),
+    )
+    const unguard = child.ctx.tools.guard(() => 'synthetic guard')
+    expect(await call()).toMatchObject({
+      isError: true,
+      content: [{ text: expect.stringContaining('synthetic guard') }],
+    })
+    expect(request.mock.calls[0]?.[0].agent === child).toBe(true)
+    expect(request.mock.calls[0]?.[0].toolName).toBe(name)
+    expect(body).not.toHaveBeenCalled()
+    unguard()
+    expect(await call()).toMatchObject({ isError: false, value: 'synthetic success' })
+    expect(body).toHaveBeenCalledOnce()
+    request.mockImplementationOnce(async () => {
+      child.ctx.tools.restrict({ deny: [name, 'cliworker_start'] })
+      return 'allowed-once'
+    })
+    expect((await call()).isError).toBe(true)
+    expect(body).toHaveBeenCalledOnce()
+    const restricted = await allowed()
+    expect(restricted).not.toContain(name)
+    expect(restricted).not.toContain('cliworker_start')
+    expect(restricted).toContain('cliworker_status')
+    expect(ctx.tools.getAll(child).map((tool) => tool.name)).toEqual(['run_code'])
+  } finally {
+    releaseFirst.resolve()
+    await jobRuns[0].done
+    await child.whenIdle()
+  }
+})
+
+it('runs real native child submissions through CLI once and preserves owned cleanup and recovery', async () => {
+  const { ctx, parent, child, service, receipt, activeWorker, calls, jobRuns, releaseFirst } =
+    await launchFirst()
   // Internal routes remain usable by the real AgentLoop while the ordinary
   // main-conversation catalog has no Worker model to offer for selection.
   expect(await ctx.llm.listModels(HARNESS_CLI_PROVIDER)).toEqual([])
@@ -411,8 +501,7 @@ it('runs real native child submissions through CLI once and preserves owned clea
       if (
         stopped ||
         agent.session.header.parentSession !== parent.agent.id ||
-        message.content[0]?.type !== 'text' ||
-        !message.content[0].text.startsWith('cliworker:attach-existing-run:')
+        !message.content.some(block => block.type === 'text' && block.text.startsWith('cliworker:attach-existing-run:'))
       )
         return
       const pending = [...service['host'].runtime.storage.workers.values()].find(

@@ -1,3 +1,4 @@
+import { mountSessions } from './fixtures/harness-sessions.ts'
 import { hostServiceFixture } from './fixtures/host-service.ts'
 import { ownsDirectSubagent } from '../src/host/native-subagent-ownership.ts'
 import { mountNativeTools } from './fixtures/harness-native-tools.ts'
@@ -5,7 +6,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { AgentRegistry } from '@deepseek-ai/dsh-agent'
 import { LlmRuntime, createUserMessage } from '@deepseek-ai/dsh-llm'
-import { SessionStore, SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
+import { SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
+// Load the SDK's Cordis SessionHandle types for the dynamically mounted storage backends.
+import type {} from '@deepseek-ai/dsh-session-data-persisted/src/data.ts'
 import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
 import { SandboxPolicyService, setSandboxMode } from '@deepseek-ai/dsh-sandbox-policy'
 import { PlanModeController } from '@deepseek-ai/dsh-plan-mode'
@@ -22,7 +25,7 @@ import { DEFAULT_CONFIG, type ProcessBackend } from '../src/host/process.ts'
 import { cliLevelOptions, effectiveLevel, runsUnderViewOnly, workerLevelOptions, workerPermissionReceipt, workerPlanSupported } from '../src/shared/worker-permissions.ts'
 import type { Worker } from '../src/shared/types.ts'
 
-// Actual rc.2 Agents, Session/Inbox and sandbox policies; actual Host permission
+// Actual SDK Agents, Session/Inbox and sandbox policies; actual Host permission
 // methods and durable WorkerRuntime. CLI/model execution is forbidden by this
 // fixture, and every directory/account identity is synthetic.
 const runtimeRequire = createRequire(
@@ -39,13 +42,17 @@ const cleanups: Array<() => void | Promise<void>> = []
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
 })
-async function fixture(cli: Worker['preference']['cli'] = 'codex') {
-  const [{ default: AgentLoop }, { default: Projections }, { default: Persistence }, { default: Query }] = await Promise.all([
-    loadRuntime('@deepseek-ai/dsh-agent-loop'),
-    loadRuntime('@deepseek-ai/dsh-session-projection'),
-    loadRuntime('@deepseek-ai/dsh-session-persistence-jsonl'),
-    loadRuntime('@deepseek-ai/dsh-session-query'),
-  ])
+async function fixture(
+  cli: Worker['preference']['cli'] = 'codex',
+  backendType: 'jsonl' | 'sqlite' = 'jsonl',
+) {
+  const [{ default: AgentLoop }, { default: Projections }, { default: Persistence }, { default: Query }] =
+    await Promise.all([
+      loadRuntime('@deepseek-ai/dsh-agent-loop'),
+      loadRuntime('@deepseek-ai/dsh-session-projection'),
+      loadRuntime(`@deepseek-ai/dsh-session-persistence-${backendType}`),
+      loadRuntime('@deepseek-ai/dsh-session-query'),
+    ])
   const directory = realpathSync(mkdtempSync(join(tmpdir(), 'cwn-worker-permissions-')))
   const ctx = new Context()
   let runtime: WorkerRuntime | undefined
@@ -54,7 +61,7 @@ async function fixture(cli: Worker['preference']['cli'] = 'codex') {
     await ctx.fiber.dispose()
     rmSync(directory, { recursive: true, force: true })
   })
-  await ctx.plugin(SessionStore)
+  await mountSessions(ctx)
   await ctx.plugin(Projections)
   await ctx.plugin(SandboxPolicyService, { mode: 'workspace-write', workspaceRoot: directory })
   await ctx.plugin(AgentRegistry)
@@ -63,7 +70,7 @@ async function fixture(cli: Worker['preference']['cli'] = 'codex') {
   await mountNativeTools(ctx)
   await ctx.plugin(Persistence, { root: join(directory, 'native-sessions'), compression: 'none' })
   await ctx.plugin(Query)
-  await ctx.plugin(AgentLoop, { agents: [], maxParallelToolCalls: 2 })
+  await ctx.plugin(AgentLoop, { maxParallelToolCalls: 2 })
   await ctx.plugin(PlanModeController, { section: 'Synthetic plan-mode guidance; no model is called.' })
   ctx.provide('typert', { lookups: new Map() } as never)
   const parent = await ctx.agents.create({
@@ -77,7 +84,7 @@ async function fixture(cli: Worker['preference']['cli'] = 'codex') {
     agentOptions: { provider: 'unavailable-fixture', model: 'must-not-call' },
   })
   // SIMULATION: these idle Agents are created directly, so supply the live
-  // ownership service explicitly. Real rc.2 activation ownership is tested separately.
+  // ownership service explicitly. Real activation ownership is tested separately.
   ctx.provide('subagents', { rootOf: (agent: typeof parent.agent) => {
     if (ctx.agents.get(agent.id) !== agent) throw new Error('stale Agent')
     if (agent === parent.agent || agent === child.agent) return parent.agent
@@ -228,6 +235,72 @@ describe('Host Worker permission changes', () => {
       expect(f.backend.spawn).not.toHaveBeenCalled()
     },
   )
+  it.each(['jsonl', 'sqlite'] as const)(
+    '%s leaves a turn started between cold preflight and the write lease completely untouched',
+    async (backendType) => {
+      const f = await fixture('codex', backendType)
+      await f.cool()
+      const open = f.ctx.sessionPersistence.open.bind(f.ctx.sessionPersistence)
+      const readEvents = async () => {
+        const reader = await open(f.child.id, 'read')
+        try {
+          return (await reader.read()).events
+        } finally {
+          await reader.close()
+        }
+      }
+      let before: Awaited<ReturnType<typeof readEvents>> | undefined
+      // Only control the interleaving. Both writers and the read snapshot use the real backend.
+      vi.spyOn(f.ctx.sessionPersistence, 'open').mockImplementation(async (id, access, options) => {
+        if (id === f.child.id && access === 'write' && !before) {
+          const other = await open(id, 'write')
+          try {
+            const { events } = await other.read()
+            await other.append([
+              { type: 'turn/start', seq: SessionSeq(events.length), time: Date.now(), data: { turn: 1 } },
+            ])
+          } finally {
+            await other.close()
+          }
+          before = await readEvents()
+        }
+        return open(id, access, options)
+      })
+      await expect(f.save('plan')).rejects.toThrow('原生历史会话已变化，未修改权限')
+      expect(before?.at(-1)?.type).toBe('turn/start')
+      const after = await readEvents()
+      expect.soft(after).toHaveLength(before!.length)
+      expect(after).toStrictEqual(before)
+      expect(f.runtime.get(f.parent.id, f.worker.id)).toEqual(f.worker)
+      expect(f.runtime.snapshot(f.parent.id, f.worker.id).selectedBusy).toBe(false)
+      expect(f.ctx.sessions.get(f.child.id)).toBeUndefined()
+      expect(f.ctx.agents.get(f.child.id)).toBeUndefined()
+      const writer = await open(f.child.id, 'write')
+      await writer.close()
+    },
+  )
+  it('releases a cold writer cancelled at acquisition without appending a restore marker', async () => {
+    const f = await fixture()
+    await f.cool()
+    const abort = new AbortController()
+    const open = f.ctx.sessionPersistence.open.bind(f.ctx.sessionPersistence)
+    vi.spyOn(f.ctx.sessionPersistence, 'open').mockImplementation(async (...args) => {
+      const handle = await open(...args)
+      if (handle.access === 'write') abort.abort(new Error('Synthetic cancellation'))
+      return handle
+    })
+    await expect(
+      f.service.configureWorkerPermission(f.parent.id, f.worker.id, 'full', abort.signal),
+    ).rejects.toThrow('Synthetic cancellation')
+    expect(f.runtime.get(f.parent.id, f.worker.id)).toEqual(f.worker)
+    expect(f.runtime.snapshot(f.parent.id, f.worker.id).selectedBusy).toBe(false)
+    const writer = await open(f.child.id, 'write')
+    try {
+      expect((await writer.read()).events).toEqual([])
+    } finally {
+      await writer.close()
+    }
+  })
   it('does not invent completion for an interrupted cold plan command', async () => {
     const f = await fixture()
     await f.cool()
@@ -263,26 +336,86 @@ describe('Host Worker permission changes', () => {
     expect(f.ctx.sessions.get(f.child.id)).toBeUndefined()
     expect(f.backend.spawn).not.toHaveBeenCalled()
   })
-  it.each(['worker-save', 'native-flush'] as const)(
-    'reports a cold %s failure and releases the writer, Session and Worker lease', async (failure) => {
+  it.each(['jsonl', 'sqlite'] as const)(
+    '%s keeps an existing restore marker and publishes the two permission changes exactly once',
+    async (backendType) => {
+      const f = await fixture('codex', backendType)
+      await f.cool()
+      const seed = await f.ctx.sessionPersistence.open(f.child.id, 'write')
+      try {
+        await seed.append([{ type: 'session/end-seed', seq: SessionSeq(0), time: Date.now(), data: {} }])
+      } finally {
+        await seed.close()
+      }
+      expect((await f.save('plan')).mode).toBe('plan')
+      const reader = await f.ctx.sessionPersistence.open(f.child.id, 'read')
+      try {
+        expect((await reader.read()).events).toMatchObject([
+          { type: 'session/end-seed', seq: 0 },
+          { type: 'sandbox/mode', seq: 1, data: { mode: 'read-only' } },
+          { type: 'plan/mode', seq: 2, data: { active: true } },
+        ])
+      } finally {
+        await reader.close()
+      }
+    },
+  )
+  it.each([
+    'read',
+    'prepare',
+    'marker',
+    'enter',
+    'announce',
+    'worker-save',
+    'batch',
+    'native-flush',
+  ] as const)(
+    'reports a cold %s failure and releases the writer, Session and Worker lease',
+    async (failure) => {
       const f = await fixture()
       await f.cool()
-      if (failure === 'worker-save') vi.spyOn(f.storage, 'save').mockImplementationOnce(() => {
-        throw new Error('Synthetic Worker save failure')
-      })
-      else vi.spyOn(f.ctx.sessions, 'flush').mockRejectedValueOnce(new Error('Synthetic native flush failure'))
-      await expect(f.save('plan')).rejects.toThrow(failure === 'worker-save' ? 'Synthetic Worker save failure' : 'Synthetic native flush failure')
+      const error = new Error(`Synthetic ${failure} failure`)
+      const fail = () => {
+        throw error
+      }
+      const open = f.ctx.sessionPersistence.open.bind(f.ctx.sessionPersistence)
+      if (failure === 'read' || failure === 'marker') {
+        vi.spyOn(f.ctx.sessionPersistence, 'open').mockImplementation(async (...args) => {
+          const handle = await open(...args)
+          if (handle.access === 'write') {
+            if (failure === 'read') vi.spyOn(handle, 'read').mockRejectedValueOnce(error)
+            else vi.spyOn(handle, 'append').mockRejectedValueOnce(error)
+          }
+          return handle
+        })
+      } else if (failure === 'prepare') vi.spyOn(f.ctx.sessions, 'prepare').mockImplementationOnce(fail)
+      else if (failure === 'enter') vi.spyOn(f.ctx.sessions, 'enter').mockImplementationOnce(fail)
+      else if (failure === 'announce') f.ctx.on('session/created', fail)
+      else if (failure === 'worker-save') vi.spyOn(f.storage, 'save').mockImplementationOnce(fail)
+      else if (failure === 'batch') {
+        f.ctx.on('session/created', (session) => {
+          if (session.id === f.child.id) vi.spyOn(session, 'append').mockImplementationOnce(fail)
+        })
+      } else vi.spyOn(f.ctx.sessions, 'flush').mockRejectedValueOnce(error)
+      await expect(f.save('plan')).rejects.toThrow(error.message)
       // The two stores are not an atomic transaction. A failed durability
       // checkpoint must reject even when the Worker choice already committed.
-      expect(f.runtime.get(f.parent.id, f.worker.id).mode)
-        .toBe(failure === 'worker-save' ? 'accept-edits' : 'plan')
+      expect(f.runtime.get(f.parent.id, f.worker.id).mode).toBe(
+        failure === 'native-flush' ? 'plan' : 'accept-edits',
+      )
       expect(f.runtime.snapshot(f.parent.id, f.worker.id).selectedBusy).toBe(false)
       expect(f.ctx.sessions.get(f.child.id)).toBeUndefined()
       expect(f.ctx.agents.get(f.child.id)).toBeUndefined()
-      const writer = await f.ctx.sessionPersistence.open(f.child.id, 'write')
-      const events = (await writer.read()).events
-      await writer.close()
-      if (failure === 'worker-save') expect(events.some((event) => event.type === 'plan/mode')).toBe(false)
+      const writer = await open(f.child.id, 'write')
+      try {
+        const types = (await writer.read()).events.map((event) => event.type)
+        if (failure === 'native-flush')
+          expect(types).toEqual(['session/end-seed', 'sandbox/mode', 'plan/mode'])
+        else if (['read', 'prepare', 'marker'].includes(failure)) expect(types).toEqual([])
+        else expect(types).toEqual(['session/end-seed'])
+      } finally {
+        await writer.close()
+      }
       expect(f.backend.spawn).not.toHaveBeenCalled()
     },
   )

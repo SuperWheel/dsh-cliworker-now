@@ -6,6 +6,7 @@ export interface TextSelection {
 }
 /**
  * Find a single noncollapsed selection inside one enabled source.
+ * A range that ends after its source with only whitespace text beyond it ends at the source instead.
  * @param root - mounted interaction area.
  * @param selection - browser selection in that area's document.
  * @returns the selected source and range, or null across sources and excluded content.

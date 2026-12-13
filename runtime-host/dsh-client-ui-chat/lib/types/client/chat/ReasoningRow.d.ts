@@ -1,4 +1,4 @@
-import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots';
+import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client';
 import type { ChatViewSlotProps, UseDisclosure, UsePresentation } from '../contract/slots.ts';
 /**
  * Render one assistant reasoning block collapsed until the reader opens it. The

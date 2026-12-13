@@ -5,7 +5,7 @@
 ## 1. 首次准备
 
 - Mac：安装仓库锁文件依赖，可运行项目固定的 pnpm；系统提供 `ssh`、`scp`。
-- Windows：安装满足 `package.json` 引擎要求的 Node.js（当前为 `>=22.19.0`），并确保 SSH 会话能找到 `node`、`npm` 和 Windows `tar`。定向进程测试还需本机 Python。
+- Windows：安装满足 `package.json` 引擎要求的 Node.js（当前为 `^24.22.3 || >=26.13.1`），并确保 SSH 会话能找到 `node`、`npm` 和 Windows `tar`。定向进程测试还需本机 Python。
 - Windows：启用 OpenSSH Server，确认 `sshd` 运行、SFTP 子系统可用及防火墙允许测试机访问；参见 [微软安装说明](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_install_firstuse)。
 - 为这条连接使用专用 SSH 密钥，只把公钥加入 Windows 授权文件。管理员账号按 [微软密钥管理说明](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_keymanagement) 配置 `administrators_authorized_keys` 的权限；私钥始终留在 Mac。
 - 通过 Windows 本机输出或其他可信渠道核对服务器公钥指纹，然后写入专用 `known_hosts` 文件。网络扫描取得的公钥需要先比对指纹，不能把扫描本身作为服务器身份确认。

@@ -179,7 +179,7 @@ export function AccountTerminal({
   const rawShown = useRef(false)
   rawShown.current = !guided || rawVisible
   const generation = useRef(0)
-  const closing = useRef<Promise<boolean>>()
+  const closing = useRef<Promise<boolean>>(undefined)
   const [attempt, setAttempt] = useState(0)
   const [phase, setPhase] = useState<'loading' | 'running' | 'closed' | 'failed' | 'stopping'>('loading')
   const [instruction, setInstruction] = useState('')
