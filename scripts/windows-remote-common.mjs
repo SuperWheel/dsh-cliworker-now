@@ -152,7 +152,7 @@ export function validateSourcePath(value) {
   // Archived official installer scripts whose digests the tests pin (README documents provenance).
   if (/^tests\/fixtures\/official-installers\/[A-Za-z\d][A-Za-z\d._-]*\.(?:sh|md)$/.test(value)) return value
   if (
-    /^runtime-host\/(?:manifest\.json|README\.md|source\.patch|dsh-client-ui-(?:session|conversation|subagent|chat)\/(?:LICENSE|package\.json|lib\/.+\.(?:js|d\.ts))|dsh-client-ui-chat\/lib\/assets\/[^/]+\.png)$/.test(
+    /^runtime-host\/(?:manifest\.json|README\.md|source\.patch|dsh-client-ui-(?:session|conversation|subagent|chat)\/(?:LICENSE|package\.json|lib\/.+\.(?:js|d\.ts)|locale\/[a-z]{2}(?:-[A-Z]{2})?\.json)|dsh-client-ui-chat\/lib\/assets\/[^/]+\.png)$/.test(
       value,
     )
   )

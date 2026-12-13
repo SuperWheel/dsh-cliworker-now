@@ -127,3 +127,29 @@ it.skipIf(!jsdom).each(['host last', 'host first'])('simulated DSH cascade, %s',
     window.close()
   }
 })
+
+// Always-on guard (no DOM needed): every plugin override that lands on an element
+// also carrying an official ui-primitives CSS Module class must outrank that
+// module's single-class rule, so the result no longer depends on which stylesheet
+// DSH 0.3 loads last. A bare single-class rule for these roots would regress.
+const OVERRIDE_ROOTS = [
+  'cwn-settings-dialog',
+  'cwn-account-dialog',
+  'cwn-rename-dialog',
+  'cwn-legacy-history-dialog',
+  'cwn-control-input',
+  'cwn-settings-choice',
+  'cwn-settings-choice-menu',
+  'cwn-model-popover',
+]
+
+it.each(OVERRIDE_ROOTS)('plugin override for .%s outranks a single official class', (root) => {
+  // Rules that only declare plugin custom properties cannot collide with a module rule.
+  const rules = [...plugin.matchAll(/(?<=^|})\s*([^{}@]+)\{([^{}]*)\}/g)]
+    .filter(([, , body]) => body.split(';').some((line) => line.trim() && !line.trim().startsWith('--')))
+    .flatMap(([, selectors]) => selectors.split(',').map((selector) => selector.trim()))
+  const bare = new RegExp(`^\\.${root}(?![\\w-])(?![.\\[:])`)
+  const owning = rules.filter((selector) => new RegExp(`^\\.${root}(?![\\w-])`).test(selector))
+  expect(owning.length).toBeGreaterThan(0)
+  expect(owning.filter((selector) => bare.test(selector) && !/[\s>+~]/.test(selector))).toEqual([])
+})
