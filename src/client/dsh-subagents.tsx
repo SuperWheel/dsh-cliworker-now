@@ -263,7 +263,7 @@ export function DshConversation({
           childSessionId: child.id as SessionId,
           mode: child.mode,
         },
-        { source: 'cliworkerConversation', signal: controller.signal },
+        { source: 'cliworkerConversation', facets: { conversation: true }, signal: controller.signal },
       )
       const retained = reference
       void retained.ready

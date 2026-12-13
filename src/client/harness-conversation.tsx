@@ -225,7 +225,7 @@ export function HarnessConversation({
             childSessionId: binding.sessionId as SessionId,
             mode: binding.mode,
           },
-          { source: 'cliworkerConversation', signal: controller.signal },
+          { source: 'cliworkerConversation', facets: { conversation: true }, signal: controller.signal },
         )
         if (reference.sessionId !== binding.sessionId) throw new Error(t('原生会话引用与 Host 绑定不一致'))
         stage = 'history'
