@@ -31,6 +31,7 @@
   - 子 Agent 三条：提交 `ad6c1e30`（`harness-conversation.ts` 与 `worker-fork-official.test.ts`），fork 改走 SDK `SubagentManager.startLocal()`／`startActivation`，名称预留、容量与 catalog 提交由 SDK 统一处理；同父 Worker seed 通过限定到该次调用与子 id 的临时 Cordis `internal/get` 扩展提供给 `AgentRegistry.create`；`session/created` 跟踪新物化子会话，准入前失败时归档普通与替换子 Agent，接收回执丢失时保留已接受绑定。修复前 8 项失败，修复后 `worker-fork-official` 13/13；四个指定文件 Node 22/24 均 76/76。合并为 `c577960f`。
   - 合并后在集成分支（含 0.3.0-rc.1 目标表）重跑 5 个相关文件：89 通过、1 跳过。
   - 残留风险：临时 Cordis 扩展依赖 SDK 当前 `agents.create` 调用方解析路径，SDK 改动后会拒绝启动 fork 而非静默出错；已存在的孤儿 catalog 条目因 SDK 只追加无法清理；持久化后端在 `session/created` 前异步取消的极早窗口与真实 Workspace 归档失败需宿主实测。
+  - 集成分支复审（`cf4be2b7` 对 main，Codex gpt-6.3-astra high 只读）：临时 Cordis `internal/get` 扩展未见跨调用泄漏；四包来源、浏览器导出与差异空白检查通过。新发现 4 条 P1、5 条 P2，均附真实 SDK 复现：fork 继承历史截点中未消费的排队消息致重复执行、fork 初始化失败后 `dispose()` 永久等待、已确认初始化失败被当作回执丢失、flush 后 announce 前取消不归档（`harness-conversation.ts`）；PTC 根下 `routing.ts` 误注入「无子 Agent／无派遣入口」提示、`service-harness.ts` 工具桥丢失已授权工具与 `cliworker_*`；无关 `tools/change` 使进行中 PTC 改名失效（`agent-name-tools.ts`）；只读回执早于先行正文写入（`harness-conversation-stream.ts`）；冷会话权限 read 预检与写租约之间的恢复写入（`service-permissions.ts`）。按文件分四路并行修复：`fix2-030-fork`、`fix2-030-ptc-scope`、`fix2-030-ptc-receipt`、`fix2-030-cold-perm`（worktree `…/test/worktrees/2026-12-14-dsh-030rc1-*`，基于 `81193df5`）。React 19、`TextSearchIndex`、`openWorkspace` 注入与构建脚本未单独给出结论。
 - [ ] 2.5 React 19 类型与运行时迁移，修复 Typert 暂存，适配 `overlayPaths` 预检与 projections 停止状态。
   - 代码已在 `a9ffffa0`：30 处零参 `useRef`、7 处 `inert`、`root-recovery` 改 `ctx[Context.root]`、Typert 暂存排除 `dsh-exec-host/daemon.js`（独立声明检查在两版 Node 下生成 83 个方法）、`host-extension-guard` 按 profile → home → overlay 顺序。待四包与目标表落地后正式验证。
 - [ ] 2.6 Node 22 与 Node 24 下 typecheck、lint 0 error、全量 Vitest 无新增失败。
@@ -55,6 +56,9 @@
   - 同提交修复 `scripts/windows-remote-common.mjs` 白名单：0.3.0 四包新增 `locale/*.json`（4 包 × 8 语言 = 32 文件）被拒，导致 `windows-remote.test.ts` 4 项失败；修复后该文件通过。
   - 三个修复分支合并后删除 worktree 与本地分支；各分支 worktree 内未提交的 `.test-data/` 运行日志随之删除，其结论保留在本清单。
   - 宿主会话目录引用了用户已有的 `~/Documents/deepseek-harness/default-workspace`（2026-10 创建，最后修改 10-22，本次未写入），会话仅存于隔离 `DSH_HOME`。后续轮次显式指定测试工作区。宿主已 TERM 退出。
+  - 集成分支 `cf4be2b7` 全量 Vitest：Node 24 与 Node 22 均为 376 文件通过、4 跳过；9,296 通过、17 跳过、0 失败（日志 `sdk-logs/vitest-integrated-node{24,22}.log`）。
+  - 第二轮（`81193df5`，Node 24 `build:preview`）：预览包 SHA-256 `be86e9e4…daece`，全新隔离 `HOME`/`DSH_HOME`（`web-isolated-2/`）`plugin --profile web add` 退出 0。内置浏览器 1280×800：CLI Worker 面板正常，设置弹窗实测 800×700（第一轮 380px），Codex 连接页两栏正常；620×760 窄窗口两栏布局与 CLI 列表正常；控制台无错误。宿主日志无错误，TERM 退出。
+  - 隔离 `HOME` 下宿主仍把默认工作区解析为 `~/Documents/deepseek-harness/default-workspace`（未经 `HOME` 环境变量），该目录修改时间仍为 10-22，本轮未写入。
 - [ ] 4.2 Mac Desktop 0.3.0-rc.1 正式构建：派遣、续聊、停止、热开关、Worker 改名与原生子 Agent。
 - [ ] 4.3 同步中英文 README、设计文档、原生会话宿主扩展协议文档与 `runtime-host/README.md` 的当前适配版本，更新 `package-distribution` 增量规格。
 
