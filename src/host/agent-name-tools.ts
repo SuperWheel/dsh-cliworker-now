@@ -1,7 +1,12 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { SubagentRuntime } from '@deepseek-ai/dsh-subagent'
-import { validateJsonSchemaValue, type ToolExecutionResult } from '@deepseek-ai/dsh-tools'
+import {
+  validateJsonSchemaValue,
+  type ToolDefinition,
+  type ToolExecution,
+  type ToolExecutionResult,
+} from '@deepseek-ai/dsh-tools'
 import { agentNameKey, DSH_ROOT_AGENT_NAME } from '../shared/agent-names.ts'
 import type { AgentNameOverrides, PendingAgentNames } from './agent-name-overrides.ts'
 
@@ -60,6 +65,32 @@ async function aliasTarget(
 }
 
 export function registerAgentNameTools(ctx: Context, deps: AgentNameToolDependencies): () => void {
+  // A restriction or replacement during approval invalidates the captured binding.
+  // Let the SDK re-resolve such calls in its own dispatcher before any side effect.
+  let bindings = new WeakMap<ToolExecution, ToolDefinition>()
+  const offChange = ctx.on('tools/change', () => {
+    bindings = new WeakMap()
+  })
+
+  function admitted(exec: ToolExecution) {
+    const { agent, definition, name, parent, schema, toolStep } = exec
+    if (!agent || definition?.name !== name || (toolStep && toolStep.agent !== agent)) return false
+    // PTC resolves the caller's binding against its pinned step before policy.
+    // The root lookup and step.declares() cover direct entries only.
+    if (parent)
+      return schema?.name === name && exec.rootCallId !== exec.callId && bindings.get(exec) === definition
+    return definition === ctx.get('tools')?.get(name, agent) && (!toolStep || toolStep.declares(definition))
+  }
+
+  const offCapture = ctx.on(
+    'tools/pre-execute',
+    (exec, next) => {
+      if (exec.parent && exec.definition) bindings.set(exec, exec.definition)
+      return next()
+    },
+    { prepend: true },
+  )
+
   const offPre = ctx.on('tools/pre-execute', async (exec, next) => {
     const args = exec.arguments
     if (
@@ -108,14 +139,11 @@ export function registerAgentNameTools(ctx: Context, deps: AgentNameToolDependen
     try {
       service = deps.subagents()
       // A wrapper runs before the tool body, including the body's input validation and executable lookup.
-      const tools = ctx.get('tools')
       const definition = exec.definition
-      // Compare with the caller's scope view: Desktop registers the control tools in an agent scope,
-      // where the global view has no send_message and every overlay name would fall back to DSH.
       if (
         !service ||
         !definition ||
-        definition !== tools?.get(exec.name, caller) ||
+        !admitted(exec) ||
         validateJsonSchemaValue(definition.parameters, args).length
       )
         return next()
@@ -128,10 +156,11 @@ export function registerAgentNameTools(ctx: Context, deps: AgentNameToolDependen
     }
     if (!target) return next()
 
-    // From here on, failures belong to this call. Falling through could send twice or bypass a refusal.
+    // Recheck after async lookups. Never retry or fall through after sending or interrupting.
     exec.signal.throwIfAborted()
     const id = target.id ?? (await service.resolveName(caller, target.path, exec.signal))
     exec.signal.throwIfAborted()
+    if (!admitted(exec)) return next()
     if (exec.name === 'send_message' && typeof message === 'string') {
       const messageId = await service.sendMessage(caller, id, [{ type: 'text', text: message }], {
         signal: exec.signal,
@@ -153,6 +182,7 @@ export function registerAgentNameTools(ctx: Context, deps: AgentNameToolDependen
   const offPost = ctx.on('tools/post-execute', async (exec, result, next) => {
     if (exec.name !== 'list_agents' || !exec.agent || exec.signal.aborted || result.isError) return next()
     try {
+      if (!admitted(exec)) return next()
       const parent = deps.subagents()?.rootOf(exec.agent).id
       if (!parent) return next()
       let changed = false
@@ -191,5 +221,7 @@ export function registerAgentNameTools(ctx: Context, deps: AgentNameToolDependen
     offPost()
     offExecute()
     offPre()
+    offCapture()
+    offChange()
   }
 }

@@ -16,9 +16,8 @@ import { AgentNameOverrides, PendingAgentNames } from '../src/host/agent-name-ov
 import { AgentNameResolutionError, registerAgentNameTools } from '../src/host/agent-name-tools.ts'
 
 const require = createRequire(import.meta.url)
-const controlModule = createRequire(require.resolve('@deepseek-ai/dsh/package.json')).resolve(
-  '@deepseek-ai/dsh-tool-subagent-control',
-)
+const runtimeRequire = createRequire(require.resolve('@deepseek-ai/dsh/package.json'))
+const controlModule = runtimeRequire.resolve('@deepseek-ai/dsh-tool-subagent-control')
 const cleanups: (() => unknown)[] = []
 afterEach(async () => {
   for (const close of cleanups.splice(0).reverse()) await close()
@@ -134,7 +133,90 @@ async function fixture(options: { scopedControl?: boolean } = {}) {
   return { ctx, root, caller, other, scope, rows, service, deps, create, call, off }
 }
 
+// 模拟程序只调用 SDK 提供的绑定，不运行代码。PTC 注册表、嵌套调度及控制工具均使用真实 SDK。
+type ProgramTools = Record<string, (args: unknown) => Promise<{ text: string }>>
+async function runProgram(
+  f: Awaited<ReturnType<typeof fixture>>,
+  program: (tools: ProgramTools) => Promise<void>,
+) {
+  const { PtcToolRegistry } = await import(
+    pathToFileURL(runtimeRequire.resolve('@deepseek-ai/dsh-tool-registry-ptc')).href
+  )
+  f.ctx.provide('workingDirectory', { ensure: async () => '/simulated' } as never)
+  Object.assign(f.caller, { ctx: f.scope.ctx, session: { id: f.caller.id, append: vi.fn() } })
+  const registry = new PtcToolRegistry(f.ctx, {
+    name: 'run_code',
+    runtime: {
+      language: 'typescript',
+      resolve: (spec: object) => ({ ...spec, timeoutMs: null }),
+      async run({ bindings }: { bindings: [{ functions: ProgramTools }] }) {
+        await program(bindings[0].functions)
+        return { output: [] }
+      },
+      release: async () => {},
+    },
+  })
+  await f.scope.ctx.inject(['tools'], (ctx) => ctx.tools.setRoot(registry))
+  const step = ToolStep.capture(f.ctx.tools, f.caller)
+  expect(step.declarations.map((tool) => tool.name)).toEqual(['run_code'])
+  registry.bindings(f.caller, step)
+  return f.call('run_code', { code: '模拟程序', description: '模拟嵌套调用' }, f.caller, undefined, step)
+}
+
 describe('模拟子 Agent 创建与名称工具', () => {
+  it('模拟解析器：PTC 嵌套发信与中断可使用 list_agents 展示的新名', async () => {
+    const f = await fixture({ scopedControl: true })
+    f.service.resolveName.mockRejectedValue(new Error('模拟：DSH 不识别覆盖名'))
+    const result = await runProgram(f, async (tools) => {
+      expect((await tools.list_agents({})).text).toContain('audit [inactive]')
+      await tools.send_message({ agent: 'audit', message: '模拟正文' })
+      await tools.interrupt_agent({ agent: 'audit' })
+    })
+    expect(result, JSON.stringify(result)).toMatchObject({ isError: false })
+    expect(f.service.resolveName).not.toHaveBeenCalled()
+    expect(f.service.sendMessage).toHaveBeenCalledExactlyOnceWith(
+      f.caller,
+      'child',
+      [{ type: 'text', text: '模拟正文' }],
+      { signal: expect.any(AbortSignal) },
+    )
+    expect(f.service.interrupt).toHaveBeenCalledExactlyOnceWith('child', {
+      kind: 'ancestor',
+      agent: f.caller,
+    })
+  })
+
+  it('模拟解析器：PTC 不绕过参数、守卫、作用域撤权或祖先权限检查', async () => {
+    const f = await fixture()
+    f.ctx.tools.guard((exec) =>
+      exec.name === 'send_message' && (exec.arguments as { message: string }).message === '拒绝'
+        ? '模拟守卫拒绝'
+        : undefined,
+    )
+    f.service.interrupt.mockImplementation(() => {
+      throw new Error('模拟无祖先权限')
+    })
+    f.ctx.on('tools/pre-execute', async (exec, next) => {
+      if (exec.name === 'send_message' && (exec.arguments as { message: string }).message === '撤权')
+        await f.scope.ctx.inject(['tools'], (ctx) => ctx.tools.restrict({ deny: ['send_message'] }))
+      return next()
+    })
+    const result = await runProgram(f, async (tools) => {
+      await expect(tools.send_message({ agent: 'audit', message: 42 })).rejects.toThrow()
+      await expect(tools.send_message({ agent: 'audit', message: '拒绝' })).rejects.toThrow('模拟守卫拒绝')
+      await expect(tools.interrupt_agent({ agent: 'audit' })).rejects.toThrow('模拟无祖先权限')
+      await expect(tools.send_message({ agent: 'audit', message: '撤权' })).rejects.toThrow()
+      await expect(tools.send_message({ agent: 'audit', message: '已撤权' })).rejects.toThrow()
+    })
+    expect(result, JSON.stringify(result)).toMatchObject({ isError: false })
+    expect(f.service.sendMessage).not.toHaveBeenCalled()
+    expect(f.service.resolveName).not.toHaveBeenCalled()
+    expect(f.service.interrupt).toHaveBeenCalledExactlyOnceWith('child', {
+      kind: 'ancestor',
+      agent: f.caller,
+    })
+  })
+
   it('按实际创建者拦截现名、旧名、并发保留名，并将无关请求交给宿主', async () => {
     const f = await fixture()
     const create = (name: string, caller = f.root) => f.call('subagent', { name }, caller)
@@ -342,7 +424,7 @@ describe('模拟子 Agent 创建与名称工具', () => {
     })
   })
 
-  it('卸载移除三处钩子，重载后只处理一次', async () => {
+  it('卸载移除工具钩子，重载后只处理一次', async () => {
     const f = await fixture()
     f.off()
     expect((await f.call('subagent', { name: 'audit' })).isError).toBe(false)

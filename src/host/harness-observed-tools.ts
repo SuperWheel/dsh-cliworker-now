@@ -17,14 +17,30 @@ const failed = (state?: string) => /^(?:FAILED|ERROR|CANCELLED|CANCELED)$/u.test
 // supplies its operation names later. Only this fixed entry reads receipts.
 export const RECEIPT_TOOL = 'cliworker_receipt'
 type ReceiptReader = (exec: ToolRunContext) => Promise<unknown>
-const readers = new WeakMap<Agent, Map<string, ReceiptReader>>()
+const readers = new WeakMap<Agent, { definition: ToolDefinition; calls: Map<string, ReceiptReader> }>()
 
 export const receiptToolName = (agent: Agent, name: string) => readers.has(agent) ? RECEIPT_TOOL : name
+
+// Resolve before emitting even a preview. PTC exposes registered tools only
+// inside programs and must never receive an executable stream block here.
+export function needsPassiveReceipts(agent: Agent) {
+  if (!agent.ctx.tools?.setRoot) return false // Legacy per-name receipt adapters.
+  const reader = readers.get(agent)
+  if (!reader) return true
+  try {
+    // Host registries may derive an entry from the scoped registration.
+    for (let entry = agent.ctx.tools.get(RECEIPT_TOOL, agent); entry; entry = entry.origin)
+      if (entry === reader.definition) return false
+  } catch {
+    // An unavailable or ambiguous root also cannot safely dispatch a receipt.
+  }
+  return true
+}
 
 export function installReceiptTool(agent: Agent) {
   if (readers.has(agent) || !agent.ctx.tools?.setRoot) return
   const calls = new Map<string, ReceiptReader>()
-  const dispose = agent.ctx.tools.register({
+  const definition: ToolDefinition = {
     name: RECEIPT_TOOL,
     description: '读取已由 CLI 执行的这次调用回执，不执行工具',
     parameters: {},
@@ -38,8 +54,9 @@ export function installReceiptTool(agent: Agent) {
       return reader(exec)
     },
     isConcurrencySafe: () => true,
-  })
-  readers.set(agent, calls)
+  }
+  const dispose = agent.ctx.tools.register(definition)
+  readers.set(agent, { definition, calls })
   agent.ctx.effect(() => () => {
     readers.delete(agent)
     calls.clear()
@@ -51,6 +68,11 @@ export function installReceiptTool(agent: Agent) {
 export function observedToolInput(toolCall: NonNullable<TimelineItem['toolCall']>): unknown {
   if (toolCall.input !== undefined) return toolCall.input
   return typeof toolCall.command === 'string' ? { command: toolCall.command } : undefined
+}
+
+export function passiveToolArguments(row: TimelineItem) {
+  const input = row.toolCall && observedToolInput(row.toolCall)
+  return input === undefined ? '' : json(input)
 }
 
 /** AgentLoop receives an existing CLI receipt; this registry cannot execute a tool. */
@@ -104,17 +126,24 @@ export class HarnessObservedTools {
     }
   }
 
+  private assertOwner() {
+    const worker = this.deps.getWorker(this.record.parentSessionId, this.record.workerId)
+    if (
+      this.disposed ||
+      this.agent.id !== this.record.sessionId ||
+      worker.parentSessionId !== this.record.parentSessionId ||
+      worker.runId !== this.runId ||
+      (worker.harnessConversation && worker.harnessConversation.sessionId !== this.record.sessionId)
+    )
+      throw new Error('CLI 工具回执不属于当前子会话、运行或调用')
+  }
+
   private async readReceipt(exec: ToolRunContext): Promise<unknown> {
     const receipt = this.receipts.get(exec.callId)
     const assertOwner = () => {
-      const worker = this.deps.getWorker(this.record.parentSessionId, this.record.workerId)
+      this.assertOwner()
       if (
-        this.disposed ||
         exec.agent !== this.agent ||
-        this.agent.id !== this.record.sessionId ||
-        worker.parentSessionId !== this.record.parentSessionId ||
-        worker.runId !== this.runId ||
-        (worker.harnessConversation && worker.harnessConversation.sessionId !== this.record.sessionId) ||
         !receipt ||
         receipt.name !== exec.name ||
         receipt.arguments !== json(exec.arguments)
@@ -150,24 +179,32 @@ export class HarnessObservedTools {
     return JSON.parse(json(output))
   }
 
-  async declare(row: TimelineItem): Promise<Extract<ContentBlock, { type: 'tool-call' }>> {
+  private observe(row: TimelineItem, passive: boolean) {
     if (this.disposed || !row.response || !row.toolCall?.callId || !row.toolCall.name)
       throw new Error('CLI 工具声明缺少响应或调用身份')
     const name = row.toolCall.name
-    if (name === 'run_code' || !/^[a-zA-Z0-9_.:-]{1,128}$/u.test(name))
+    if (!passive && (name === 'run_code' || !/^[a-zA-Z0-9_.:-]{1,128}$/u.test(name)))
       throw new Error('CLI 工具名称不能安全注册为回执适配')
     const callId = ToolCallId(`cliworker:${this.runId}:${row.toolCall.callId}`)
-    const calls = readers.get(this.agent)
-    // A root such as PTC may withhold native entries. Never substitute the
-    // original tool (or run_code) when the receipt is not directly callable.
-    if (calls && !this.agent.ctx.tools.get(RECEIPT_TOOL, this.agent))
-      throw new Error('当前工具注册表不允许读取 CLI 回执，未重新执行工具')
+    const calls = passive ? undefined : readers.get(this.agent)?.calls
     const operation = calls ? RECEIPT_TOOL : name
     const input = observedToolInput(row.toolCall) ?? {}
-    const args = json(calls ? { name, input } : input)
+    const args = passive ? passiveToolArguments(row) : json(calls ? { name, input } : input)
     const previous = this.receipts.get(callId)
     if (previous && (previous.rowId !== row.id || previous.name !== operation || previous.arguments !== args))
       throw new Error('CLI 工具调用身份或参数发生变化')
+    this.receipts.set(callId, { rowId: row.id, name: operation, arguments: args })
+    return { callId, name, calls, previous, operation, args }
+  }
+
+  // Check both declaration and settlement without installing an executable reader.
+  observePassive(row: TimelineItem) {
+    this.assertOwner()
+    this.observe(row, true)
+  }
+
+  async declare(row: TimelineItem): Promise<Extract<ContentBlock, { type: 'tool-call' }>> {
+    const { callId, name, calls, previous, operation, args } = this.observe(row, false)
     if (calls && !previous) {
       calls.set(callId, exec => this.receipt(exec))
       this.disposers.push(() => calls.delete(callId))
@@ -188,7 +225,6 @@ export class HarnessObservedTools {
       this.names.add(name)
       this.disposers.push(dispose)
     }
-    this.receipts.set(callId, { rowId: row.id, name: operation, arguments: args })
     return { type: 'tool-call', id: callId, name: operation, arguments: args }
   }
 
