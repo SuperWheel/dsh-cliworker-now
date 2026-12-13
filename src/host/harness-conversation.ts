@@ -160,12 +160,24 @@ function deferred<T>() {
 }
 const forkCreation = new AsyncLocalStorage<string>()
 type ForkStage = (record: HarnessConversationRecord, signal: AbortSignal) => Promise<void>
+interface ForkSetup {
+  history: ForkHistory
+  stage: ForkStage
+  seedStarted?: boolean
+  agent?: Agent
+  initializationError?: Error
+}
 
 type NativeChildSpec = {
   provider: string; label: string; childId: ReturnType<typeof SessionId>; signal: AbortSignal
   request: { parent: Agent; prompt: UserMessage['content']; agentOptions: { provider: string; model: string } }
 }
-type NativeActivation = { childId: ReturnType<typeof SessionId>; result: Promise<unknown>; dispose(): Promise<void> }
+type NativeActivation = {
+  childId: ReturnType<typeof SessionId>
+  messageId?: string
+  result: Promise<unknown>
+  dispose(): Promise<void>
+}
 type RegisteredProvider = Parameters<Context['subagents']['registerProvider']>[0]
 type ActivationProvider = Omit<RegisteredProvider, 'capabilities'> & {
   capabilities: { agentOptions: boolean; agentPreset: boolean; outputSchema: boolean; depthLimit: boolean }
@@ -1172,7 +1184,9 @@ export class HarnessConversationBridge implements HarnessConversationApi {
     finally { observation[Symbol.dispose]() }
   }
 
-  async createFork(parent: Agent, worker: Worker, history: ForkHistory, signal: AbortSignal): Promise<ForkChild> {
+  async createFork(
+    parent: Agent, worker: Worker, history: ForkHistory, signal: AbortSignal,
+  ): Promise<ForkChild & { readonly initializationError: Error | undefined }> {
     // Keep the SDK reservation until the outer Worker transaction has published
     // its files and persisted the binding. A rollback before commit must never
     // release the first prompt into the manager's append-only catalog.
@@ -1192,9 +1206,10 @@ export class HarnessConversationBridge implements HarnessConversationApi {
       } finally { startup.removeEventListener('abort', abort) }
     }
     const staged = !!this.ctx.get('sessionData')
+    const fork: ForkSetup = { history, stage }
     const creating = this.create(parent, worker, {
       signal: AbortSignal.any([signal, cancel.signal]),
-    }, undefined, { history, stage })
+    }, undefined, fork)
     this.creating.set(worker.id, creating)
     const completion = creating.finally(() => {
       if (this.creating.get(worker.id) === creating) this.creating.delete(worker.id)
@@ -1203,6 +1218,9 @@ export class HarnessConversationBridge implements HarnessConversationApi {
     const record = this.records.get(binding.sessionId)!
     return {
       binding,
+      // Read after commit. Rejecting commit for an already published child
+      // would make forkWorkerConversation delete both durable owners.
+      get initializationError() { return fork.initializationError },
       commit: async () => {
         if (!staged) return this.deps.bind(record)
         commit.resolve()
@@ -1215,6 +1233,7 @@ export class HarnessConversationBridge implements HarnessConversationApi {
           if (error instanceof AggregateError) throw error
           return
         }
+        if (fork.initializationError) return
         await this.drainChildren(parent, [SessionId(record.sessionId)])
         await this.deps.unbind(record)
         this.records.delete(record.sessionId)
@@ -1399,7 +1418,8 @@ export class HarnessConversationBridge implements HarnessConversationApi {
   // catalog commit, but can only inherit the direct parent's history. Supply
   // the sibling prefix at its AgentRegistry.create call via Cordis's service
   // resolution waterfall. Never mutate the registry, manager or parent.
-  private async startSeededFork(spec: NativeChildSpec, worker: Worker, history: ForkHistory, stage: ForkStage) {
+  private async startSeededFork(spec: NativeChildSpec, worker: Worker, fork: ForkSetup) {
+    const { history, stage } = fork
     const { childId, label, provider, signal, request: { parent, agentOptions } } = spec
     if (!this.ctx.get('sessionPersistence')) throw new Error('分支会话持久化服务尚未就绪')
     const candidate = workerName(worker)
@@ -1418,6 +1438,7 @@ export class HarnessConversationBridge implements HarnessConversationApi {
                 options.agentOptions?.provider !== agentOptions.provider || options.agentOptions.model !== agentOptions.model ||
                 options.seed || options.parentSource || !options.signal)
               throw new Error('Harness 分支创建参数不匹配')
+            fork.seedStarted = true
             const handle = await target.create({
               ...options, meta: { ...options.meta, isSeeded: true },
               seed: history.seed, inheritedEventCount: SessionLogOffset(history.seed.length),
@@ -1439,8 +1460,12 @@ export class HarnessConversationBridge implements HarnessConversationApi {
     }, { global: true })
     const prepare = async (child: Agent, startup: AbortSignal) => {
       const record = this.records.get(childId)
-      if (!record || child.id !== childId || !await this.ctx.get('sessions')?.flush(child.session))
-        throw new Error('分支历史未确认持久化')
+      if (!record || child.id !== childId) throw new Error('分支子会话身份不匹配')
+      fork.agent = child
+      // end-seed resets claims but preserves both pending queues. Record their
+      // removal on the new Session before the manager can send its first input.
+      child.inbox.clear()
+      if (!await this.ctx.get('sessions')?.flush(child.session)) throw new Error('分支历史未确认持久化')
       startup.throwIfAborted()
       this.deps.acceptedName?.(worker, childId, name)
       await stage(record, startup)
@@ -1461,12 +1486,68 @@ export class HarnessConversationBridge implements HarnessConversationApi {
     } finally { off(); release?.() }
   }
 
+  private async awaitForkInitialization(
+    parent: Agent,
+    record: HarnessConversationRecord,
+    fork: ForkSetup,
+    signal: AbortSignal,
+  ) {
+    const id = SessionId(record.sessionId)
+    const activation = this.activations.get(id)
+    const child = fork.agent ?? this.ctx.agents.get(id)
+    const interrupted = deferred<never>()
+    const abort = () => interrupted.reject(signal.reason)
+    const check = async () => {
+      await child?.whenIdle()
+      // rc.1 can return the bootstrap to the Inbox on a failed pre-step.
+      // Its manager cannot settle while that exact message is still pending.
+      const pending = (message: UserMessage) =>
+        activation?.messageId
+          ? message.id === activation.messageId
+          : marker(message) === `${FORK}${record.workerId}`
+      if (child && (child.inbox.nextTurn.some(pending) || child.inbox.nextStep.some(pending)))
+        throw new Error('分支初始化消息未被消费')
+      if (activation) {
+        const outcome = (await activation.result) as { stopReason?: string }
+        if (outcome.stopReason !== 'completed') throw new Error(`分支初始化停止：${outcome.stopReason}`)
+      } else {
+        // Legacy startup and a lost receipt both lack a handle. Read only the
+        // original child's own events, even if it has already been unloaded.
+        const end = child?.session
+          .snapshotEvents()
+          .slice(fork.history.seed.length)
+          .findLast((event) => event.type === 'turn/end')
+        if (end?.data.reason.kind !== 'completed') throw new Error('分支初始化轮未完成')
+      }
+    }
+    signal.addEventListener('abort', abort, { once: true })
+    if (signal.aborted) abort()
+    try {
+      await Promise.race([check(), interrupted.promise])
+    } catch (error) {
+      // dispose() joins creating, so cancellation must close this exact epoch
+      // here, before waiting for creation to finish.
+      try {
+        if (activation) {
+          await activation.dispose()
+          if (this.activations.get(id) === activation) this.activations.delete(id)
+        } else if (child && this.ctx.agents.get(id) === child) await this.drainChildren(parent, [id])
+      } catch (cleanup) {
+        this.lifecycleIssues.push(cleanup)
+        throw new AggregateError([error, cleanup], 'Harness 分支历史初始化未完成且清理未确认')
+      }
+      throw new Error('Harness 分支历史初始化未完成', { cause: error })
+    } finally {
+      signal.removeEventListener('abort', abort)
+    }
+  }
+
   private async create(
     parent: Agent,
     worker: Worker,
     options: HarnessConversationEnsureOptions,
     previous?: HarnessConversationRecord,
-    fork?: { history: ForkHistory; stage: ForkStage },
+    fork?: ForkSetup,
   ) {
     const forkHistory = fork?.history
     const retired = previous ? [...(previous.retiredSessionIds ?? []), previous.sessionId] : undefined
@@ -1519,8 +1600,15 @@ export class HarnessConversationBridge implements HarnessConversationApi {
       }
       let result: { childId: ReturnType<typeof SessionId> }
       const subagents: unknown = this.ctx.subagents
-      if (fork && this.ctx.get('sessionData')) result = await this.startSeededFork(spec, worker, fork.history, fork.stage)
-      else if (managedSubagents(subagents)) {
+      if (fork && this.ctx.get('sessionData')) {
+        result = await this.startSeededFork(spec, worker, fork).catch(error => {
+          if (!published) throw error
+          // Admission is durable even if the manager lost its receipt.
+          // Verify the actual bootstrap separately below.
+          this.ctx.logger?.warn(`分支子会话 ${record.sessionId} 已登记，创建回执异常：${String(error)}`)
+          return { childId: spec.childId }
+        })
+      } else if (managedSubagents(subagents)) {
         const activation = currentSubagents(subagents)
           ? await this.startNamedActivation(subagents, spec, worker, !!previous)
           : await subagents.startActivation({ ...spec, delivery: 'caller' })
@@ -1534,30 +1622,14 @@ export class HarnessConversationBridge implements HarnessConversationApi {
       } else if (legacySubagents(this.ctx.subagents)) result = await this.ctx.subagents.startContinuable(spec)
       else throw new Error('Harness CLI 子会话生命周期接口已失效')
       if (result.childId !== record.sessionId) throw new Error('Harness 返回了不同的 CLI 子会话身份')
-      if (forkHistory && managedSubagents(this.ctx.subagents)) {
-        const outcome = await this.activations.get(record.sessionId)!.result as { stopReason?: string }
-        if (outcome.stopReason !== 'completed') throw new Error('Harness 分支历史初始化未完成')
-      }
-      if (forkHistory && !managedSubagents(this.ctx.subagents)) {
-        // Legacy continuable startup returns before its first Inbox item settles.
-        // Retain the bootstrap marker until the real loop consumed it as a noop.
-        const child = this.ctx.agents.get(SessionId(record.sessionId))
-        if (!child) throw new Error('Harness 分支子会话未进入可用状态')
-        await child.whenIdle()
-        const end = child.session.snapshotEvents().slice(forkHistory.seed.length)
-          .filter((event) => event.type === 'turn/end').at(-1)
-        if (!end || end.type !== 'turn/end' || end.data.reason.kind !== 'completed')
-          throw new Error('Harness 分支历史初始化未完成')
-      }
+      if (fork) await this.awaitForkInitialization(parent, record, fork, signal)
       return this.binding(record)
     } catch (error) {
       // The provider binds before DSH delivers the first input. If the receipt was
       // lost after acceptance, keep that binding so opening the Worker cannot replay it.
-      if (published && forkHistory) {
-        // The outer transaction would delete the Worker on rejection. Keep
-        // its committed owner, including when only the receipt was lost.
-        await this.ctx.agents.get(SessionId(record.sessionId))?.whenIdle()
-        this.ctx.logger?.warn(`分支子会话 ${record.sessionId} 已登记，初始化回执异常：${String(error)}`)
+      if (published && fork) {
+        fork.initializationError = error instanceof Error ? error : new Error(String(error))
+        this.ctx.logger?.warn(`分支子会话 ${record.sessionId} 已登记，${fork.initializationError.message}`)
         return this.binding(record)
       }
       if (currentSubagents(this.ctx.subagents) && this.records.has(record.sessionId)) {
@@ -1585,12 +1657,20 @@ export class HarnessConversationBridge implements HarnessConversationApi {
           await this.deps.unbind(record)
           this.records.delete(record.sessionId)
         }
+        if (!materialized && fork?.seedStarted) {
+          // AgentLoop flushes the seed before checking cancellation and
+          // announcing session/created. Verify ownership without the aborted signal.
+          const stored = await this.ctx.get('sessionPersistence')?.stat(SessionId(record.sessionId))
+          materialized = stored?.header.id === record.sessionId && stored.header.origin === 'subagent' &&
+            stored.header.parentSession === parent.id && stored.header.isSeeded === true
+        }
         if (materialized) await this.archiveChild(record.sessionId)
       } catch (cleanup) {
         throw new AggregateError([error, cleanup], 'CLI 原生子会话创建失败且清理未确认')
       }
       throw error
     } finally {
+      if (fork) delete fork.agent
       offCatalog()
       off()
       releaseRegistration?.()
