@@ -503,6 +503,93 @@ it('模拟 CLI：PTC 根只读投影成组回执，继续显示后续回答且�
   expect(f.projections().tokenUsage).toMatchObject({ uncachedInputTokens: 10, outputTokens: 4 })
 })
 
+it.each(['assistant', 'reasoning'] as const)(
+  '模拟 CLI：PTC 回放保留先行 %s 与只读工具的顺序',
+  async (kind) => {
+    const f = await fixture({
+      ptc: true,
+      sourceEvents: [
+        {
+          kind,
+          text: 'before',
+          state: 'COMPLETED',
+          step: 0,
+          response: { id: 'first', blockId: 'prefix', index: 0 },
+        },
+      ],
+    })
+    await f.begin()
+    await vi.waitFor(() => expect(f.streamFrames.some((frame) => frame.chunk?.text === 'before')).toBe(true))
+    f.publish({
+      kind: 'tool',
+      text: 'read',
+      step: 1,
+      state: 'COMPLETED',
+      toolCall: { callId: 'observed', name: 'read', output: 'result' },
+      response: { id: 'first', blockId: 'read', index: 1, complete: true },
+    })
+    f.publish({
+      kind: 'assistant',
+      text: 'after',
+      step: 2,
+      response: { id: 'second', blockId: 'answer', index: 0, complete: true },
+    })
+    await f.finish('completed')
+    const events = await replaySession(f.agent).readEvents()
+    const order: string[] = []
+    for (const event of events) {
+      if (event.type === 'assistant/message') {
+        for (const block of event.data.message.content) {
+          if (block.type === 'text' || block.type === 'reasoning') order.push(block.text)
+          if (block.type === 'tool-call') order.push(block.name)
+        }
+      } else if (event.type === 'tool/call' || event.type === 'tool/result') order.push(event.type)
+    }
+    expect(order).toEqual(['before', 'read', 'tool/call', 'tool/result', 'after'])
+    expect(events.filter((event) => event.type === 'step/start')).toHaveLength(2)
+    expect(f.streamFrames.some((frame) => frame.chunk?.type === 'tool-call-delta')).toBe(false)
+    expect(f.runCode).not.toHaveBeenCalled()
+    expect(f.realTool).not.toHaveBeenCalled()
+    expect(f.requestErrors).not.toHaveBeenCalled()
+    expect(f.agentErrors).not.toHaveBeenCalled()
+  },
+)
+
+it('模拟 CLI：PTC 同一响应内交替出现的正文和工具按块索引回放，用量只记一次', async () => {
+  const usage = { inputTokens: 5, outputTokens: 2, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 7 }
+  const f = await fixture({
+    ptc: true,
+    sourceEvents: ['before', 'read', 'between', 'write', 'after'].map((text, index) => ({
+      kind: index % 2 ? 'tool' : 'assistant',
+      text,
+      step: index,
+      state: 'COMPLETED',
+      ...(index % 2 ? { toolCall: { callId: text, name: text, output: text + '-result' } } : {}),
+      response: {
+        id: 'one',
+        blockId: text,
+        index,
+        ...(index === 4 ? { complete: true as const, usage } : {}),
+      },
+    })),
+  })
+  await f.begin()
+  await f.finish('completed')
+  const messages = replaySession(f.agent).deriveMessages()
+  const order = messages.flatMap((message) => {
+    if (message.role !== 'assistant' && message.role !== 'tool') return []
+    return message.content.map((block) =>
+      block.type === 'tool-call' ? block.name : block.type === 'text' ? block.text : block.type,
+    )
+  })
+  expect(order).toEqual(['before', 'read', 'read-result', 'between', 'write', 'write-result', 'after'])
+  expect(f.projections().tokenUsage).toMatchObject({ uncachedInputTokens: 5, outputTokens: 2 })
+  expect(f.streamFrames.filter((frame) => frame.chunk?.type === 'usage')).toHaveLength(1)
+  expect(f.runCode).not.toHaveBeenCalled()
+  expect(f.requestErrors).not.toHaveBeenCalled()
+  expect(f.agentErrors).not.toHaveBeenCalled()
+})
+
 it('模拟 CLI：PTC 等待结果时拒绝同一调用被替换的参数', async () => {
   const response = { id: 'pending', blockId: 'tool', index: 0, complete: true as const }
   const toolCall = { callId: 'observed', name: 'synthetic_cli_tool', input: { index: 1 } }

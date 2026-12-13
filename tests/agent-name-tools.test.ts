@@ -186,6 +186,49 @@ describe('模拟子 Agent 创建与名称工具', () => {
     })
   })
 
+  it('模拟解析器：PTC 查目录时其他作用域注册工具，不影响已准入的别名投递', async () => {
+    const f = await fixture({ scopedControl: true })
+    const other = createScope(f.ctx, f.other)
+    cleanups.push(() => other.dispose())
+    f.service.resolveName.mockRejectedValue(new Error('模拟：DSH 不识别覆盖名'))
+    f.service.listDescendants.mockImplementationOnce(async () => {
+      await other.ctx.inject(['tools'], (ctx) =>
+        ctx.tools.register({ ...f.ctx.tools.get('unrelated')!, name: 'cliworker_receipt' }),
+      )
+      return f.rows
+    })
+    const result = await runProgram(f, async (tools) => {
+      await tools.send_message({ agent: 'audit', message: '模拟正文' })
+    })
+    expect(result, JSON.stringify(result)).toMatchObject({ isError: false })
+    expect(f.service.resolveName).not.toHaveBeenCalled()
+    expect(f.service.sendMessage).toHaveBeenCalledExactlyOnceWith(
+      f.caller,
+      'child',
+      [{ type: 'text', text: '模拟正文' }],
+      { signal: expect.any(AbortSignal) },
+    )
+  })
+
+  it.each(['撤销', '替换'])('模拟解析器：PTC 查目录时%s本次绑定，不再按别名投递', async (change) => {
+    const f = await fixture()
+    f.service.listDescendants.mockImplementationOnce(async () => {
+      await f.scope.ctx.inject(['tools'], (ctx) =>
+        change === '撤销'
+          ? ctx.tools.restrict({ deny: ['send_message'] })
+          : ctx.tools.register({ ...f.ctx.tools.get('send_message')! }),
+      )
+      return f.rows
+    })
+    const result = await runProgram(f, async (tools) => {
+      await expect(tools.send_message({ agent: 'audit', message: '模拟正文' })).rejects.toThrow()
+    })
+    expect(result, JSON.stringify(result)).toMatchObject({ isError: false })
+    expect(f.service.listDescendants).toHaveBeenCalledOnce()
+    expect(f.service.resolveName).not.toHaveBeenCalled()
+    expect(f.service.sendMessage).not.toHaveBeenCalled()
+  })
+
   it('模拟解析器：PTC 不绕过参数、守卫、作用域撤权或祖先权限检查', async () => {
     const f = await fixture()
     f.ctx.tools.guard((exec) =>
