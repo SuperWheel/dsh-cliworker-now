@@ -1,8 +1,8 @@
 // Local placement for the native Modal/Input and independent name-copy action.
 export const renameCopyStyles = `
-.cwn-rename-dialog{padding-bottom:16px;gap:12px}
+.cwn-rename-dialog.cwn-rename-dialog{padding-bottom:16px;gap:12px}
 .cwn-rename-content>:first-child{padding-top:16px;padding-bottom:8px}
-.cwn-rename-content>:last-child{margin-top:12px}
+.cwn-rename-dialog .cwn-rename-content>:last-child{margin-top:12px}
 .cwn-rename-form{display:flex;flex-direction:column;gap:12px;min-width:0;width:100%}
 .cwn-rename-form>.cwn-rename-input{display:flex;box-sizing:border-box;width:100%;min-width:0}
 .cwn-rename-input>input{width:100%;min-width:0}
