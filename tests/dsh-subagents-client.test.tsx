@@ -104,7 +104,7 @@ it.each(['continuable', 'one-shot', 'unknown'] as const)(
     trees.push(tree)
     expect(f.services.sessions.retain).toHaveBeenCalledWith(
       { parentSessionId: 'parent', childSessionId: 'native', mode },
-      { source: 'cliworkerConversation', signal: expect.any(AbortSignal) },
+      { source: 'cliworkerConversation', facets: { conversation: true }, signal: expect.any(AbortSignal) },
     )
     expect(tree.root.findByProps({ 'data-native-record': 'native' }).children).toEqual(['模拟原生记录与统计'])
     expect(f.block()).toEqual(mode === 'continuable' ? undefined : { reason: '此 DSH 子 Agent 只读' })
