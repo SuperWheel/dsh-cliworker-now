@@ -9,7 +9,7 @@
 [![npm](https://img.shields.io/npm/v/dsh-cliworker-now?logo=npm)](https://www.npmjs.com/package/dsh-cliworker-now)
 [![DSH](https://img.shields.io/badge/DSH-0.3.0--rc.1-4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
 [![CLIs](https://img.shields.io/badge/CLI-18_%E7%A7%8D-FF7A45)](#支持的-cli)
-[![Node.js](https://img.shields.io/badge/Node.js-%3E%3D22.19-3C873A?logo=node.js&logoColor=white)](https://nodejs.org)
+[![Node.js](https://img.shields.io/badge/Node.js-24.22.3%2B-3C873A?logo=node.js&logoColor=white)](https://nodejs.org)
 [![Platform](https://img.shields.io/badge/Platform-macOS_%7C_Windows-6E56CF)](#安装与更新)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -112,7 +112,7 @@ dsh-cliworker-now 是 DeepSeek Harness 的**多 CLI 智能体插件**，安装�
 
 ## 安装与更新
 
-**运行环境**为 macOS 或 Windows，当前适配 DeepSeek Harness 0.3.0-rc.1。插件的 `engines.node` 仍为 `>=22.19.0`，该版 Harness 自身要求 Node.js `^24.22.3 || >=26.13.1`。
+**运行环境**为 macOS 或 Windows，当前适配 DeepSeek Harness 0.3.0-rc.1。插件与该版 Harness 均要求 Node.js `^24.22.3 || >=26.13.1`。
 
 先结束活动任务并**完全退出 Harness**，再执行：
 

@@ -40,7 +40,7 @@ dsh plugin --profile desktop add dsh-cliworker-now@latest
 
 **GitHub 源码安装**
 
-源码构建需要 Node.js ≥ 22.19，以及可从 `PATH` 直接调用的 pnpm；项目固定使用 pnpm 11.25.0。安装前先运行 `pnpm --version` 确认命令可用。若尚未安装 pnpm，请参考[官方安装文档](https://pnpm.io/installation)准备该版本；Harness 内置安装器不保证为源码构建提供可调用的 pnpm。
+源码构建需要 Node.js 24.22.3 或更高的 24.x（或 ≥ 26.13.1），以及可从 `PATH` 直接调用的 pnpm；项目固定使用 pnpm 11.25.0。安装前先运行 `pnpm --version` 确认命令可用。若尚未安装 pnpm，请参考[官方安装文档](https://pnpm.io/installation)准备该版本；Harness 内置安装器不保证为源码构建提供可调用的 pnpm。
 
 需要直接从 GitHub 构建时，可使用：
 

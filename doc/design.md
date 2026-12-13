@@ -677,7 +677,7 @@ Cordis patch id `cliworker-now`、Gateway `cliworker`、工具 `cliworker_*`、�
 
 新增 `github:SuperWheel/dsh-cliworker-now` 安装入口，开发清单以 `prepack` 复用完整构建；Git 源码没有 lib 时由原生安装器在获准后安装开发依赖并构建。普通 `pnpm install` 不因此重建 Desktop 链接；本地 `pnpm pack` 会触发构建，必须在隔离副本或确认无活动任务后执行。
 
-源码安装需要 Node.js >=22.19，且 PATH 中可直接调用项目指定的 pnpm 11.25.0；Harness 内置安装器不保证为嵌套构建提供 pnpm 命令。安装器继续管理构建授权，按当次错误中完整来源标识向目标 profile 的 `allowBuilds` 追加规则；插件不修改用户规则、不放开所有脚本。不带引用解析默认分支，固定完整 commit 可复现来源，已有锁文件可能保留旧提交。Git 源安装与 npm/Release 冻结预构建包分开；公开打包清单仍删除 scripts，本次保持 0.7.8 和已发布资产不变。
+源码安装需要 Node.js `^24.22.3 || >=26.13.1`（0.3.0-rc.1 起与 Harness 一致），且 PATH 中可直接调用项目指定的 pnpm 11.25.0；Harness 内置安装器不保证为嵌套构建提供 pnpm 命令。安装器继续管理构建授权，按当次错误中完整来源标识向目标 profile 的 `allowBuilds` 追加规则；插件不修改用户规则、不放开所有脚本。不带引用解析默认分支，固定完整 commit 可复现来源，已有锁文件可能保留旧提交。Git 源安装与 npm/Release 冻结预构建包分开；公开打包清单仍删除 scripts，本次保持 0.7.8 和已发布资产不变。
 
 ## 2026-10-15：v0.7.9 AGY 本轮结果与空回复修复
 
@@ -1774,7 +1774,7 @@ agy 的 `run_command` 带必填参数 `WaitMsBeforeAsync`，命令超过该时�
 
 开发 SDK、默认 vendor 目标和随包的 `ui-session`、`ui-conversation`、`ui-subagent`、`ui-chat` 均对齐 0.3.0-rc.1。四包基于官方 tag `dsh-v0.3.0-rc.1`（`bb6cdc38265d7e445b9ae6e18ff025cc918a9b87`）和[迁移后的补丁](../host-extensions/dsh-0.3.0-rc.1/README.md)重建，继承同版本官方 npm 包的 Host、声明和资源。版本与摘要见[随包清单](../runtime-host/manifest.json)。
 
-该版 Harness 要求 Node.js `^24.22.3 || >=26.13.1`。开发与验收使用 Node.js 24.22.3 或更高的 24.x 版本，搭配 React 19.3.1 和 Cordis 4.2.0。插件自身的 `engines.node` 保持 `>=22.19.0`。
+该版 Harness 要求 Node.js `^24.22.3 || >=26.13.1`。开发与验收使用 Node.js 24.22.3 或更高的 24.x 版本，搭配 React 19.3.1 和 Cordis 4.2.0。插件 `engines.node` 同步改为 `^24.22.3 || >=26.13.1`，CI 改用 Node 24；Node 22 不再受支持（2026-12-14 用户决定）。
 
 Host 通过根工具注册表按子 Agent 查询可用工具。可续聊子 Agent 与 Worker fork 统一由 SDK 准入，SDK 负责名称预留、容量检查和目录登记。插件在 `agent/created` 时校验授权。普通子会话随即绑定，fork 继承同一父会话下源 Worker 截至所选轮次的历史，待分支提交时再持久化绑定。准入前失败回滚绑定，已受理但回执丢失时保留绑定，避免重发任务。修改冷会话权限时先只读检查归属与空闲状态，取得 SessionData 写租约后复核，再以 `restore` 模式恢复会话并写入，退出时解除挂载并释放租约。
 

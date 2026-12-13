@@ -95,7 +95,7 @@ Reopen Harness afterwards. Enable the `dsh` command from the Desktop menu "Manag
 <details>
 <summary>Install from GitHub source or develop locally</summary>
 
-Requires Node.js ≥ 22.19 and pnpm 11.25.0 on `PATH`:
+Requires Node.js 24.22.3 or a later 24.x (or ≥ 26.13.1) and pnpm 11.25.0 on `PATH`:
 
 ```sh
 dsh plugin --profile desktop add github:SuperWheel/dsh-cliworker-now

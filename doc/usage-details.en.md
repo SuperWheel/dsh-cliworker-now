@@ -38,7 +38,7 @@ The native CLI plus menu matches the native menu: an Add section (file, image, g
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Operating system   | **macOS / Windows**; each external CLI needs its native installation for that system                                                                                                                                                         |
 | Host               | **DeepSeek Harness**; required interfaces are checked without rejecting the host solely by version. Release notes record tested versions; optional native-view extensions are built and verified against their corresponding official source |
-| Node.js            | **22.19.0 or newer**                                                                                                                                                                                                                         |
+| Node.js            | **24.22.3+ (or ≥ 26.13.1)**                                                                                                                                                                                                                         |
 | External CLIs      | Install only those you need, with their own account or API access; the OMP npm package needs Bun ≥ 1.3.14                                                                                                                                    |
 | Install command    | Enable `dsh` from Desktop’s Manage dsh Command menu; macOS and Windows share the same syntax                                                                                                                                                 |
 | Source development | pnpm **11.25.0**, as pinned in the repository                                                                                                                                                                                                |
@@ -219,7 +219,7 @@ dsh plugin --profile desktop add https://github.com/SuperWheel/dsh-cliworker-now
 
 **Install from GitHub source**
 
-Source builds require Node.js ≥ 22.19 and pnpm callable directly from `PATH`; this project pins pnpm 11.25.0. Run `pnpm --version` before installing to confirm the command is available. If pnpm is missing, follow the [official installation documentation](https://pnpm.io/installation) to set up that version. The installer bundled with Harness does not guarantee that pnpm is available to source builds.
+Source builds require Node.js 24.22.3 or a later 24.x (or ≥ 26.13.1) and pnpm callable directly from `PATH`; this project pins pnpm 11.25.0. Run `pnpm --version` before installing to confirm the command is available. If pnpm is missing, follow the [official installation documentation](https://pnpm.io/installation) to set up that version. The installer bundled with Harness does not guarantee that pnpm is available to source builds.
 
 To build directly from GitHub:
 
