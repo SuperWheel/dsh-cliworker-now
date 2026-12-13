@@ -1,8 +1,14 @@
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, expect, it } from 'vitest'
-import { selectBuildDependencies, buildTypeConfig } from '../scripts/build-dependencies.mjs'
+import {
+  selectBuildDependencies,
+  buildTypeConfig,
+  clientBundleDependencies,
+  selectedTypertResolver,
+} from '../scripts/build-dependencies.mjs'
 
 const roots: string[] = []
 afterEach(() => {
@@ -61,13 +67,69 @@ it('supports a reproducible ordinary install of the pinned SDK without requiring
   expect(selectBuildDependencies(root, {}).directory).toBe(root)
 })
 
+async function isolatedClient(source: string) {
+  const installed = selectBuildDependencies(resolve('.'))
+  const root = fixture(installed.target)
+  sdk(root, '0.2.2-rc.5')
+  const selected = selectBuildDependencies(root, { CLIWORKER_BUILD_DEPS: installed.directory })
+  const { build } = await import(pathToFileURL(selected.require.resolve('tsdown')).href)
+  const entry = join(root, 'client.js')
+  writeFileSync(entry, source)
+  const imports: string[] = []
+  const modules: string[] = []
+  await build({
+    cwd: root,
+    entry: { client: entry },
+    write: false,
+    clean: false,
+    dts: false,
+    platform: 'browser',
+    format: 'cjs',
+    logLevel: 'warn',
+    deps: clientBundleDependencies(),
+    plugins: [
+      selectedTypertResolver(selected),
+      {
+        name: 'inspect-isolated-client',
+        generateBundle(
+          _options: unknown,
+          bundle: Record<string, { type: string; imports: string[]; moduleIds: string[] }>,
+        ) {
+          for (const chunk of Object.values(bundle)) {
+            if (chunk.type !== 'chunk') continue
+            imports.push(...chunk.imports)
+            modules.push(...chunk.moduleIds.map((id) => id.replaceAll('\\', '/')))
+          }
+        },
+      },
+    ],
+  })
+  return { imports, modules, selected }
+}
+
+it('inlines search and store from CLIWORKER_BUILD_DEPS outside the old importer graph', async () => {
+  const search = '@deepseek-ai/dsh-util-text-search'
+  const store = '@deepseek-ai/dsh-client-store'
+  const { imports, modules, selected } = await isolatedClient(
+    `export { TextSearchIndex } from "${search}"; export * as store from "${store}";`,
+  )
+  for (const id of [search, store]) {
+    expect(imports).not.toContain(id)
+    expect(modules).toContain(selected.require.resolve(id).replaceAll('\\', '/'))
+  }
+  expect(imports).not.toContain('fuzzysort')
+  expect(modules.some((id) => id.includes('/node_modules/fuzzysort/'))).toBe(true)
+})
+
+it('fails on an unresolved required client import instead of emitting an external require', async () => {
+  // This generated self-reference belongs to the importer and is absent in the fixture.
+  await expect(isolatedClient('export * from "dsh-cliworker-now/remote"')).rejects.toThrow(
+    'dsh-cliworker-now/remote',
+  )
+})
+
 it('resolves generated rc1 Typert imports from the actual repository entry without using its old rc2 graph', async () => {
   const { createRequire } = await import('node:module')
-  const { resolve } = await import('node:path')
-  const { pathToFileURL } = await import('node:url')
-  const { selectedTypertResolver, clientBundleDependencies } = await import(
-    '../scripts/build-dependencies.mjs'
-  )
   const root = resolve('.')
   const selected = selectBuildDependencies(root, {})
   const rootRequire = createRequire(join(root, 'package.json'))
@@ -142,8 +204,6 @@ it('resolves generated rc1 Typert imports from the actual repository entry witho
 })
 
 it('keeps Host Typert classes external while the resolver is limited to Client', async () => {
-  const { resolve } = await import('node:path')
-  const { pathToFileURL } = await import('node:url')
   const root = resolve('.')
   const script = readFileSync(join(root, 'scripts/build.mjs'), 'utf8')
   const hostOptions = script.slice(
@@ -222,8 +282,6 @@ it('rejects an unverified later SDK target without expanding the supported versi
 
 it('uses actual app-boot preflight without a DSH version gate while keeping development SDK exact', async () => {
   const { createRequire } = await import('node:module')
-  const { resolve } = await import('node:path')
-  const { pathToFileURL } = await import('node:url')
   const root = resolve('.')
   const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
   const peers = Object.entries(manifest.peerDependencies).filter(
