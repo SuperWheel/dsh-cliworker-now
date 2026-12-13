@@ -7,7 +7,7 @@
 **A shared workspace for your AI CLIs inside DeepSeek Harness.**
 
 [![npm](https://img.shields.io/npm/v/dsh-cliworker-now?logo=npm)](https://www.npmjs.com/package/dsh-cliworker-now)
-[![DSH](https://img.shields.io/badge/DSH-0.2.2--rc.5-4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
+[![DSH](https://img.shields.io/badge/DSH-0.3.0--rc.1-4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
 [![CLIs](https://img.shields.io/badge/CLIs-18-FF7A45)](#supported-clis)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D22.19-3C873A?logo=node.js&logoColor=white)](https://nodejs.org)
 [![Platform](https://img.shields.io/badge/Platform-macOS_%7C_Windows-6E56CF)](#install-and-update)
@@ -112,7 +112,7 @@ Per-CLI support for plan, fork and more details are in [feature details and veri
 
 ## Install and update
 
-**Requirements**: macOS or Windows; DeepSeek Harness 0.2.2-rc.5 (current target); Node.js ≥ 22.19.0.
+**Requirements** — macOS or Windows with DeepSeek Harness 0.3.0-rc.1 (current target). The plugin declares `engines.node` as `>=22.19.0`. Harness itself requires `^24.22.3 || >=26.13.1`.
 
 Finish active tasks and **quit Harness completely**, then run:
 
@@ -131,7 +131,7 @@ Open Harness again when it finishes.
 <details>
 <summary>Install from GitHub source</summary>
 
-Requires Node.js ≥ 22.19 and pnpm 11.25.0 on your PATH:
+For a source build, use Node.js 24.22.3 or a later 24.x release and make pnpm 11.25.0 available on your PATH.
 
 ```sh
 dsh plugin --profile desktop add github:SuperWheel/dsh-cliworker-now
@@ -163,7 +163,7 @@ For `ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED`, `ERR_PNPM_IGNORED_BUILDS` and simila
 3. **Follow and stop**: click a task card in the sidebar to open its conversation on the right; closing the sidebar does not stop the task. You can stop it at any time.
 4. **Continue**: after it ends, continue in the child session, or say "ask code-reviewer to check test coverage too" in the main conversation. Right-click a card to retitle, rename or delete it.
 
-Renaming a child updates its Worker card and bundled DSH header within the same parent session. The header keeps the task description and shows the new name even before you open the Worker panel. You can still use the former name for follow-ups. Native message signatures, the team board and the workspace tree use the host’s name on rc.5.
+Renaming a child updates its Worker card and bundled DSH header within the same parent session. The header keeps the task description and shows the new name even before you open the Worker panel. You can still use the former name for follow-ups. Native message signatures, the team board and the workspace tree use the name registered with Harness.
 
 See [role presets](doc/role-presets.md) and [usage details](doc/usage-details.en.md) for more.
 
@@ -229,6 +229,8 @@ The plugin could not confirm that this CLI's process exited, so it paused that C
 More questions (truncated output, proxy details, per-CLI account rules) are in [feature details · FAQ](doc/feature-details.en.md#faq) and [usage details](doc/usage-details.en.md).
 
 ## Development
+
+Development and acceptance testing use Node.js 24 (24.22.3 or later in the 24.x series) and pnpm 11.25.0.
 
 TypeScript ESM + React: the Host manages processes and persistence; the Client reaches the Host only through the Harness Gateway.
 
