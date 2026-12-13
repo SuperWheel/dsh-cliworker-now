@@ -7,7 +7,7 @@
 **在 DeepSeek Harness 里，给不同 CLI 一个共同的协作空间。**
 
 [![npm](https://img.shields.io/npm/v/dsh-cliworker-now?logo=npm)](https://www.npmjs.com/package/dsh-cliworker-now)
-[![DSH](https://img.shields.io/badge/DSH-0.2.2--rc.5-4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
+[![DSH](https://img.shields.io/badge/DSH-0.3.0--rc.1-4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
 [![CLIs](https://img.shields.io/badge/CLI-18_%E7%A7%8D-FF7A45)](#支持的-cli)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D22.19-3C873A?logo=node.js&logoColor=white)](https://nodejs.org)
 [![Platform](https://img.shields.io/badge/Platform-macOS_%7C_Windows-6E56CF)](#安装与更新)
@@ -112,7 +112,7 @@ dsh-cliworker-now 是 DeepSeek Harness 的**多 CLI 智能体插件**，安装�
 
 ## 安装与更新
 
-**要求**：macOS 或 Windows；DeepSeek Harness 0.2.2-rc.5（当前适配版本）；Node.js ≥ 22.19.0。
+**运行环境**为 macOS 或 Windows，当前适配 DeepSeek Harness 0.3.0-rc.1。插件的 `engines.node` 仍为 `>=22.19.0`，该版 Harness 自身要求 Node.js `^24.22.3 || >=26.13.1`。
 
 先结束活动任务并**完全退出 Harness**，再执行：
 
@@ -131,7 +131,7 @@ dsh plugin --profile desktop add dsh-cliworker-now@latest
 <details>
 <summary>从 GitHub 源码安装</summary>
 
-需要 Node.js ≥ 22.19 和可直接调用的 pnpm 11.25.0：
+从源码构建时，使用 Node.js 24.22.3 或更高的 24.x 版本，并确保能在 PATH 中直接调用 pnpm 11.25.0。
 
 ```sh
 dsh plugin --profile desktop add github:SuperWheel/dsh-cliworker-now
@@ -163,7 +163,7 @@ dsh plugin --profile desktop add .
 3. **查看与停止**：点侧栏的任务卡片，在右侧打开它的对话；关闭侧栏不会停止任务。运行中可以随时停止。
 4. **继续**：结束后直接在子会话里继续，或在主对话说「让 code-reviewer 继续检查测试覆盖」。右键任务卡片可改标题、改名或删除。
 
-在同一主会话内改名后，插件卡片与随包 DSH 子 Agent 页头显示新名，原名可用于按名续聊。页头保留任务描述，打开面板之前也能显示改名。rc.5 的原生发信署名、团队看板和工作区树沿用宿主名称。
+在同一主会话内改名后，插件卡片与随包 DSH 子 Agent 页头显示新名，原名可用于按名续聊。页头保留任务描述，打开面板之前也能显示改名。原生发信署名、团队看板和工作区树沿用宿主登记的名称。
 
 角色预设见 [角色预设说明](doc/role-presets.md)；更多操作见 [使用细节](doc/usage-details.md)。
 
@@ -229,6 +229,8 @@ Desktop 不读取 `.zshrc`。插件会识别常见安装位置；仍找不到时
 更多问题（输出截断、代理细节、各 CLI 账号规则）见 [功能细节 · 常见问题](doc/feature-details.md#常见问题) 与 [使用细节](doc/usage-details.md)。
 
 ## 开发
+
+开发与验收使用 Node.js 24（24.22.3 或更高的 24.x 版本）和 pnpm 11.25.0。
 
 TypeScript ESM + React：Host 管理进程与持久化，Client 只通过 Harness Gateway 访问 Host。
 

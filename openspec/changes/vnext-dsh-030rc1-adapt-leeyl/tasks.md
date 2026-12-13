@@ -11,7 +11,7 @@
 - [x] 1.3 准备 Node 24 工具链。
   - 用户批准后 Homebrew 安装 `node@24` 24.24.0（keg-only）。安装连带升级 simdjson，默认 node@22 一度无法启动，升级到 22.24.0 后恢复。
 
-## 2. 插件源码与依赖升级 〔后端｜1.5d｜前置 1〕
+## 2. 插件源码与依赖升级 〔后端｜12h｜前置 1〕
 
 - [x] 2.1 记录升级前 typecheck、lint 与全量 Vitest 基线。
   - 基线 HEAD `60bd28c8`。Node 22.24.0 与 Node 24.24.0 全量 Vitest 均为 374 文件通过、4 跳过；9,269 项通过、15 跳过、0 失败（369.22 秒 / 317.92 秒），隔离 HOME、`KIMI_CODE_NO_AUTO_UPDATE=1`、`--maxWorkers=2`。
@@ -37,7 +37,7 @@
 - [ ] 2.6 Node 22 与 Node 24 下 typecheck、lint 0 error、全量 Vitest 无新增失败。
   - 提交后：lint 0 error / 332 warning，与基线逐条相同；独立 tsc Host 0 / Client 13，与基线相同。正式 typecheck 与 11 个测试文件因缺 0.3.0-rc.1 目标表与 ui-chat 新随包资源受阻（任务 3）。另有若干模拟 CLI 用例在高负载全量运行中失败、单跑通过，需在集成后复测。
 
-## 3. 随包四包与构建目标 〔前端｜1d｜前置 1〕
+## 3. 随包四包与构建目标 〔前端｜8h｜前置 1〕
 
 - [x] 3.1 在 0.3.0-rc.1 源码上迁移四包补丁，解决冲突并做语义审查，四包官方 typecheck、构建、包内测试与基线对照。
   - 按包三路并行（各用 gpt-6.3-astra high 与独立源码 worktree，目录 `…/2026-12-13-dsh-030rc1-adapt/patch-migration/`）：ui-subagent + ui-session 12 文件 16 处冲突，补丁 `e078d025…`；ui-conversation 15 文件 8 处，`200355b7…`；ui-chat 24 文件 2 处，`ff9dfad6…`。主会话逐份核对补丁与各 worktree 暂存区导出逐字节一致、只含本包文件，合并 51 文件后在干净 `bb6cdc38` 上 `git apply --index` 与空白检查通过。
@@ -46,7 +46,7 @@
   - 已在 worktree 套用 `plugin-side.final.diff`（12 文件，`0a660079…`）、`runtime-files.diff`（142 文件，`f9a8da90…`）与 `plugin-side.overlap.diff`（3 文件，`403cd740…`，`openWorkspace` 注入经模拟探针确认必要）。`host-extensions/dsh-0.3.0-rc.1/source.patch`、`runtime-host/source.patch` 与最终补丁 SHA 一致；`vendorDefault` 为 0.3.0-rc.1，manifest 上游为 `dsh-v0.3.0-rc.1` / `bb6cdc38`。`host-runtime-package.test.ts` 的上游身份期望改为 0.3.0-rc.1。
   - 原先因缺目标表失败的 8 个文件重跑（Node 24）：修正期望前 70/71，唯一失败为该测试写死的旧版本号。构建与正式 typecheck 待复核。
 
-## 4. 构建与宿主验收 〔测试｜1d｜前置 2、3〕
+## 4. 构建与宿主验收 〔测试｜8h｜前置 2,3〕
 
 - [ ] 4.1 `pnpm build:preview` 隔离构建，隔离 `DSH_HOME` 启动 0.3.0-rc.1 Web 宿主，核对四包唯一来源、主界面、CLI Worker 面板与设置。
   - 第一轮（集成提交 `1024ee66`，修复分支合并前）：Node 24 下 `build:preview`、`build`、正式 `typecheck` 均退出 0（`Host/Client typecheck passed against DSH 0.3.0-rc.1`），lint 0 error / 332 warning 与基线相同。预览包 `dsh-cliworker-now-0.9.5.tgz` SHA-256 `fca56335…53ab7`。验收目录 `web-isolated/`（临时 `HOME`、`DSH_HOME` 均 0700），Desktop 自带 `dsh --version` 0.3.0-rc.1，`plugin --profile web add --save-exact` 退出 0；`--profile web --no-open --host 127.0.0.1 --port 0` 启动，Host 日志仅地址行与 Electron codesign 提示，无插件报错。
@@ -60,7 +60,10 @@
   - 第二轮（`81193df5`，Node 24 `build:preview`）：预览包 SHA-256 `be86e9e4…daece`，全新隔离 `HOME`/`DSH_HOME`（`web-isolated-2/`）`plugin --profile web add` 退出 0。内置浏览器 1280×800：CLI Worker 面板正常，设置弹窗实测 800×700（第一轮 380px），Codex 连接页两栏正常；620×760 窄窗口两栏布局与 CLI 列表正常；控制台无错误。宿主日志无错误，TERM 退出。
   - 隔离 `HOME` 下宿主仍把默认工作区解析为 `~/Documents/deepseek-harness/default-workspace`（未经 `HOME` 环境变量），该目录修改时间仍为 10-22，本轮未写入。
 - [ ] 4.2 Mac Desktop 0.3.0-rc.1 正式构建：派遣、续聊、停止、热开关、Worker 改名与原生子 Agent。
-- [ ] 4.3 同步中英文 README、设计文档、原生会话宿主扩展协议文档与 `runtime-host/README.md` 的当前适配版本，更新 `package-distribution` 增量规格。
+- [x] 4.3 同步中英文 README、设计文档、原生会话宿主扩展协议文档与 `runtime-host/README.md` 的当前适配版本，更新 `package-distribution` 增量规格。
+  - 2026-12-14 在 `test/worktrees/2026-12-14-dsh-030rc1-docs`（基于 `81193df5`）核对 SDK、默认 vendor 目标、四包版本、manifest、官方 tag 与提交、两份补丁的 SHA-256。中英文 README、设计与协议已同步，`runtime-host/README.md` 已为 0.3.0-rc.1，仅读取。历史段落保留。
+  - [增量规格](specs/package-distribution/spec.md)保留 12 个场景，更新当前版本，新增四包唯一来源、样式顺序、Desktop 调用与续聊、停止共 4 个场景。对照源码与既有规格，工具回执与改名路由、停止终态、分支失败清理、父会话归属和权限档位规则不变，SDK 准入和冷会话写租约只改变实现。Desktop 实测仍由 4.2 跟进。
+  - Node 24.24.0、pnpm 11.25.0 下，`corepack pnpm spec status --change vnext-dsh-030rc1-adapt-leeyl` 显示 4/4，`corepack pnpm spec:check` 严格校验 37/37 通过。按 pmspec 格式将工时从工作日换算为小时（8h/日），前置编号用英文逗号分隔。`corepack pnpm lint` 0 error、332 warning，`corepack pnpm format:check` 相对 main 的 54 个存量失败文件与修改前完全一致。
 
 ## 5. 收尾 〔后端｜2h｜前置 4〕
 
