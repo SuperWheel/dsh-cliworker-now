@@ -67,6 +67,13 @@
   - 第二轮（`81193df5`，Node 24 `build:preview`）：预览包 SHA-256 `be86e9e4…daece`，全新隔离 `HOME`/`DSH_HOME`（`web-isolated-2/`）`plugin --profile web add` 退出 0。内置浏览器 1280×800：CLI Worker 面板正常，设置弹窗实测 800×700（第一轮 380px），Codex 连接页两栏正常；620×760 窄窗口两栏布局与 CLI 列表正常；控制台无错误。宿主日志无错误，TERM 退出。
   - 隔离 `HOME` 下宿主仍把默认工作区解析为 `~/Documents/deepseek-harness/default-workspace`（未经 `HOME` 环境变量），该目录修改时间仍为 10-22，本轮未写入。
 - [ ] 4.2 Mac Desktop 0.3.0-rc.1 正式构建：派遣、续聊、停止、热开关、Worker 改名与原生子 Agent。
+  - 2026-12-14：构建脚本修复 `adc6ed61` 合并后（`3171883d`），集成分支 Node 24 全量 Vitest 376 文件通过、4 跳过，9,326 通过、17 跳过、0 失败；正式构建、typecheck 通过，lint 0 error / 332 warning，构建相关 13 文件 130 通过。适配分支本地 `--no-ff` 并入 main（`054529a2`，未推送），main 上 Node 24 冻结安装与正式构建通过，Desktop profile 链接即主仓库目录；适配 worktree 与各修复分支已删除。确认无活动 Worker 后退出并从命令行重启 Desktop 0.3.0-rc.1，内置浏览器连 Host Web UI。
+  - 工作区「CLI Worker Demo」（仓库内 `.test-data/CLI Worker Demo`）。主 Agent DeepSeek-V4.1-Flash 派遣 Pi（沿用已存 `magpie/workbuddy/deepseek-v4.1-flash`，主页面提问卡片确认），规划模式只读：Worker `pi-1` 完成，`worker.json` 状态 `completed`；列出 17 文件、7 目录与实际一致，00:20 后工作区无文件变化。
+  - 续聊：Worker 窗口发送「.txt 有几个」，Worker 回答 11（模型数错，实际 12，主 Agent 收到后台通知后复核纠正），收发与通知链路正常。
+  - 停止：Worker 窗口发送逐个读取 .txt 的长任务，运行中点停止：状态 `interrupted`、原因 `user`，事件末尾「已停止」，无 Pi 进程残留，主 Agent 收到 `stoppedBy: user` 且未自行续派，工作区无变化。
+  - 改名：操作菜单「修改智能体名称」弹窗 420px（样式修复生效），改为 `pi-acc`；记录 `agentName: pi-acc`、`nameAliases: [pi-1]`，卡片与页头显示新名。主 Agent 按新名续派「.docx 有几个」，回答 2 与实际一致。
+  - 热开关：插件页停用再启用 `dsh-cliworker-now`，未白屏、未要求重启，面板与卡片恢复；启用切换时控制台出现 2 条 `SlotAssemblyError: scope 'session-maybe' rendered without an installed adapter`，之后界面可用，待查是否与随包四包替换顺序有关。
+  - 发现回归（阻塞）：Worker 窗口正文不显示已提交消息。打开已完成 Worker 时 `.YwsC4a_scrollBody` 无子节点；续聊时仅流式「深度思考中」可见，刚发送的用户消息不出现，轮次结束后又全空；控制台无错误。Host 子会话存储完整（27 条事件，含 user/assistant/tool 消息）。已开分支 `fix3-030-worker-transcript`（worktree `…/test/worktrees/2026-12-14-dsh-030rc1-worker-transcript`）查根因。原生 DSH 子 Agent 窗口待修复后一并验证。
 - [x] 4.3 同步中英文 README、设计文档、原生会话宿主扩展协议文档与 `runtime-host/README.md` 的当前适配版本，更新 `package-distribution` 增量规格。
   - 2026-12-14 在 `test/worktrees/2026-12-14-dsh-030rc1-docs`（基于 `81193df5`）核对 SDK、默认 vendor 目标、四包版本、manifest、官方 tag 与提交、两份补丁的 SHA-256。中英文 README、设计与协议已同步，`runtime-host/README.md` 已为 0.3.0-rc.1，仅读取。历史段落保留。
   - [增量规格](specs/package-distribution/spec.md)保留 12 个场景，更新当前版本，新增四包唯一来源、样式顺序、Desktop 调用与续聊、停止共 4 个场景。对照源码与既有规格，工具回执与改名路由、停止终态、分支失败清理、父会话归属和权限档位规则不变，SDK 准入和冷会话写租约只改变实现。Desktop 实测仍由 4.2 跟进。
