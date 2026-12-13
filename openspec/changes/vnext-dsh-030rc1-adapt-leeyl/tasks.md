@@ -83,6 +83,14 @@
   - [增量规格](specs/package-distribution/spec.md)保留 12 个场景，更新当前版本，新增四包唯一来源、样式顺序、Desktop 调用与续聊、停止共 4 个场景。对照源码与既有规格，工具回执与改名路由、停止终态、分支失败清理、父会话归属和权限档位规则不变，SDK 准入和冷会话写租约只改变实现。Desktop 实测仍由 4.2 跟进。
   - Node 24.24.0、pnpm 11.25.0 下，`corepack pnpm spec status --change vnext-dsh-030rc1-adapt-leeyl` 显示 4/4，`corepack pnpm spec:check` 严格校验 37/37 通过。按 pmspec 格式将工时从工作日换算为小时（8h/日），前置编号用英文逗号分隔。`corepack pnpm lint` 0 error、332 warning，`corepack pnpm format:check` 相对 main 的 54 个存量失败文件与修改前完全一致。
 
+- [x] 4.4 修复热停用时官方应用根在会话适配器缺失期间渲染的问题，验证模拟回归、构建及隔离 Web 热开关。
+  - 2026-12-14 复核 4.2 的方向记录。用户复测 Mac Desktop 为停用时报两次、启用无异常。此处仅测隔离 Web，基线 `259bdd30` 在停用及启用时各捕获到同文案的未处理错误，停用后约 1 秒原地恢复。
+  - 官方 `bb6cdc38`，以下路径相对 `packages/client/`。会话包 `ui-session/src/client/index.ts:633`（应用既有补丁后 696）安装 session 适配器。`ui-renderer/src/client/registry.ts:356–370,586,614–618` 将 session-maybe 映射到同一适配器，移除时发布变更。整页 `ui-renderer/src/client/scoped-slots.tsx:1705–1712` 的 ScopeProvider 在 RootOutlet 之外，`bindings.tsx:195–199` 订阅并在缺失时抛错。rc.5 同样见 `modules/src/client/entries.ts:216–234`、`ui-renderer/src/client/scoped-slots.tsx:1583`、`bindings.tsx:198`。
+  - `modules/src/client/entries.ts:287–311,337` 按 managed 顺序移除旧条目，等待卸载后才导入新条目。隔离 Web 经热启用再停用时，第一份清单不含四包和插件，先移除 session 并释放适配器，再移除 conversation、subagent、chat 和插件。下一份清单恢复官方 session、conversation、chat、subagent。实测顺序不代表冷启动时 managed 的固定顺序。见 `final-results.json:98–110`。
+  - 依据 `web/src/mount.ts:19–23` 与 Cordis 4.2 `src/fiber.ts:734–767`，在插件客户端销毁时让唯一宿主挂载提前卸载，等待同步结束且 uiSession 恢复后重挂，见 `doc/design.md`。本次没有改四包或 SDK。模拟测试 `tests/root-recovery.test.ts` 使用真实 Cordis，模拟页面和模块清单。先在旧代码观察到失败，最终两个用例（直接替换、两份清单）回放基线 2/2 失败，修复后 Node 24.24.0、Vitest `--maxWorkers=2` 六文件 109/109 通过，含等待超时、关闭及失败兜底。
+  - 工作树 `test/worktrees/2026-12-14-dsh-030rc1-disable-slot`。隔离 HOME 为 `/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-12-13-dsh-030rc1-adapt/home-fix3-disable-slot`，DSH_HOME 分别为其下的 `.dsh`（基线）、`web-after`、`web-second` 与 `web-final`。最终预览包安装后 client.js 与构建输出 SHA-256 同为 `ced10401…ea03b`。本机 dsh 0.3.0-rc.1 Web、无头 Chrome 的插件开关、控制台、pageerror、DOM 和调试断点见 HOME 下 `final-results.json`。冷启动无异常，停用两次均无异常且开关为关，根节点约 285、92 毫秒后恢复，释放适配器时根节点已为空。热启用仍有一次 session-maybe 异常后恢复，释放时旧根仍有内容，插件客户端随后才创建。浏览器与各隔离宿主均已退出。未操作 Desktop、真实账号、模型或 Windows，4.2 仍待实机验收。
+  - `corepack pnpm build:preview`、`build`、`typecheck` 通过，lint 0 error / 332 warning，`format:check` 通过，`spec:check` 严格校验 37/37。
+
 ## 5. 收尾 〔后端｜2h｜前置 4〕
 
 - [ ] 5.1 lint、格式检查、`pnpm spec:check`，记录未执行的真实账号、模型与 Windows 验证后归档。

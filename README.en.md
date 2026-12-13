@@ -208,7 +208,7 @@ Subscriptions, billing and model access are decided by each CLI's provider; logg
 <details>
 <summary><strong>Model menu errors or HTTP 404 after updating the plugin?</strong></summary>
 
-Finish running tasks, then quit Harness completely and reopen it. Refreshing only the plugin list can leave an old Host with a new Client. Enabling or disabling the plugin can blank the page for about a second before it recovers; see the [blank-page investigation](doc/audits/blank-toggle-investigation.md).
+Finish running tasks, then quit Harness completely and reopen it. Refreshing only the plugin list can leave an old Host with a new Client. When the plugin detects a session UI replacement during disable, it asks Harness to unmount the page and restore it in place once the stock session service is ready. The page may briefly go blank. Some Web clients still report a `session-maybe` error when enabling the plugin and then recover in place. See the [hot-switch design](doc/design.md#2026-12-14-热停用时先卸载应用根).
 
 </details>
 

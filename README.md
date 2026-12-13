@@ -208,7 +208,7 @@ Desktop 不读取 `.zshrc`。插件会识别常见安装位置；仍找不到时
 <details>
 <summary><strong>更新插件后模型菜单报错或出现 HTTP 404？</strong></summary>
 
-结束运行中的任务后，完全退出并重新打开 Harness。只刷新插件列表可能留下旧 Host 与新 Client。启用或停用插件时页面可能空白约 1 秒，随后会原地恢复，详见 [白屏调查](doc/audits/blank-toggle-investigation.md)。
+结束运行中的任务后，完全退出并重新打开 Harness。只刷新插件列表可能留下旧 Host 与新 Client。热停用时，插件会在识别到会话界面包切换后，让 Harness 先卸载页面，待官方会话服务就绪再原地恢复。切换时页面可能短暂空白。热启用时，部分 Web 环境仍会先报 `session-maybe` 错误再恢复，详见[热切换设计](doc/design.md#2026-12-14-热停用时先卸载应用根)。
 
 </details>
 
