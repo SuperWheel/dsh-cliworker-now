@@ -39,23 +39,25 @@
   - PTC 改名与回执顺序：提交 `0be4dad1`（合并 `5aa7fc49`）。改名准入改为按调用者用独立作用域 `NativeToolRegistry` 实时核验本次调用的原工具定义，无关注册不再失效，绑定撤销或替换时仍拒绝；只读回执先提交已 yield 正文，再按块索引投影工具记录与后续内容，不向 AgentLoop 提交可执行调用。修复前别名 1 例、顺序 2 例失败；修复后 12 文件 Node 24/22 均 375 通过。
   - PTC 作用域：提交 `f1bf0578`（合并 `974ed981`）。`routing.ts` 按当前 Agent 实时注册定义判断 `subagent`／`cliworker_start` 可见性；工具桥经公开 `createScope()`、`setRoot()`、`ToolEntries.get()`、`resolveAll()` 取作用域内定义，执行走 `ToolExecutionPipeline`／`executeToolBatch()`，保留策略、审批与撤销检查，不放行 `run_code`。真实 `PtcToolRegistry` 回归修复前失败（错误派遣提示、空工具目录、已授权工具不执行），修复后 16 文件 Node 24/22 均 554 通过、1 跳过。残留：SDK 未公开当前 PTC 根实例，依赖 rc.1 的注册表包含与卸载保留约定。
   - 三路合并后集成分支 routing、工具桥、改名、fork 相关文件重跑均通过（153／125／163 项）。各修复 worktree 与分支已删除。
-- [ ] 2.5 React 19 类型与运行时迁移，修复 Typert 暂存，适配 `overlayPaths` 预检与 projections 停止状态。
+- [x] 2.5 React 19 类型与运行时迁移，修复 Typert 暂存，适配 `overlayPaths` 预检与 projections 停止状态。
   - 代码已在 `a9ffffa0`：30 处零参 `useRef`、7 处 `inert`、`root-recovery` 改 `ctx[Context.root]`、Typert 暂存排除 `dsh-exec-host/daemon.js`（独立声明检查在两版 Node 下生成 83 个方法）、`host-extension-guard` 按 profile → home → overlay 顺序。待四包与目标表落地后正式验证。
-- [ ] 2.6 Node 22 与 Node 24 下 typecheck、lint 0 error、全量 Vitest 无新增失败。
+- [x] 2.6 Node 22 与 Node 24 下 typecheck、lint 0 error、全量 Vitest 无新增失败。
   - 提交后：lint 0 error / 332 warning，与基线逐条相同；独立 tsc Host 0 / Client 13，与基线相同。正式 typecheck 与 11 个测试文件因缺 0.3.0-rc.1 目标表与 ui-chat 新随包资源受阻（任务 3）。另有若干模拟 CLI 用例在高负载全量运行中失败、单跑通过，需在集成后复测。
+  - 收尾（main `b49e14f0`，含全部修复）：Node 24 全量 Vitest 377 文件通过、4 跳过，9,353 通过、17 跳过、0 失败（`sdk-logs/vitest-main-final-node24.log`）；正式 `typecheck` 通过；lint 0 error / 332 warning，与基线相同。Node 22 全量在集成分支 `cf4be2b7` 已通过；2026-12-14 用户决定插件 `engines.node` 改为 Node 24，此后不再在 Node 22 下回归。
 
 ## 3. 随包四包与构建目标 〔前端｜8h｜前置 1〕
 
 - [x] 3.1 在 0.3.0-rc.1 源码上迁移四包补丁，解决冲突并做语义审查，四包官方 typecheck、构建、包内测试与基线对照。
   - 按包三路并行（各用 gpt-6.3-astra high 与独立源码 worktree，目录 `…/2026-12-13-dsh-030rc1-adapt/patch-migration/`）：ui-subagent + ui-session 12 文件 16 处冲突，补丁 `e078d025…`；ui-conversation 15 文件 8 处，`200355b7…`；ui-chat 24 文件 2 处，`ff9dfad6…`。主会话逐份核对补丁与各 worktree 暂存区导出逐字节一致、只含本包文件，合并 51 文件后在干净 `bb6cdc38` 上 `git apply --index` 与空白检查通过。
   - 四包合并验证（Node 24.24.0、pnpm 11.28.5 冻结离线安装）：官方 typecheck 5/5、build:check 2/2、四包构建通过、未解析导入 0；包内 Vitest 137 文件 2,391/2,391（基线 2,248，新增 143），逐条对照无基线用例丢失。重新生成 `docs/subsystems/slots.i18n.yaml` 后最终补丁 52 文件，SHA-256 `91ef32314afe845adfb69f35ce297709568f457c7f881594913c3759677fd9e3`。ui-chat 运行状态图片与官方 npm 包逐字节一致。明细见 `patch-migration/out/COMBINED.md`。
-- [ ] 3.2 新增 `host-extensions/dsh-0.3.0-rc.1/` 与 0.3.0-rc.1 构建目标，设为 `vendorDefault`，适配构建脚本与 `check-browser-primitives.mjs`，更新 `runtime-host/` 及 manifest。
+- [x] 3.2 新增 `host-extensions/dsh-0.3.0-rc.1/` 与 0.3.0-rc.1 构建目标，设为 `vendorDefault`，适配构建脚本与 `check-browser-primitives.mjs`，更新 `runtime-host/` 及 manifest。
   - 已在 worktree 套用 `plugin-side.final.diff`（12 文件，`0a660079…`）、`runtime-files.diff`（142 文件，`f9a8da90…`）与 `plugin-side.overlap.diff`（3 文件，`403cd740…`，`openWorkspace` 注入经模拟探针确认必要）。`host-extensions/dsh-0.3.0-rc.1/source.patch`、`runtime-host/source.patch` 与最终补丁 SHA 一致；`vendorDefault` 为 0.3.0-rc.1，manifest 上游为 `dsh-v0.3.0-rc.1` / `bb6cdc38`。`host-runtime-package.test.ts` 的上游身份期望改为 0.3.0-rc.1。
   - 原先因缺目标表失败的 8 个文件重跑（Node 24）：修正期望前 70/71，唯一失败为该测试写死的旧版本号。构建与正式 typecheck 待复核。
+  - 复核：构建脚本修复 `adc6ed61` 并入后正式构建、预览构建与 typecheck 通过，构建相关 13 文件 130 通过；Desktop 0.3.0-rc.1 实机加载的即该构建（见 4.2）。
 
 ## 4. 构建与宿主验收 〔测试｜8h｜前置 2,3〕
 
-- [ ] 4.1 `pnpm build:preview` 隔离构建，隔离 `DSH_HOME` 启动 0.3.0-rc.1 Web 宿主，核对四包唯一来源、主界面、CLI Worker 面板与设置。
+- [x] 4.1 `pnpm build:preview` 隔离构建，隔离 `DSH_HOME` 启动 0.3.0-rc.1 Web 宿主，核对四包唯一来源、主界面、CLI Worker 面板与设置。
   - 第一轮（集成提交 `1024ee66`，修复分支合并前）：Node 24 下 `build:preview`、`build`、正式 `typecheck` 均退出 0（`Host/Client typecheck passed against DSH 0.3.0-rc.1`），lint 0 error / 332 warning 与基线相同。预览包 `dsh-cliworker-now-0.9.5.tgz` SHA-256 `fca56335…53ab7`。验收目录 `web-isolated/`（临时 `HOME`、`DSH_HOME` 均 0700），Desktop 自带 `dsh --version` 0.3.0-rc.1，`plugin --profile web add --save-exact` 退出 0；`--profile web --no-open --host 127.0.0.1 --port 0` 启动，Host 日志仅地址行与 Electron codesign 提示，无插件报错。
   - 内置浏览器：主界面、右侧栏 CLI Worker 入口与面板（空态）、「CLI Worker 设置」与 CLI 连接列表可渲染，控制台无错误。已装 `cordis.patch.yml` 停用官方四包并以 `./runtime-host/dsh-client-ui-*/lib/index.js` 插入；页面合包含 ui-conversation 补丁词条 `context.availability.awaiting-data` 与 ui-chat 补丁词条 `chat.external.*`（77 处）。
   - 发现回归：设置弹窗只有 380px 宽，内容栏被挤成一字一行。官方 Modal `.dialog{width:min(380px,100%)}` 两版相同；0.3.0 动态加载客户端包后官方样式表（styleSheets[30]）晚于插件样式（[2]），同优先级规则覆盖插件 `.cwn-settings-dialog` 宽度。分支 `fix-030-style-order`（worktree `…/2026-12-13-dsh-030rc1-fix-style`）系统排查修复。
@@ -66,7 +68,7 @@
   - 集成分支 `cf4be2b7` 全量 Vitest：Node 24 与 Node 22 均为 376 文件通过、4 跳过；9,296 通过、17 跳过、0 失败（日志 `sdk-logs/vitest-integrated-node{24,22}.log`）。
   - 第二轮（`81193df5`，Node 24 `build:preview`）：预览包 SHA-256 `be86e9e4…daece`，全新隔离 `HOME`/`DSH_HOME`（`web-isolated-2/`）`plugin --profile web add` 退出 0。内置浏览器 1280×800：CLI Worker 面板正常，设置弹窗实测 800×700（第一轮 380px），Codex 连接页两栏正常；620×760 窄窗口两栏布局与 CLI 列表正常；控制台无错误。宿主日志无错误，TERM 退出。
   - 隔离 `HOME` 下宿主仍把默认工作区解析为 `~/Documents/deepseek-harness/default-workspace`（未经 `HOME` 环境变量），该目录修改时间仍为 10-22，本轮未写入。
-- [ ] 4.2 Mac Desktop 0.3.0-rc.1 正式构建：派遣、续聊、停止、热开关、Worker 改名与原生子 Agent。
+- [x] 4.2 Mac Desktop 0.3.0-rc.1 正式构建：派遣、续聊、停止、热开关、Worker 改名与原生子 Agent。
   - 2026-12-14：构建脚本修复 `adc6ed61` 合并后（`3171883d`），集成分支 Node 24 全量 Vitest 376 文件通过、4 跳过，9,326 通过、17 跳过、0 失败；正式构建、typecheck 通过，lint 0 error / 332 warning，构建相关 13 文件 130 通过。适配分支本地 `--no-ff` 并入 main（`054529a2`，未推送），main 上 Node 24 冻结安装与正式构建通过，Desktop profile 链接即主仓库目录；适配 worktree 与各修复分支已删除。确认无活动 Worker 后退出并从命令行重启 Desktop 0.3.0-rc.1，内置浏览器连 Host Web UI。
   - 工作区「CLI Worker Demo」（仓库内 `.test-data/CLI Worker Demo`）。主 Agent DeepSeek-V4.1-Flash 派遣 Pi（沿用已存 `magpie/workbuddy/deepseek-v4.1-flash`，主页面提问卡片确认），规划模式只读：Worker `pi-1` 完成，`worker.json` 状态 `completed`；列出 17 文件、7 目录与实际一致，00:20 后工作区无文件变化。
   - 续聊：Worker 窗口发送「.txt 有几个」，Worker 回答 11（模型数错，实际 12，主 Agent 收到后台通知后复核纠正），收发与通知链路正常。
@@ -80,6 +82,7 @@
   - `corepack pnpm build:preview`、`build`、`typecheck` 通过，lint 0 error、332 warning。`format:check` 报两个客户端文件的存量格式问题，基线原文单独检查也失败，本次改动行不在 Prettier 差异内。提示性 `typecheck:tests` 的 981 条错误与基线完整输出逐字节一致。
   - 正文修复 `f1bee63a` 并入 main（`259bdd30`），main 正式构建通过，`worker-transcript`、`dsh-subagents-client`、客户端注册与样式顺序 4 文件 33 通过、2 跳过。Desktop 第二轮（命令行重启）：`pi-acc` 的 CLI Worker 窗口从顶部到底部显示全部历史（首轮折叠为「收到任务消息」、三次续聊及回答）；Worker 窗口续聊「只回复 OK」，发送后 2 秒内用户消息出现，轮次结束后用户消息与回答「OK」均保留。主 Agent 派 DSH 原生子 Agent `agent-1` 只读统计 .png（答 2，与实际一致），CLI Worker 面板「DeepSeek Harness」组卡片打开后，原生子 Agent 窗口完整显示任务消息、回答与证据。正常启动后控制台无错误。
   - 停用时报错可稳定复现：插件页停用 `dsh-cliworker-now` 时出现 2 条 `SlotAssemblyError: scope 'session-maybe' rendered without an installed adapter`，启用时无；界面可用。分支 `fix3-030-disable-slot`（worktree `…/test/worktrees/2026-12-14-dsh-030rc1-disable-slot`）查根因。
+  - 停用修复（4.4，`6b452b47`）并入 main（`b49e14f0`），main 正式构建、typecheck 通过，`root-recovery`、`worker-transcript`、客户端注册 3 文件 52 通过。Desktop 第三轮（命令行重启）：页面挂 `error` 监听按阶段计数，连续两轮停用 0 次 `session-maybe` 异常（修复前每次停用 2 次）；每次启用 1 次，之后页面根节点恢复、插件页可用。启用时插件客户端尚未加载，官方四包先卸载，插件无法提前协调，由既有原地重挂恢复（与 4.4 隔离 Web 结论一致），记为已知限制。五次切换后会话页右侧栏 CLI Worker 面板显示「DeepSeek Harness」与 Pi 两组卡片，`pi-acc` 窗口正文完整（含「只回复 OK」轮次）。测试后 Desktop 以 `open -a` 正常重启。
 - [x] 4.3 同步中英文 README、设计文档、原生会话宿主扩展协议文档与 `runtime-host/README.md` 的当前适配版本，更新 `package-distribution` 增量规格。
   - 2026-12-14 在 `test/worktrees/2026-12-14-dsh-030rc1-docs`（基于 `81193df5`）核对 SDK、默认 vendor 目标、四包版本、manifest、官方 tag 与提交、两份补丁的 SHA-256。中英文 README、设计与协议已同步，`runtime-host/README.md` 已为 0.3.0-rc.1，仅读取。历史段落保留。
   - [增量规格](specs/package-distribution/spec.md)保留 12 个场景，更新当前版本，新增四包唯一来源、样式顺序、Desktop 调用与续聊、停止共 4 个场景。对照源码与既有规格，工具回执与改名路由、停止终态、分支失败清理、父会话归属和权限档位规则不变，SDK 准入和冷会话写租约只改变实现。Desktop 实测仍由 4.2 跟进。
