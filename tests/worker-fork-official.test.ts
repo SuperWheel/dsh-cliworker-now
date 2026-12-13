@@ -15,6 +15,7 @@ import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { randomUUID } from 'node:crypto'
 import { HarnessConversationBridge } from '../src/host/harness-conversation.ts'
+import { forkWorkerConversation } from '../src/host/worker-fork.ts'
 import type { HarnessConversationDependencies, HarnessConversationRecord } from '../src/host/harness-conversation-types.ts'
 import type { Worker, WorkerEvent } from '../src/shared/types.ts'
 
@@ -116,7 +117,7 @@ async function fixture({ legacy = false, limit = 8, replacement = false, loseRec
   } })
   bridge = new HarnessConversationBridge(bridgeContext, deps)
   const catalog = () => readDshChildren(ctx.get('sessionQuery'), parent.agent.id, new AbortController().signal)
-  return { ctx, bridge, deps, parent, worker, workers, records, run, fork, archiveSession, catalog, starts }
+  return { ctx, bridge, deps, parent, worker, workers, records, events, run, fork, archiveSession, catalog, starts }
 }
 
 it.each([false, true])('模拟 CLI：seeds a real same-parent child and cleans up with legacy startup=%s', async (legacy) => {
@@ -198,8 +199,233 @@ async function forkFixture(limit = 8) {
   f.workers.set(child.id, child)
   const create = (caller = signal) => bridge.createFork(parent.agent, child, history, caller)
   const named = async () => (await f.catalog()).filter(row => 'name' in row && row.name === child.agentName)
-  return { ...f, create, child, named, signal }
+  return { ...f, create, child, named, signal, history }
 }
+
+it('模拟 CLI：an earlier fork never replays a later turn queued during its cutoff', async () => {
+  const f = await fixture()
+  const { ctx, bridge, worker, parent, deps } = f
+  const initial = structuredClone(worker)
+  let release!: () => void
+  const gate = new Promise<Worker>((resolve) => {
+    release = () => resolve(initial)
+  })
+  deps.wait = () => gate
+  cleanup.push(async () => release())
+  const run = vi.fn(async (record: HarnessConversationRecord, prompt: string) => {
+    const target = f.workers.get(record.workerId)!
+    target.runId = randomUUID()
+    f.events.push(
+      ...f.events.slice(0, 3).map((event, seq) => ({
+        ...event,
+        seq,
+        runId: target.runId,
+        text: seq ? '模拟后续回复' : prompt,
+      })),
+    )
+    return { runId: target.runId, done: Promise.resolve(structuredClone(target)) }
+  })
+  deps.run = run
+  const signal = new AbortController().signal
+  worker.harnessConversation = await bridge.ensure(parent.agent, worker)
+  const source = ctx.agents.get(SessionId(worker.harnessConversation.sessionId))!
+  await ctx.subagents.prompt(
+    {
+      childSessionId: source.id,
+      requestId: randomUUID() as never,
+      delivery: 'queue',
+      content: [{ type: 'text', text: 'queued for later turn' }],
+    },
+    signal,
+  )
+  expect(source.inbox.nextTurn).toHaveLength(1)
+  release()
+  await source.whenIdle()
+  await vi.waitFor(() => expect(ctx.subagents.capacityOf(parent.agent).running).toBe(0))
+  const before = source.session.snapshotEvents()
+  const first = before.find((event) => event.type === 'assistant/message')
+  expect(run.mock.calls.map(([, prompt]) => prompt)).toEqual(['queued for later turn'])
+  const history = await bridge.forkHistory(worker, first!.data.message.id, signal)
+  expect(history.earlier).toBe(true)
+  const child = { ...initial, id: randomUUID(), agentName: 'earlier-fork', conversationId: '模拟较早分支' }
+  f.workers.set(child.id, child)
+  const branch = await bridge.createFork(parent.agent, child, history, signal)
+  const agent = ctx.agents.get(SessionId(branch.binding.sessionId))!
+  await branch.commit()
+  expect(branch.initializationError).toBeUndefined()
+  expect(run.mock.calls.map(([, prompt]) => prompt)).toEqual(['queued for later turn'])
+  expect(agent.session.snapshotEvents().slice(0, history.seed.length)).toEqual(history.seed)
+  expect(source.session.snapshotEvents()).toEqual(before)
+})
+
+it.each(['pre-step', 'caller', 'dispose'] as const)(
+  '模拟 CLI：fork bootstrap releases its activation on %s',
+  async (failure) => {
+    const f = await forkFixture()
+    const controller = new AbortController()
+    const branch = await f.create(controller.signal)
+    const id = SessionId(branch.binding.sessionId)
+    const agent = f.ctx.agents.get(id)!
+    let markEntered!: () => void
+    const entered = new Promise<void>((resolve) => {
+      markEntered = resolve
+    })
+    f.ctx.on(
+      'agent/pre-step',
+      async (payload, next) => {
+        if (payload.agent !== agent) return next()
+        markEntered()
+        if (failure === 'pre-step') throw new Error('模拟首步失败')
+        await new Promise<void>((resolve) =>
+          payload.signal.addEventListener('abort', () => resolve(), { once: true }),
+        )
+        payload.signal.throwIfAborted()
+        return next()
+      },
+      { global: true },
+    )
+    const committed = branch.commit()
+    await entered
+    if (failure === 'caller') controller.abort(new Error('模拟调用方中止'))
+    const disposed = failure === 'dispose' ? f.bridge.dispose() : undefined
+    try {
+      await vi.waitFor(() => expect(f.ctx.subagents.capacityOf(f.parent.agent).running).toBe(0))
+      expect(f.ctx.agents.get(id)).toBeUndefined()
+      expect(agent.inbox.nextTurn).toHaveLength(0)
+    } finally {
+      // Also allow an unfixed SDK integration to leave this test cleanly.
+      if (f.ctx.agents.get(id)) agent.cancel({ kind: 'parent' })
+      await Promise.all([committed, disposed])
+    }
+    expect(branch.initializationError).toBeInstanceOf(Error)
+    expect(await f.named()).toMatchObject([{ id }])
+    expect(f.run).not.toHaveBeenCalled()
+  },
+)
+
+it('模拟 CLI：reports a confirmed request failure on the admitted child without rolling back its Worker', async () => {
+  const f = await forkFixture()
+  const remove = vi.fn()
+  const rollback = vi.fn(async () => {})
+  let child!: Awaited<ReturnType<typeof f.create>>
+  const ends: string[] = []
+  f.ctx.on(
+    'subagent/end',
+    (info) => {
+      ends.push(info.stopReason)
+    },
+    { global: true },
+  )
+  f.ctx.on(
+    'agent/request',
+    async ({ agent }, next) => {
+      if (agent.id === child.binding.sessionId) throw new Error('模拟初始化请求失败')
+      return next()
+    },
+    { global: true },
+  )
+  const result = await forkWorkerConversation(
+    {
+      worker: f.worker,
+      workers: () => [f.worker],
+      assertIdle: () => {},
+      history: async () => f.history,
+      raw: () =>
+        JSON.stringify({
+          type: 'native',
+          record: {
+            method: 'turn/completed',
+            params: {
+              threadId: f.worker.conversationId,
+              turn: { id: '模拟轮', status: 'completed' },
+            },
+          },
+        }),
+      native: async () => ({ conversationId: '模拟原生分支', rollback }),
+      stage: (worker) => {
+        f.workers.set(worker.id, worker)
+      },
+      child: async (worker, history) => {
+        child = await f.bridge.createFork(f.parent.agent, worker, history, f.signal)
+        return child
+      },
+      publish: () => {},
+      remove,
+      changed: () => {},
+    },
+    '',
+    f.signal,
+  )
+  expect(ends).toEqual(['error'])
+  expect(remove).not.toHaveBeenCalled()
+  expect(rollback).not.toHaveBeenCalled()
+  expect(child.initializationError).toMatchObject({
+    message: expect.stringContaining('初始化未完成'),
+    cause: expect.objectContaining({ message: expect.stringContaining('error') }),
+  })
+  await child.rollback()
+  expect(f.archiveSession).not.toHaveBeenCalled()
+  expect(await f.catalog()).toContainEqual(expect.objectContaining({ id: result.childSessionId }))
+  expect(f.bridge.lookup(result.childSessionId)?.workerId).toBe(result.workerId)
+  expect(f.records).toContainEqual(
+    expect.objectContaining({ workerId: result.workerId, sessionId: result.childSessionId }),
+  )
+})
+
+it('模拟 CLI：a lost receipt after successful bootstrap does not mark initialization failed', async () => {
+  const f = await forkFixture()
+  const start = f.ctx.subagents.startActivation.bind(f.ctx.subagents)
+  const lost = vi.spyOn(f.ctx.subagents, 'startActivation').mockImplementationOnce(async (spec) => {
+    await start(spec)
+    throw new Error('模拟回执丢失')
+  })
+  const branch = await f.create()
+  await branch.commit()
+  expect(lost).toHaveBeenCalledOnce()
+  expect(branch.initializationError).toBeUndefined()
+  expect(await f.named()).toMatchObject([{ id: branch.binding.sessionId }])
+  expect(f.archiveSession).not.toHaveBeenCalled()
+  expect(f.run).not.toHaveBeenCalled()
+})
+
+it.each([true, false])(
+  '模拟 CLI：checks persisted seed ownership before pre-announce cleanup, same parent=%s',
+  async (sameParent) => {
+    const f = await forkFixture()
+    const controller = new AbortController()
+    const announced: string[] = []
+    f.ctx.on(
+      'session/created',
+      (session) => {
+        announced.push(session.id)
+      },
+      { global: true },
+    )
+    const sessions = f.ctx.sessionData
+    const create = sessions.create.bind(sessions)
+    let id!: ReturnType<typeof SessionId>
+    const parentSession = sameParent ? f.parent.agent.id : SessionId(randomUUID())
+    vi.spyOn(sessions, 'create').mockImplementationOnce(async (sessionId, meta, options) => {
+      id = sessionId
+      const data = await create(id, { ...meta, parentSession }, options)
+      const flush = data.flush.bind(data)
+      vi.spyOn(data, 'flush').mockImplementationOnce(async () => {
+        await flush()
+        controller.abort(new Error('模拟种子已写入时取消'))
+      })
+      return data
+    })
+    await expect(f.create(controller.signal)).rejects.toThrow('模拟种子已写入时取消')
+    expect(announced).not.toContain(id)
+    const data = await f.ctx.sessionData.open(id, { mode: 'read' })
+    expect(data.header.parentSession).toBe(parentSession)
+    expect((await data.readEvents()).length).toBeGreaterThanOrEqual(f.history.seed.length)
+    expect(f.ctx.agents.get(id)).toBeUndefined()
+    expect(f.bridge.lookup(id)).toBeUndefined()
+    expect(await f.named()).toEqual([])
+    expect(f.archiveSession.mock.calls).toEqual(sameParent ? [[id]] : [])
+  },
+)
 
 it.each(['registration', 'cancel', 'binding'] as const)('模拟 CLI：fork %s failure releases catalog name for retry', async failure => {
   const f = await forkFixture()
