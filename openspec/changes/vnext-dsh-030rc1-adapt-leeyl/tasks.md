@@ -27,6 +27,10 @@
   - 冷会话：`open(read)` 预检 → `open(write)` 复检 → `prepare(restore)` → flush/enter/announce → detach/close。
   - Codex 独立审查（gpt-6.3-astra high，只读，用已安装 SDK 复现）对 `a9ffffa0` 提出 6 条：P1 缺 0.3.0-rc.1 构建目标（并入任务 3）；P1 PTC 根下回执检查抛错并连带停止 Worker（主会话核对 `harness-observed-tools.ts:161-165` 属实）；P1 fork 准入失败残留只追加的 catalog 条目；P1 fork 名称未覆盖原生 `startLocal()` 在途预留，可出现同名兄弟；P2 `agent/created` 内绑定失败时普通与替换子 Agent 未归档；P2 PTC 嵌套调用下改名后 `send_message` 无法按新名解析。
   - 修复分两路并行：分支 `fix-030-ptc-receipts`（worktree `…/worktrees/2026-12-13-dsh-030rc1-fix-ptc`）修 PTC 两条；分支 `fix-030-child-lifecycle`（worktree `…/worktrees/2026-12-13-dsh-030rc1-fix-children`）修子 Agent 三条。审查未覆盖 `service-permissions.ts` 与 React 19 迁移，集成后再审一次。
+  - PTC 两条：提交 `6b995d01`（5 文件），回执不可直接调用时改为只读会话记录，不执行原工具或 `run_code`、不停止 Worker；嵌套调用按准入阶段的定义与执行上下文校验改名。回归测试修复前失败（`stop()` 被调用 1 次；新名 `send_message` 失败），修复后通过；相关 9 文件 Node 22/24 均 219 通过。合并为 `b4e3ad12`。
+  - 子 Agent 三条：提交 `ad6c1e30`（`harness-conversation.ts` 与 `worker-fork-official.test.ts`），fork 改走 SDK `SubagentManager.startLocal()`／`startActivation`，名称预留、容量与 catalog 提交由 SDK 统一处理；同父 Worker seed 通过限定到该次调用与子 id 的临时 Cordis `internal/get` 扩展提供给 `AgentRegistry.create`；`session/created` 跟踪新物化子会话，准入前失败时归档普通与替换子 Agent，接收回执丢失时保留已接受绑定。修复前 8 项失败，修复后 `worker-fork-official` 13/13；四个指定文件 Node 22/24 均 76/76。合并为 `c577960f`。
+  - 合并后在集成分支（含 0.3.0-rc.1 目标表）重跑 5 个相关文件：89 通过、1 跳过。
+  - 残留风险：临时 Cordis 扩展依赖 SDK 当前 `agents.create` 调用方解析路径，SDK 改动后会拒绝启动 fork 而非静默出错；已存在的孤儿 catalog 条目因 SDK 只追加无法清理；持久化后端在 `session/created` 前异步取消的极早窗口与真实 Workspace 归档失败需宿主实测。
 - [ ] 2.5 React 19 类型与运行时迁移，修复 Typert 暂存，适配 `overlayPaths` 预检与 projections 停止状态。
   - 代码已在 `a9ffffa0`：30 处零参 `useRef`、7 处 `inert`、`root-recovery` 改 `ctx[Context.root]`、Typert 暂存排除 `dsh-exec-host/daemon.js`（独立声明检查在两版 Node 下生成 83 个方法）、`host-extension-guard` 按 profile → home → overlay 顺序。待四包与目标表落地后正式验证。
 - [ ] 2.6 Node 22 与 Node 24 下 typecheck、lint 0 error、全量 Vitest 无新增失败。
@@ -44,6 +48,13 @@
 ## 4. 构建与宿主验收 〔测试｜1d｜前置 2、3〕
 
 - [ ] 4.1 `pnpm build:preview` 隔离构建，隔离 `DSH_HOME` 启动 0.3.0-rc.1 Web 宿主，核对四包唯一来源、主界面、CLI Worker 面板与设置。
+  - 第一轮（集成提交 `1024ee66`，修复分支合并前）：Node 24 下 `build:preview`、`build`、正式 `typecheck` 均退出 0（`Host/Client typecheck passed against DSH 0.3.0-rc.1`），lint 0 error / 332 warning 与基线相同。预览包 `dsh-cliworker-now-0.9.5.tgz` SHA-256 `fca56335…53ab7`。验收目录 `web-isolated/`（临时 `HOME`、`DSH_HOME` 均 0700），Desktop 自带 `dsh --version` 0.3.0-rc.1，`plugin --profile web add --save-exact` 退出 0；`--profile web --no-open --host 127.0.0.1 --port 0` 启动，Host 日志仅地址行与 Electron codesign 提示，无插件报错。
+  - 内置浏览器：主界面、右侧栏 CLI Worker 入口与面板（空态）、「CLI Worker 设置」与 CLI 连接列表可渲染，控制台无错误。已装 `cordis.patch.yml` 停用官方四包并以 `./runtime-host/dsh-client-ui-*/lib/index.js` 插入；页面合包含 ui-conversation 补丁词条 `context.availability.awaiting-data` 与 ui-chat 补丁词条 `chat.external.*`（77 处）。
+  - 发现回归：设置弹窗只有 380px 宽，内容栏被挤成一字一行。官方 Modal `.dialog{width:min(380px,100%)}` 两版相同；0.3.0 动态加载客户端包后官方样式表（styleSheets[30]）晚于插件样式（[2]），同优先级规则覆盖插件 `.cwn-settings-dialog` 宽度。分支 `fix-030-style-order`（worktree `…/2026-12-13-dsh-030rc1-fix-style`）系统排查修复。
+  - 样式修复：提交 `33df856e`（合并 `90c3a454`），排查出 13 条受加载顺序影响的插件覆盖（设置、账号、改名、旧历史弹窗宽度与正文间距，输入框高度，设置选择菜单与模型弹层尺寸，密钥显示按钮，「已删除」按下态），改为重复类或加插件祖先限定提高优先级，未新增 `!important`、未改数值。jsdom 级联测试在旧代码「官方后加载」顺序下 18 处断言失败、修复后两种顺序均通过，但 jsdom 不是插件依赖、常规运行会跳过；主会话补一组始终运行的优先级守卫（`cf4be2b7`），临时把设置弹窗改回单类时守卫失败、恢复后通过。
+  - 同提交修复 `scripts/windows-remote-common.mjs` 白名单：0.3.0 四包新增 `locale/*.json`（4 包 × 8 语言 = 32 文件）被拒，导致 `windows-remote.test.ts` 4 项失败；修复后该文件通过。
+  - 三个修复分支合并后删除 worktree 与本地分支；各分支 worktree 内未提交的 `.test-data/` 运行日志随之删除，其结论保留在本清单。
+  - 宿主会话目录引用了用户已有的 `~/Documents/deepseek-harness/default-workspace`（2026-10 创建，最后修改 10-22，本次未写入），会话仅存于隔离 `DSH_HOME`。后续轮次显式指定测试工作区。宿主已 TERM 退出。
 - [ ] 4.2 Mac Desktop 0.3.0-rc.1 正式构建：派遣、续聊、停止、热开关、Worker 改名与原生子 Agent。
 - [ ] 4.3 同步中英文 README、设计文档、原生会话宿主扩展协议文档与 `runtime-host/README.md` 的当前适配版本，更新 `package-distribution` 增量规格。
 
