@@ -1,5 +1,5 @@
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store';
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots';
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client';
 import type { BusyEnterBehavior } from '../contract/composer-submission.ts';
 /** Registration-side preference face. */
 export interface EnterBehaviorRowInjected {
@@ -11,7 +11,7 @@ export interface EnterBehaviorRowInjected {
     setBusyEnter: (behavior: BusyEnterBehavior) => void;
 }
 /** Full Settings-row props. */
-export type EnterBehaviorRowProps = PropsRuntime<'settings.general.item'> & PropsLocale<'conversation'> & InjectFace<EnterBehaviorRowInjected>;
+export type EnterBehaviorRowProps = PropsRuntime<'settings.general.group.interaction.item'> & PropsLocale<'conversation'> & InjectFace<EnterBehaviorRowInjected>;
 /**
  * Render the busy-state Enter behavior selector.
  * @param props - composed Settings slot props.

@@ -6,6 +6,7 @@ interface TurnNavigatorProps {
     /** Turn whose jump is still paging history in; its mark pulses. */
     readonly busyTurn: number | null;
     readonly onNavigate: (item: TurnRailItem) => void;
+    readonly onHiddenBlur?: () => void;
     readonly t: ChatViewSlotProps['t'];
 }
 /** Imperative controls for known turns; unknown turn numbers are ignored. */
@@ -23,6 +24,6 @@ export interface TurnNavigatorHandle {
  * elsewhere. Previews follow pointer movement or focus, not scrolling under
  * a stationary pointer.
  */
-export declare const TurnNavigator: import("react").MemoExoticComponent<import("react").ForwardRefExoticComponent<TurnNavigatorProps & import("react").RefAttributes<TurnNavigatorHandle>>>;
+export declare const TurnNavigator: import("react").NamedExoticComponent<TurnNavigatorProps & import("react").RefAttributes<TurnNavigatorHandle>>;
 export {};
 //# sourceMappingURL=TurnNavigator.d.ts.map

@@ -24,8 +24,8 @@ export interface ChatScrollInput extends ChatNavigationInput {
     readonly loadedTurns: ReturnType<ChatSnapshot['navigation']['items']>;
 }
 interface ChatScrollState extends ChatReadingState {
-    readonly listRef: RefObject<HTMLDivElement>;
-    readonly columnRef: RefObject<HTMLDivElement>;
+    readonly listRef: RefObject<HTMLDivElement | null>;
+    readonly columnRef: RefObject<HTMLDivElement | null>;
     readonly busyTurn: number | null;
     readonly navigateToTurn: ChatNavigation['navigateToTurn'];
     readonly loadEarlier: ChatNavigation['loadEarlier'];

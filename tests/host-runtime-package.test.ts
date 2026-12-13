@@ -48,8 +48,8 @@ it('ships four canonical browser packages, exact source provenance, licenses and
     ids.map((id) => `@deepseek-ai/dsh-client-${id}`),
   )
   expect(manifest.upstream).toMatchObject({
-    version: '0.2.2-rc.5',
-    commit: '9c2670d3bce5275e0d1610272958121af87787bb',
+    version: '0.3.0-rc.1',
+    commit: 'bb6cdc38265d7e445b9ae6e18ff025cc918a9b87',
   })
   expect(
     manifest.packages.find((pkg: any) => pkg.id === 'ui-chat').externalRequirements[

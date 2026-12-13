@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { ReferenceIconKind } from '@deepseek-ai/dsh-client-ui-primitives';
+import type { ReferenceIconKind } from '@deepseek-ai/dsh-client-ui-primitives/client';
 /** Display inputs of one chip (the node's cached owner projections). */
 export interface ReferenceChipProps {
     readonly label: string;

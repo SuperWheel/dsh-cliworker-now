@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { HocShare, PropsLocale, PropsRuntime, SlotMap } from '@deepseek-ai/dsh-client-ui-slots';
+import type { HocShare, PropsLocale, PropsRuntime, SlotMap } from '@deepseek-ai/dsh-client-ui-slots/client';
 /** Props of the math layer: the fence and the next inner content. */
 export type MathFenceLayerProps = PropsRuntime<'conversation.chat.markdown.fence'> & HocShare<SlotMap['conversation.chat.markdown.fence']>;
 /** Props of the diff layer: the fence and the Chat locale seat. */

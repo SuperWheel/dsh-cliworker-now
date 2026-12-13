@@ -1,4 +1,4 @@
-import type { Translate } from '@deepseek-ai/dsh-client-ui-slots';
+import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client';
 /** The date-template share of the conversation dictionary the clock consumes. */
 export type ClockTranslate = Translate<'clock.md' | 'clock.ymd'>;
 /** The elapsed-duration share of the conversation dictionary. */

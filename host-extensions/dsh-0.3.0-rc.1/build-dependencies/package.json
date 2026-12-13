@@ -1,0 +1,14 @@
+{
+  "name": "cwn-dsh-030rc1-baselines",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.28.5",
+  "dependencies": {
+    "@deepseek-ai/cordis": "4.2.0",
+    "@deepseek-ai/schemastery": "3.20.0",
+    "@deepseek-ai/dsh-client-ui-session": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-conversation": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-subagent": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-chat": "0.3.0-rc.1"
+  }
+}

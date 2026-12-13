@@ -283,7 +283,7 @@ export declare class ChatViewport {
  */
 export declare function useChatViewport(): {
     viewport: ChatViewport;
-    listRef: RefObject<HTMLDivElement>;
-    columnRef: RefObject<HTMLDivElement>;
+    listRef: RefObject<HTMLDivElement | null>;
+    columnRef: RefObject<HTMLDivElement | null>;
 };
 //# sourceMappingURL=use-chat-viewport.d.ts.map

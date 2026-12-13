@@ -11,10 +11,10 @@ import { Service } from '@deepseek-ai/cordis';
 import type { Context } from '@deepseek-ai/cordis';
 import type { SessionFace } from '@deepseek-ai/dsh-api-session-controller/client';
 import type { SessionId } from '@deepseek-ai/dsh-session/types';
-import type { SnapshotStore } from '@deepseek-ai/dsh-client-store';
+import type { ObservableSnapshot, SnapshotStore } from '@deepseek-ai/dsh-client-store';
 import type { ComposerAttachment, DraftFileUpload } from './contract/slots.ts';
 import type { QueueAction } from '@deepseek-ai/dsh-api-session-controller/types';
-import type { MessageId } from '@deepseek-ai/dsh-llm/brand';
+import type { MessageId } from '@deepseek-ai/dsh-llm/types';
 import type { ComposerBlocks } from './contract/composer-blocks.ts';
 import type { DraftAttachmentId, DraftAttachmentSerializationResult, SessionInputResolver, SubmitOutcome } from './contract/input.ts';
 import type { InputSubmitMode } from './contract/composer-submission.ts';
@@ -86,7 +86,8 @@ export declare class ConversationController extends Service implements IConversa
     constructor(ctx: Context, config: {
         input: SessionInputResolver;
         blocks: ComposerBlocks;
-        maxConcurrentFileUploads: number;
+        /** Live upload concurrency limit, absent until the Host sends one; a raised limit starts queued uploads at once. */
+        maxConcurrentFileUploads: ObservableSnapshot<number | undefined>;
     });
     /**
      * Send a prompt into the scoped session. Business failures also land in the
@@ -196,6 +197,8 @@ export declare class ConversationController extends Service implements IConversa
     /** Canonical base64 wire form of one browser image file. */
     private encodeImage;
 }
+/** Raster image MIME types accepted by draft image intake. */
+export declare const IMAGE_MEDIA_TYPES: readonly ["image/png", "image/jpeg", "image/webp", "image/gif"];
 /**
  * Whether a browser-declared MIME selects the image draft path (all other files upload verbatim).
  * @param value - the browser's declared MIME type.

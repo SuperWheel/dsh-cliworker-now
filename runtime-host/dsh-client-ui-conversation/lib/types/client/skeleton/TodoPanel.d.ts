@@ -1,5 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis';
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots';
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client';
 import type { TodoItem } from '@deepseek-ai/dsh-tool-todo/client';
 export interface TodoPanelProps {
     /** The session's current plan (empty renders nothing) — selected by the dock adapter. */

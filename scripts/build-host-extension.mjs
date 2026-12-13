@@ -26,6 +26,7 @@ const targetVersion = targetFlag < 0 ? hostTargets.extensionDefault : process.ar
 if (!Object.hasOwn(hostTargets.targets, targetVersion)) throw new Error('Unsupported pinned extension target')
 const target = hostTargets.targets[targetVersion]
 const { suffix } = target
+const workspaceBuild = targetVersion.startsWith('0.3.0-')
 const modern = !target.legacyExtensionLayout
 const buildDeps = join(root, '.cache', modern ? `dsh-host-build-deps-${suffix}` : 'dsh-host-build-deps')
 const upstream = {
@@ -127,7 +128,7 @@ function sourcePatch(source) {
     ]),
   }
 }
-function dependencyLinks(source, prepare = false) {
+async function dependencyLinks(source, prepare = false) {
   for (const name of ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml']) {
     const expected = join(extensionDir, 'build-dependencies', name)
     const actual = join(buildDeps, name)
@@ -135,6 +136,11 @@ function dependencyLinks(source, prepare = false) {
       throw new Error(
         `Isolated build dependency input is missing or differs: ${name}; copy all three build-dependencies files before installing`,
       )
+  }
+  if (workspaceBuild) {
+    const { prepare } = await import(pathToFileURL(join(extensionDir, 'prepare-client-types.mjs')).href)
+    prepare(source)
+    return
   }
   const inventory = json(join(extensionDir, 'dependency-links.json'))
   const modules = join(source, 'node_modules')
@@ -170,10 +176,10 @@ function dependencyLinks(source, prepare = false) {
   }
   return inventory
 }
-/** The checkout's own tsdown, linked from the isolated build dependencies by --prepare-links. */
+/** Resolve tsdown from the frozen workspace or the legacy isolated build dependency links. */
 async function sourceTsdownBuild(source) {
   const dir = realpathSync(join(source, 'node_modules/tsdown'))
-  if (!inside(join(buildDeps, 'node_modules/.pnpm'), dir)) throw new Error('Checkout tsdown is outside the isolated build dependencies')
+  if (!inside(join(workspaceBuild ? source : buildDeps, 'node_modules/.pnpm'), dir)) throw new Error('Checkout tsdown is outside the isolated build dependencies')
   const entry = json(join(dir, 'package.json')).exports?.['.']
   if (typeof entry !== 'string') throw new Error('Unexpected tsdown package entry')
   return (await import(pathToFileURL(join(dir, entry)).href)).build
@@ -225,7 +231,7 @@ async function main() {
   const source = realpathSync(options.source)
   const { changed, patch } = sourcePatch(source)
   if (options.prepareLinks) {
-    dependencyLinks(source, true)
+    await dependencyLinks(source, true)
     console.log('Isolated dependency aliases verified/prepared; installed packages unchanged.')
     return
   }
@@ -245,12 +251,15 @@ async function main() {
     throw new Error('Source differs from tracked source.patch; export the reviewed frozen patch first')
   if (existsSync(options.out) && !options.replace)
     throw new Error('Output already exists; use a different --out or --replace after review')
-  dependencyLinks(source)
-  const installed = createRequire(realpathSync(modern ? join(buildDeps, 'node_modules/@deepseek-ai/dsh/package.json') : join(root, 'node_modules/@deepseek-ai/dsh/package.json')))
-  if (packageVersion(installed, '@deepseek-ai/dsh') !== targetVersion)
+  await dependencyLinks(source)
+  const installed = workspaceBuild ? createRequire(join(buildDeps, 'package.json')) : createRequire(realpathSync(modern ? join(buildDeps, 'node_modules/@deepseek-ai/dsh/package.json') : join(root, 'node_modules/@deepseek-ai/dsh/package.json')))
+  const sdk = workspaceBuild
+    ? json(join(source, 'apps/cli/package.json'))
+    : json(installed.resolve('@deepseek-ai/dsh/package.json'))
+  if (sdk.name !== '@deepseek-ai/dsh' || sdk.version !== targetVersion)
     throw new Error('Installed DSH baseline does not match target')
-  // rc.2 and rc.3 use their frozen tools even while the plugin dependency graph is being updated.
-  const buildRequire = createRequire(target.frozenToolchain ? join(buildDeps, 'package.json') : import.meta.url)
+  // The 0.3.0 preset and its Rolldown plugins must resolve the same workspace tools.
+  const buildRequire = createRequire(workspaceBuild ? join(source, 'package.json') : target.frozenToolchain ? join(buildDeps, 'package.json') : import.meta.url)
   const { tsImport } = await import(pathToFileURL(buildRequire.resolve('tsx/esm/api')).href)
   const stage = join(root, '.cache', `dsh-host-extension-output-${process.pid}`)
   if (existsSync(stage)) throw new Error('Build staging path already exists')
@@ -258,8 +267,8 @@ async function main() {
   const baselineFiles = []
   const builtPackages = []
   try {
-    // 0.2.2 presets hand RolldownMagicString objects to the builder; both must share one rolldown instance.
-    const build = targetVersion.startsWith('0.2.2-') ? await sourceTsdownBuild(source) : (await import('tsdown')).build
+    // Modern presets hand RolldownMagicString objects to the builder; both must share one rolldown instance.
+    const build = (workspaceBuild || targetVersion.startsWith('0.2.2-')) ? await sourceTsdownBuild(source) : (await import('tsdown')).build
     const { clientBundle } = await tsImport(
       pathToFileURL(join(source, 'packages/client/tsdown.client.ts')).href,
       import.meta.url,
@@ -277,12 +286,14 @@ async function main() {
         throw new Error(`Unexpected package identity: ${name}`)
       const target = join(stage, `dsh-client-${short}`)
       mkdirSync(target)
-      for (const item of ['package.json', 'lib', 'LICENSE', 'LICENSE.md', 'README.md'])
+      for (const item of ['package.json', 'lib', 'LICENSE', 'LICENSE.md', 'README.md', ...(workspaceBuild ? ['locale'] : [])])
         if (existsSync(join(original, item)))
           cpSync(join(original, item), join(target, item), { recursive: true, dereference: true })
       const baseline = filesBelow(target)
       baselineFiles.push({ original, files: baseline })
-      const configs = clientBundle(modern ? packageDir : name, ['lib/types/index.js'])({ env: {} })
+      const configs = clientBundle(modern ? packageDir : name, ['lib/types/index.js'])({
+        env: workspaceBuild ? { DSH_BUILD_FACE: 'client' } : {},
+      })
       const browserConfig = configs.find((config) => config.platform === 'browser')
       if (!browserConfig) throw new Error(`Official browser config unavailable: ${name}`)
       await build({
@@ -335,6 +346,10 @@ async function main() {
     cpSync(join(extensionDir, 'dependency-links.json'), join(provenance, 'dependency-links.json'))
     cpSync(fileURLToPath(import.meta.url), join(provenance, 'build-host-extension.mjs'))
     cpSync(new URL('./host-targets.json', import.meta.url), join(provenance, 'host-targets.json'))
+    if (workspaceBuild) {
+      cpSync(join(extensionDir, 'generate-dependency-links.mjs'), join(provenance, 'generate-dependency-links.mjs'))
+      cpSync(join(source, 'pnpm-lock.yaml'), join(provenance, 'upstream-pnpm-lock.yaml'))
+    }
     if (modern) for (const name of ['prepare-client-types.mjs', 'check-client-types.mjs'])
       cpSync(join(extensionDir, name), join(provenance, name))
     for (const [input, output] of [

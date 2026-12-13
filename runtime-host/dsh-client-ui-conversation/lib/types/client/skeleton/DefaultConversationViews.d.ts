@@ -5,5 +5,5 @@ import type { ConversationSessionSlotProps } from '../contract/slots.ts';
  * @param props - Strict Session input/store, view ledger, and render shares.
  * @returns the active view area, or null while the Session remains blank.
  */
-export declare function DefaultConversationViews({ view, useSession, useConversation, useConversationViews, inputActions, useStore, actions, renderSlot, bindDraftPersistence, openView, useInspectCall, }: ConversationSessionSlotProps): import("react").JSX.Element | null;
+export declare function DefaultConversationViews({ view, useSession, useConversation, useConversationViews, inputActions, useStore, actions, renderSlot, bindDraftPersistence, openView, useInspectCall, useInspectRequest, }: ConversationSessionSlotProps): import("react").JSX.Element | null;
 //# sourceMappingURL=DefaultConversationViews.d.ts.map

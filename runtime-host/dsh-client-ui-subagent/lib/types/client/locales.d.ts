@@ -4,11 +4,6 @@ export declare const NS = "subagent";
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export declare const zh: {
     readonly 'section.title': "子智能体";
-    readonly 'section.empty': "暂无子智能体";
-    readonly 'progress.completed': "{count} 已完成";
-    readonly 'progress.active': "{count} 进行中";
-    readonly 'progress.inactive': "{count} 未运行";
-    readonly 'progress.external': "{count} 外部任务";
     readonly 'duration.seconds': "{seconds}秒";
     readonly 'duration.minutes': "{minutes}分{seconds}秒";
     readonly 'duration.hours': "{hours}小时{minutes}分{seconds}秒";
@@ -19,10 +14,11 @@ export declare const zh: {
     readonly 'duration.years': "约{years}年";
     readonly 'duration.yearsMonths': "约{years}年{months}个月";
     readonly 'duration.exactDays': "{days}天{hours}小时{minutes}分{seconds}秒";
-    readonly 'duration.exactTitle': "总活跃耗时：{duration}";
     readonly 'tokens.thousand': "{value}K";
     readonly 'tokens.million': "{value}M";
     readonly 'tokens.total': "{value} tok";
+    readonly 'hover.name': "名称：{name}";
+    readonly 'hover.from': "来自：{path}";
     readonly 'loading.label': "正在加载子智能体…";
     readonly 'load.idle': "尚未加载子智能体";
     readonly 'load.error': "无法加载子智能体";
@@ -37,14 +33,9 @@ export declare const zh: {
     readonly 'activity.inactive': "当前未运行";
     readonly 'branch.collapse': "收起 {label} 的下级子智能体";
     readonly 'branch.expand': "展开 {label} 的下级子智能体";
-    readonly 'count.total.one': "{count} 个子智能体";
-    readonly 'count.total.other': "{count} 个子智能体";
-    readonly 'count.running.one': "{count} 个子智能体，正在运行";
-    readonly 'count.running.other': "{count} 个子智能体，正在运行";
     readonly 'switcher.aria': "切换子智能体：{title}";
     readonly 'tree.aria': "子智能体会话";
     readonly 'open.sidebar': "在侧边栏打开";
-    readonly 'open.floatWindow': "在浮窗中打开";
     readonly 'open.sidebar.aria': "在侧边栏打开 {label}";
     readonly 'sidebar.chat': "聊天";
     readonly 'readonly.oneShot.title': "一次性子智能体记录";
@@ -58,11 +49,6 @@ export type SubagentKey = keyof typeof zh;
 /** Japanese copy, checked against the English keys. */
 export declare const ja: {
     'section.title': string;
-    'section.empty': string;
-    'progress.completed': string;
-    'progress.active': string;
-    'progress.inactive': string;
-    'progress.external': string;
     'duration.seconds': string;
     'duration.minutes': string;
     'duration.hours': string;
@@ -73,10 +59,11 @@ export declare const ja: {
     'duration.years': string;
     'duration.yearsMonths': string;
     'duration.exactDays': string;
-    'duration.exactTitle': string;
     'tokens.thousand': string;
     'tokens.million': string;
     'tokens.total': string;
+    'hover.name': string;
+    'hover.from': string;
     'loading.label': string;
     'load.idle': string;
     'load.error': string;
@@ -91,14 +78,9 @@ export declare const ja: {
     'activity.inactive': string;
     'branch.collapse': string;
     'branch.expand': string;
-    'count.total.one': string;
-    'count.total.other': string;
-    'count.running.one': string;
-    'count.running.other': string;
     'switcher.aria': string;
     'tree.aria': string;
     'open.sidebar': string;
-    'open.floatWindow': string;
     'open.sidebar.aria': string;
     'sidebar.chat': string;
     'readonly.oneShot.title': string;
@@ -108,11 +90,6 @@ export declare const ja: {
 /** Spanish dictionary, checked against the English keys. */
 export declare const es: {
     'section.title': string;
-    'section.empty': string;
-    'progress.completed': string;
-    'progress.active': string;
-    'progress.inactive': string;
-    'progress.external': string;
     'duration.seconds': string;
     'duration.minutes': string;
     'duration.hours': string;
@@ -123,10 +100,11 @@ export declare const es: {
     'duration.years': string;
     'duration.yearsMonths': string;
     'duration.exactDays': string;
-    'duration.exactTitle': string;
     'tokens.thousand': string;
     'tokens.million': string;
     'tokens.total': string;
+    'hover.name': string;
+    'hover.from': string;
     'loading.label': string;
     'load.idle': string;
     'load.error': string;
@@ -141,14 +119,9 @@ export declare const es: {
     'activity.inactive': string;
     'branch.collapse': string;
     'branch.expand': string;
-    'count.total.one': string;
-    'count.total.other': string;
-    'count.running.one': string;
-    'count.running.other': string;
     'switcher.aria': string;
     'tree.aria': string;
     'open.sidebar': string;
-    'open.floatWindow': string;
     'open.sidebar.aria': string;
     'sidebar.chat': string;
     'readonly.oneShot.title': string;
@@ -158,11 +131,6 @@ export declare const es: {
 /** French dictionary, checked against the English keys. */
 export declare const fr: {
     'section.title': string;
-    'section.empty': string;
-    'progress.completed': string;
-    'progress.active': string;
-    'progress.inactive': string;
-    'progress.external': string;
     'duration.seconds': string;
     'duration.minutes': string;
     'duration.hours': string;
@@ -173,10 +141,11 @@ export declare const fr: {
     'duration.years': string;
     'duration.yearsMonths': string;
     'duration.exactDays': string;
-    'duration.exactTitle': string;
     'tokens.thousand': string;
     'tokens.million': string;
     'tokens.total': string;
+    'hover.name': string;
+    'hover.from': string;
     'loading.label': string;
     'load.idle': string;
     'load.error': string;
@@ -191,14 +160,9 @@ export declare const fr: {
     'activity.inactive': string;
     'branch.collapse': string;
     'branch.expand': string;
-    'count.total.one': string;
-    'count.total.other': string;
-    'count.running.one': string;
-    'count.running.other': string;
     'switcher.aria': string;
     'tree.aria': string;
     'open.sidebar': string;
-    'open.floatWindow': string;
     'open.sidebar.aria': string;
     'sidebar.chat': string;
     'readonly.oneShot.title': string;
@@ -208,11 +172,6 @@ export declare const fr: {
 /** German dictionary, checked against the English keys. */
 export declare const de: {
     'section.title': string;
-    'section.empty': string;
-    'progress.completed': string;
-    'progress.active': string;
-    'progress.inactive': string;
-    'progress.external': string;
     'duration.seconds': string;
     'duration.minutes': string;
     'duration.hours': string;
@@ -223,10 +182,11 @@ export declare const de: {
     'duration.years': string;
     'duration.yearsMonths': string;
     'duration.exactDays': string;
-    'duration.exactTitle': string;
     'tokens.thousand': string;
     'tokens.million': string;
     'tokens.total': string;
+    'hover.name': string;
+    'hover.from': string;
     'loading.label': string;
     'load.idle': string;
     'load.error': string;
@@ -241,14 +201,9 @@ export declare const de: {
     'activity.inactive': string;
     'branch.collapse': string;
     'branch.expand': string;
-    'count.total.one': string;
-    'count.total.other': string;
-    'count.running.one': string;
-    'count.running.other': string;
     'switcher.aria': string;
     'tree.aria': string;
     'open.sidebar': string;
-    'open.floatWindow': string;
     'open.sidebar.aria': string;
     'sidebar.chat': string;
     'readonly.oneShot.title': string;
@@ -258,11 +213,6 @@ export declare const de: {
 /** Russian dictionary, checked against the English keys. */
 export declare const ru: {
     'section.title': string;
-    'section.empty': string;
-    'progress.completed': string;
-    'progress.active': string;
-    'progress.inactive': string;
-    'progress.external': string;
     'duration.seconds': string;
     'duration.minutes': string;
     'duration.hours': string;
@@ -273,10 +223,11 @@ export declare const ru: {
     'duration.years': string;
     'duration.yearsMonths': string;
     'duration.exactDays': string;
-    'duration.exactTitle': string;
     'tokens.thousand': string;
     'tokens.million': string;
     'tokens.total': string;
+    'hover.name': string;
+    'hover.from': string;
     'loading.label': string;
     'load.idle': string;
     'load.error': string;
@@ -291,14 +242,9 @@ export declare const ru: {
     'activity.inactive': string;
     'branch.collapse': string;
     'branch.expand': string;
-    'count.total.one': string;
-    'count.total.other': string;
-    'count.running.one': string;
-    'count.running.other': string;
     'switcher.aria': string;
     'tree.aria': string;
     'open.sidebar': string;
-    'open.floatWindow': string;
     'open.sidebar.aria': string;
     'sidebar.chat': string;
     'readonly.oneShot.title': string;
@@ -308,11 +254,6 @@ export declare const ru: {
 /** Portuguese dictionary, checked against the English keys. */
 export declare const pt: {
     'section.title': string;
-    'section.empty': string;
-    'progress.completed': string;
-    'progress.active': string;
-    'progress.inactive': string;
-    'progress.external': string;
     'duration.seconds': string;
     'duration.minutes': string;
     'duration.hours': string;
@@ -323,10 +264,11 @@ export declare const pt: {
     'duration.years': string;
     'duration.yearsMonths': string;
     'duration.exactDays': string;
-    'duration.exactTitle': string;
     'tokens.thousand': string;
     'tokens.million': string;
     'tokens.total': string;
+    'hover.name': string;
+    'hover.from': string;
     'loading.label': string;
     'load.idle': string;
     'load.error': string;
@@ -341,14 +283,9 @@ export declare const pt: {
     'activity.inactive': string;
     'branch.collapse': string;
     'branch.expand': string;
-    'count.total.one': string;
-    'count.total.other': string;
-    'count.running.one': string;
-    'count.running.other': string;
     'switcher.aria': string;
     'tree.aria': string;
     'open.sidebar': string;
-    'open.floatWindow': string;
     'open.sidebar.aria': string;
     'sidebar.chat': string;
     'readonly.oneShot.title': string;

@@ -1,6 +1,5 @@
-/** General Settings row for Chat HTTP(S) link destinations. */
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store';
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots';
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client';
 import type { LinkOpening } from '../../chat-settings.ts';
 /** Registration-side link-opening preference. */
 export interface LinkOpeningRowInjected {
@@ -14,7 +13,7 @@ export interface LinkOpeningRowInjected {
     setLinkOpening: (destination: LinkOpening) => void;
 }
 /** Full Settings-row props. */
-export type LinkOpeningRowProps = PropsRuntime<'settings.general.item'> & PropsLocale<'chat'> & InjectFace<LinkOpeningRowInjected>;
+export type LinkOpeningRowProps = PropsRuntime<'settings.general.group.interaction.item'> & PropsLocale<'chat'> & InjectFace<LinkOpeningRowInjected>;
 /**
  * Render the link-opening destination selector.
  * @param props - Composed Settings slot props.

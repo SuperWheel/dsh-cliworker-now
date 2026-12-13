@@ -6,11 +6,26 @@ declare module '../contract/chat-nodes.ts' {
         'tool-call': ToolChatData;
     }
 }
+/**
+ * Fold State of one root Tool call. Dispatch updates mutate it in place and return the same object, as the
+ * [Assembler update rule](../../../../../../.agents/notes/implemented/architecture/2026-08-09-client-conversation-node-assembly.md)
+ * permits.
+ */
 interface ToolState {
     /** Absent until a named delta or `tool/call` identifies the call. */
-    readonly root: ToolCallBlock | undefined;
-    readonly children: ReadonlyMap<string, readonly ToolCallBlock[]>;
-    readonly parents: ReadonlyMap<string, string>;
+    root: ToolCallBlock | undefined;
+    /** Dispatch edges accumulated by incremental updates. */
+    calls: DispatchTree;
+}
+/**
+ * Nested dispatch edges, keyed by parent then child call id and mutated in place
+ * ([rationale](../../../../../../.agents/notes/implemented/bug-fix/2026-11-27-ptc-dispatch-fold-quadratic.md)).
+ * Published Tool call blocks carry their own arrays and never alias this tree.
+ */
+interface DispatchTree {
+    /** Children of each parent, in dispatch order. */
+    children: Map<string, Map<string, ToolCallBlock>>;
+    parents: Map<string, string>;
 }
 /** Root Tool preparation, dispatch, result, and nested PTC calls. */
 export declare const toolDefinition: ConversationNodeDefinition<ToolState>;

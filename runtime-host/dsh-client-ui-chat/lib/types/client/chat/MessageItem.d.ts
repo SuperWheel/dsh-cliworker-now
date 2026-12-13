@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import type { PendingSubmission } from '@deepseek-ai/dsh-api-session-controller/client';
-import type { PropsRenderFactories, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots';
+import type { InjectFace, PropsRenderFactories, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client';
 import type { ChatNodeOwnerProps, ChatNodeViewProps, ChatViewSlotProps } from '../contract/slots.ts';
+import { type CompactionRowInjected } from './CompactionItem.tsx';
 /**
  * Render one Host-authoritative pending steering item with the same visual
  * language as its eventual durable transcript node.
@@ -33,16 +34,23 @@ export declare function PendingSubmissionBubble({ submission, loadImage, renderF
  * declared by the `user` registration alone, so a steering row renders the same
  * bubble without asking for it.
  */
-export declare const UserMessageNodeView: import("react").MemoExoticComponent<({ node, renderFactorySlot, loadImage, renderSlotChain, t, }: ChatNodeViewProps<"user" | "steering"> & {
+export declare const UserMessageNodeView: import("react").MemoExoticComponent<({ node, renderFactorySlot, loadImage, renderSlotChain, renderSlot, t, }: ChatNodeViewProps<"user" | "steering"> & {
     /** Bound by the `user` keyed registration, the only entry that declares the seat. */
     renderSlotChain: PropsRenderSlots<"conversation.chat.user.before">["renderSlotChain"];
+    /** Bound by the `user` keyed registration, the only entry that declares the action list. */
+    renderSlot: PropsRenderSlots<"conversation.chat.user-actions">["renderSlot"];
 }) => import("react").JSX.Element>;
 /** Injected-context keyed Chat renderer. */
 export declare const ContextMessageNodeView: import("react").MemoExoticComponent<({ node, t }: ChatNodeViewProps<"context">) => import("react").JSX.Element>;
 /** Automatic compaction keyed Chat renderer. */
-export declare const CompactionNodeView: import("react").MemoExoticComponent<({ node, t }: ChatNodeViewProps<"compaction">) => import("react").JSX.Element>;
+export declare const CompactionNodeView: import("react").MemoExoticComponent<({ node, openCompaction, useCompactionPreview, t, }: ChatNodeViewProps<"compaction"> & InjectFace<CompactionRowInjected>) => import("react").JSX.Element>;
+/**
+ * Divider between a forked Session's inherited history and its own messages. A rewind child draws none: it
+ * takes its source's place, so the inherited history is this conversation's own.
+ */
+export declare const InheritedHistoryNodeView: import("react").MemoExoticComponent<({ sessionId, useSessions, t }: ChatNodeViewProps<"inherited-history">) => import("react").JSX.Element | null>;
 /** Correlated retry-chain keyed Chat renderer. */
-export declare const RetryNodeView: import("react").MemoExoticComponent<({ node, t }: ChatNodeViewProps<"model-retry">) => import("react").JSX.Element>;
+export declare const RetryNodeView: import("react").MemoExoticComponent<({ node, inspectRequest, stepRunsGrouped, t }: ChatNodeViewProps<"model-retry">) => import("react").JSX.Element>;
 /** Terminal turn-error keyed Chat renderer. */
 export declare const TurnErrorNodeView: import("react").MemoExoticComponent<({ node, t }: ChatNodeViewProps<"turn-error">) => import("react").JSX.Element>;
 /** Max-tokens turn-end notice keyed Chat renderer. */

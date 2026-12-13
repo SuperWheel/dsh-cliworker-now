@@ -1,4 +1,4 @@
-import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots';
+import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client';
 import type { UserTextNodeProps } from '../contract/slots.ts';
 /**
  * Render original text through pure matching rules and business-owned node Slots.

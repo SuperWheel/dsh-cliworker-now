@@ -4,6 +4,7 @@ export declare const NS = "chat";
 /** Simplified Chinese dictionary and key-set source of truth. */
 export declare const zh: {
     'message.stepProcess.thinking': string;
+    'message.stepProcess.thinkingNext': string;
     'message.stepProcess.read': string;
     'message.stepProcess.readImage': string;
     'message.stepProcess.write': string;
@@ -128,6 +129,14 @@ export declare const zh: {
     'message.extraBlock': string;
     'message.systemPrompt': string;
     'message.systemPromptUpdate': string;
+    'message.systemSection.added': string;
+    'message.systemSection.updated': string;
+    'message.systemSection.cleared': string;
+    'message.systemSection.reordered': string;
+    'message.systemSection.removed': string;
+    'message.systemSection.unchanged': string;
+    'message.systemPromptReset': string;
+    'message.systemPromptSections': string;
     'message.toolAdded': string;
     'message.toolRemoved': string;
     'message.toolsAdded': string;
@@ -151,10 +160,13 @@ export declare const zh: {
     'message.context.recall.counts': string;
     'message.context.recall.truncated': string;
     'message.compaction': string;
+    'message.inheritedHistory': string;
     'message.compaction.running': string;
     'message.compaction.completed': string;
-    'message.compaction.expand': string;
-    'message.compaction.unavailable': string;
+    'message.compaction.open': string;
+    'message.compaction.notFound': string;
+    'message.compaction.readFailed': string;
+    'message.compaction.landed': string;
     'message.compaction.commandTitle': string;
     'message.think': string;
     'message.unknownSurface': string;
@@ -176,8 +188,11 @@ export declare const zh: {
     'message.continuation.requested': string;
     'message.retry.scheduled': string;
     'message.retry.status': string;
+    'message.retry.title': string;
+    'message.retry.countdown': string;
     'message.retry.delay': string;
     'message.retry.failure': string;
+    'message.retry.inspect': string;
     'message.failure.auth': string;
     'message.taskStopped': string;
     'message.failure.accountSignedOut': string;
@@ -216,6 +231,7 @@ export type ChatKey = keyof typeof zh;
 /** English dictionary, checked against the Chinese key set. */
 export declare const en: {
     'message.stepProcess.thinking': string;
+    'message.stepProcess.thinkingNext': string;
     'message.stepProcess.read': string;
     'message.stepProcess.readImage': string;
     'message.stepProcess.write': string;
@@ -340,6 +356,14 @@ export declare const en: {
     'message.extraBlock': string;
     'message.systemPrompt': string;
     'message.systemPromptUpdate': string;
+    'message.systemSection.added': string;
+    'message.systemSection.updated': string;
+    'message.systemSection.cleared': string;
+    'message.systemSection.reordered': string;
+    'message.systemSection.removed': string;
+    'message.systemSection.unchanged': string;
+    'message.systemPromptReset': string;
+    'message.systemPromptSections': string;
     'message.toolAdded': string;
     'message.toolRemoved': string;
     'message.toolsAdded': string;
@@ -363,10 +387,13 @@ export declare const en: {
     'message.context.recall.counts': string;
     'message.context.recall.truncated': string;
     'message.compaction': string;
+    'message.inheritedHistory': string;
     'message.compaction.running': string;
     'message.compaction.completed': string;
-    'message.compaction.expand': string;
-    'message.compaction.unavailable': string;
+    'message.compaction.open': string;
+    'message.compaction.notFound': string;
+    'message.compaction.readFailed': string;
+    'message.compaction.landed': string;
     'message.compaction.commandTitle': string;
     'message.think': string;
     'message.unknownSurface': string;
@@ -388,8 +415,11 @@ export declare const en: {
     'message.continuation.requested': string;
     'message.retry.scheduled': string;
     'message.retry.status': string;
+    'message.retry.title': string;
+    'message.retry.countdown': string;
     'message.retry.delay': string;
     'message.retry.failure': string;
+    'message.retry.inspect': string;
     'message.failure.auth': string;
     'message.taskStopped': string;
     'message.failure.accountSignedOut': string;
@@ -426,6 +456,7 @@ export declare const en: {
 /** Japanese copy, checked against the English keys. */
 export declare const ja: {
     'message.stepProcess.thinking': string;
+    'message.stepProcess.thinkingNext': string;
     'message.stepProcess.read': string;
     'message.stepProcess.readImage': string;
     'message.stepProcess.write': string;
@@ -550,6 +581,14 @@ export declare const ja: {
     'message.extraBlock': string;
     'message.systemPrompt': string;
     'message.systemPromptUpdate': string;
+    'message.systemSection.added': string;
+    'message.systemSection.updated': string;
+    'message.systemSection.cleared': string;
+    'message.systemSection.reordered': string;
+    'message.systemSection.removed': string;
+    'message.systemSection.unchanged': string;
+    'message.systemPromptReset': string;
+    'message.systemPromptSections': string;
     'message.toolAdded': string;
     'message.toolRemoved': string;
     'message.toolsAdded': string;
@@ -573,10 +612,13 @@ export declare const ja: {
     'message.context.recall.counts': string;
     'message.context.recall.truncated': string;
     'message.compaction': string;
+    'message.inheritedHistory': string;
     'message.compaction.running': string;
     'message.compaction.completed': string;
-    'message.compaction.expand': string;
-    'message.compaction.unavailable': string;
+    'message.compaction.open': string;
+    'message.compaction.notFound': string;
+    'message.compaction.readFailed': string;
+    'message.compaction.landed': string;
     'message.compaction.commandTitle': string;
     'message.think': string;
     'message.unknownSurface': string;
@@ -598,8 +640,11 @@ export declare const ja: {
     'message.continuation.requested': string;
     'message.retry.scheduled': string;
     'message.retry.status': string;
+    'message.retry.title': string;
+    'message.retry.countdown': string;
     'message.retry.delay': string;
     'message.retry.failure': string;
+    'message.retry.inspect': string;
     'message.failure.auth': string;
     'message.taskStopped': string;
     'message.failure.accountSignedOut': string;
@@ -636,6 +681,7 @@ export declare const ja: {
 /** Spanish dictionary, checked against the English keys. */
 export declare const es: {
     'message.stepProcess.thinking': string;
+    'message.stepProcess.thinkingNext': string;
     'message.stepProcess.read': string;
     'message.stepProcess.readImage': string;
     'message.stepProcess.write': string;
@@ -760,6 +806,14 @@ export declare const es: {
     'message.extraBlock': string;
     'message.systemPrompt': string;
     'message.systemPromptUpdate': string;
+    'message.systemSection.added': string;
+    'message.systemSection.updated': string;
+    'message.systemSection.cleared': string;
+    'message.systemSection.reordered': string;
+    'message.systemSection.removed': string;
+    'message.systemSection.unchanged': string;
+    'message.systemPromptReset': string;
+    'message.systemPromptSections': string;
     'message.toolAdded': string;
     'message.toolRemoved': string;
     'message.toolsAdded': string;
@@ -783,10 +837,13 @@ export declare const es: {
     'message.context.recall.counts': string;
     'message.context.recall.truncated': string;
     'message.compaction': string;
+    'message.inheritedHistory': string;
     'message.compaction.running': string;
     'message.compaction.completed': string;
-    'message.compaction.expand': string;
-    'message.compaction.unavailable': string;
+    'message.compaction.open': string;
+    'message.compaction.notFound': string;
+    'message.compaction.readFailed': string;
+    'message.compaction.landed': string;
     'message.compaction.commandTitle': string;
     'message.think': string;
     'message.unknownSurface': string;
@@ -808,8 +865,11 @@ export declare const es: {
     'message.continuation.requested': string;
     'message.retry.scheduled': string;
     'message.retry.status': string;
+    'message.retry.title': string;
+    'message.retry.countdown': string;
     'message.retry.delay': string;
     'message.retry.failure': string;
+    'message.retry.inspect': string;
     'message.failure.auth': string;
     'message.taskStopped': string;
     'message.failure.accountSignedOut': string;
@@ -846,6 +906,7 @@ export declare const es: {
 /** French dictionary, checked against the English keys. */
 export declare const fr: {
     'message.stepProcess.thinking': string;
+    'message.stepProcess.thinkingNext': string;
     'message.stepProcess.read': string;
     'message.stepProcess.readImage': string;
     'message.stepProcess.write': string;
@@ -970,6 +1031,14 @@ export declare const fr: {
     'message.extraBlock': string;
     'message.systemPrompt': string;
     'message.systemPromptUpdate': string;
+    'message.systemSection.added': string;
+    'message.systemSection.updated': string;
+    'message.systemSection.cleared': string;
+    'message.systemSection.reordered': string;
+    'message.systemSection.removed': string;
+    'message.systemSection.unchanged': string;
+    'message.systemPromptReset': string;
+    'message.systemPromptSections': string;
     'message.toolAdded': string;
     'message.toolRemoved': string;
     'message.toolsAdded': string;
@@ -993,10 +1062,13 @@ export declare const fr: {
     'message.context.recall.counts': string;
     'message.context.recall.truncated': string;
     'message.compaction': string;
+    'message.inheritedHistory': string;
     'message.compaction.running': string;
     'message.compaction.completed': string;
-    'message.compaction.expand': string;
-    'message.compaction.unavailable': string;
+    'message.compaction.open': string;
+    'message.compaction.notFound': string;
+    'message.compaction.readFailed': string;
+    'message.compaction.landed': string;
     'message.compaction.commandTitle': string;
     'message.think': string;
     'message.unknownSurface': string;
@@ -1018,8 +1090,11 @@ export declare const fr: {
     'message.continuation.requested': string;
     'message.retry.scheduled': string;
     'message.retry.status': string;
+    'message.retry.title': string;
+    'message.retry.countdown': string;
     'message.retry.delay': string;
     'message.retry.failure': string;
+    'message.retry.inspect': string;
     'message.failure.auth': string;
     'message.taskStopped': string;
     'message.failure.accountSignedOut': string;
@@ -1056,6 +1131,7 @@ export declare const fr: {
 /** German dictionary, checked against the English keys. */
 export declare const de: {
     'message.stepProcess.thinking': string;
+    'message.stepProcess.thinkingNext': string;
     'message.stepProcess.read': string;
     'message.stepProcess.readImage': string;
     'message.stepProcess.write': string;
@@ -1180,6 +1256,14 @@ export declare const de: {
     'message.extraBlock': string;
     'message.systemPrompt': string;
     'message.systemPromptUpdate': string;
+    'message.systemSection.added': string;
+    'message.systemSection.updated': string;
+    'message.systemSection.cleared': string;
+    'message.systemSection.reordered': string;
+    'message.systemSection.removed': string;
+    'message.systemSection.unchanged': string;
+    'message.systemPromptReset': string;
+    'message.systemPromptSections': string;
     'message.toolAdded': string;
     'message.toolRemoved': string;
     'message.toolsAdded': string;
@@ -1203,10 +1287,13 @@ export declare const de: {
     'message.context.recall.counts': string;
     'message.context.recall.truncated': string;
     'message.compaction': string;
+    'message.inheritedHistory': string;
     'message.compaction.running': string;
     'message.compaction.completed': string;
-    'message.compaction.expand': string;
-    'message.compaction.unavailable': string;
+    'message.compaction.open': string;
+    'message.compaction.notFound': string;
+    'message.compaction.readFailed': string;
+    'message.compaction.landed': string;
     'message.compaction.commandTitle': string;
     'message.think': string;
     'message.unknownSurface': string;
@@ -1228,8 +1315,11 @@ export declare const de: {
     'message.continuation.requested': string;
     'message.retry.scheduled': string;
     'message.retry.status': string;
+    'message.retry.title': string;
+    'message.retry.countdown': string;
     'message.retry.delay': string;
     'message.retry.failure': string;
+    'message.retry.inspect': string;
     'message.failure.auth': string;
     'message.taskStopped': string;
     'message.failure.accountSignedOut': string;
@@ -1266,6 +1356,7 @@ export declare const de: {
 /** Russian dictionary, checked against the English keys. */
 export declare const ru: {
     'message.stepProcess.thinking': string;
+    'message.stepProcess.thinkingNext': string;
     'message.stepProcess.read': string;
     'message.stepProcess.readImage': string;
     'message.stepProcess.write': string;
@@ -1390,6 +1481,14 @@ export declare const ru: {
     'message.extraBlock': string;
     'message.systemPrompt': string;
     'message.systemPromptUpdate': string;
+    'message.systemSection.added': string;
+    'message.systemSection.updated': string;
+    'message.systemSection.cleared': string;
+    'message.systemSection.reordered': string;
+    'message.systemSection.removed': string;
+    'message.systemSection.unchanged': string;
+    'message.systemPromptReset': string;
+    'message.systemPromptSections': string;
     'message.toolAdded': string;
     'message.toolRemoved': string;
     'message.toolsAdded': string;
@@ -1413,10 +1512,13 @@ export declare const ru: {
     'message.context.recall.counts': string;
     'message.context.recall.truncated': string;
     'message.compaction': string;
+    'message.inheritedHistory': string;
     'message.compaction.running': string;
     'message.compaction.completed': string;
-    'message.compaction.expand': string;
-    'message.compaction.unavailable': string;
+    'message.compaction.open': string;
+    'message.compaction.notFound': string;
+    'message.compaction.readFailed': string;
+    'message.compaction.landed': string;
     'message.compaction.commandTitle': string;
     'message.think': string;
     'message.unknownSurface': string;
@@ -1438,8 +1540,11 @@ export declare const ru: {
     'message.continuation.requested': string;
     'message.retry.scheduled': string;
     'message.retry.status': string;
+    'message.retry.title': string;
+    'message.retry.countdown': string;
     'message.retry.delay': string;
     'message.retry.failure': string;
+    'message.retry.inspect': string;
     'message.failure.auth': string;
     'message.taskStopped': string;
     'message.failure.accountSignedOut': string;
@@ -1476,6 +1581,7 @@ export declare const ru: {
 /** Portuguese dictionary, checked against the English keys. */
 export declare const pt: {
     'message.stepProcess.thinking': string;
+    'message.stepProcess.thinkingNext': string;
     'message.stepProcess.read': string;
     'message.stepProcess.readImage': string;
     'message.stepProcess.write': string;
@@ -1600,6 +1706,14 @@ export declare const pt: {
     'message.extraBlock': string;
     'message.systemPrompt': string;
     'message.systemPromptUpdate': string;
+    'message.systemSection.added': string;
+    'message.systemSection.updated': string;
+    'message.systemSection.cleared': string;
+    'message.systemSection.reordered': string;
+    'message.systemSection.removed': string;
+    'message.systemSection.unchanged': string;
+    'message.systemPromptReset': string;
+    'message.systemPromptSections': string;
     'message.toolAdded': string;
     'message.toolRemoved': string;
     'message.toolsAdded': string;
@@ -1623,10 +1737,13 @@ export declare const pt: {
     'message.context.recall.counts': string;
     'message.context.recall.truncated': string;
     'message.compaction': string;
+    'message.inheritedHistory': string;
     'message.compaction.running': string;
     'message.compaction.completed': string;
-    'message.compaction.expand': string;
-    'message.compaction.unavailable': string;
+    'message.compaction.open': string;
+    'message.compaction.notFound': string;
+    'message.compaction.readFailed': string;
+    'message.compaction.landed': string;
     'message.compaction.commandTitle': string;
     'message.think': string;
     'message.unknownSurface': string;
@@ -1648,8 +1765,11 @@ export declare const pt: {
     'message.continuation.requested': string;
     'message.retry.scheduled': string;
     'message.retry.status': string;
+    'message.retry.title': string;
+    'message.retry.countdown': string;
     'message.retry.delay': string;
     'message.retry.failure': string;
+    'message.retry.inspect': string;
     'message.failure.auth': string;
     'message.taskStopped': string;
     'message.failure.accountSignedOut': string;

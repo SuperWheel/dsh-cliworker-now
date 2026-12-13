@@ -12,7 +12,7 @@
  * The no-session state renders the SAME div inert as the Workspace-picker
  * trigger instead of a parallel tree.
  */
-import type { ComposerBarProps } from '../contract/slots.ts';
-export type InputBarProps = ComposerBarProps;
-export declare const InputBar: import("react").MemoExoticComponent<({ useSession, useInput, inputActions, keyboard, addFiles, removeAttachment, resolveDraftAttachments, retryFileUpload, registerFileIntake, toggleCommandMenu, stop, retry, t, renderSlot, useBusyEnter, useFileUploads, useNotices, useLexicon, useMenuLauncher, useStopShortcut, useAccess, useProjection, sessionId, variant, occurrence, disabled: inert, blocked, workspacePickerOpen, onRequestWorkspace, placeholder, accessory, }: InputBarProps) => import("react").JSX.Element>;
+import type { ComposerBarProps, inputBarChildren } from '../contract/slots.ts';
+export type InputBarProps = ComposerBarProps<keyof typeof inputBarChildren>;
+export declare const InputBar: import("react").MemoExoticComponent<({ useSession, useInput, inputActions, keyboard, addFiles, removeAttachment, resolveDraftAttachments, retryFileUpload, registerFileIntake, toggleCommandMenu, stop, retry, t, renderSlot, renderSlotChain, useBusyEnter, useFileUploads, useNotices, useLexicon, useMenuLauncher, useStopShortcut, useAccess, useMobile, useDocumentPortal, useProjection, sessionId, variant, occurrence, disabled: inert, blocked, workspacePickerOpen, onRequestWorkspace, placeholder, accessory, }: InputBarProps) => import("react").JSX.Element>;
 //# sourceMappingURL=InputBar.d.ts.map

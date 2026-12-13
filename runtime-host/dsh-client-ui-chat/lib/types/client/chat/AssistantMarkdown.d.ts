@@ -1,5 +1,5 @@
-import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots';
-import type { MarkdownFileMentions } from '@deepseek-ai/dsh-client-ui-primitives';
+import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client';
+import type { MarkdownFileMentions } from '@deepseek-ai/dsh-client-ui-primitives/client';
 import type { ChatNodeOwnerProps, ChatViewSlotProps, UseDisclosure, UsePresentation, UseGroupAction } from '../contract/slots.ts';
 import type { AssistantBlock } from '../contract/snapshot.ts';
 /**

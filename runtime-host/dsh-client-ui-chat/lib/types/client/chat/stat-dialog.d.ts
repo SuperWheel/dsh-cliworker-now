@@ -1,10 +1,10 @@
-import { type MutableRefObject } from 'react';
+import { type RefObject } from 'react';
 /** Open state, refs, and CSS anchor identity for one stat dialog. */
 export interface StatDialogSeat {
     open: boolean;
     setOpen: (open: boolean) => void;
-    rootRef: MutableRefObject<HTMLSpanElement | null>;
-    panelRef: MutableRefObject<HTMLDivElement | null>;
+    rootRef: RefObject<HTMLSpanElement | null>;
+    panelRef: RefObject<HTMLDivElement | null>;
     anchorName: string;
 }
 /**

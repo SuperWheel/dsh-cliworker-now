@@ -17,13 +17,44 @@ const visit = (node, callback) => {
 const propertyName = node => ts.isIdentifier(node) || ts.isStringLiteral(node) ? node.text : undefined
 const primitiveRequire = node => ts.isCallExpression(node) && ts.isIdentifier(node.expression)
   && node.expression.text === 'require' && node.arguments.length === 1
-  && ts.isStringLiteral(node.arguments[0]) && node.arguments[0].text === primitives
+  && ts.isStringLiteralLike(node.arguments[0]) && [primitives, primitives + '/client'].includes(node.arguments[0].text)
 
 /** 只解析构建产物，不执行宿主或插件脚本。无法识别的结构不能算兼容通过。 */
 export function browserPrimitiveExports(sources) {
   const candidates = []
   for (const source of sources) {
     const file = parse(source)
+    // rc.1 registers separate chunks and one main factory. Inspect only top-level
+    // exports of that factory. Nested CommonJS modules have their own exports.
+    visit(file, node => {
+      if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)
+        || node.expression.getText(file) !== 'window.__ModuleLoader__.load') return
+      const entry = node.arguments[0]
+      if (!entry || !ts.isObjectLiteralExpression(entry)) return
+      const fields = new Map(entry.properties.filter(ts.isPropertyAssignment).map(x => [propertyName(x.name), x.initializer]))
+      const id = fields.get('id')
+      if (!id || !ts.isStringLiteralLike(id) || id.text !== primitives || fields.has('chunk')) return
+      const factory = fields.get('factory')
+      if (!factory || !(ts.isArrowFunction(factory) || ts.isFunctionExpression(factory)) || !ts.isBlock(factory.body))
+        throw new Error('无法识别动态原语工厂')
+      const names = new Set()
+      for (const statement of factory.body.statements) {
+        if (!ts.isExpressionStatement(statement)) continue
+        const expr = statement.expression
+        if (!ts.isBinaryExpression(expr) || expr.operatorToken.kind !== ts.SyntaxKind.EqualsToken) continue
+        if (expr.left.getText(file) === 'module.exports') throw new Error('不支持重置动态原语导出')
+        if (!(ts.isPropertyAccessExpression(expr.left) || ts.isElementAccessExpression(expr.left))
+          || !ts.isIdentifier(expr.left.expression) || expr.left.expression.text !== 'exports') continue
+        const key = ts.isPropertyAccessExpression(expr.left) ? expr.left.name
+          : ts.isStringLiteralLike(expr.left.argumentExpression) ? expr.left.argumentExpression : undefined
+        if (!key) throw new Error('不支持动态原语导出键')
+        names.add(key.text)
+      }
+      const last = factory.body.statements.at(-1)
+      if (!last || !ts.isReturnStatement(last) || last.expression?.getText(file) !== 'module.exports' || !names.size)
+        throw new Error('动态原语导出表为空或无法识别')
+      candidates.push(names)
+    })
     const seeds = []
     const declarations = new Map()
     visit(file, node => {
@@ -100,10 +131,10 @@ export function comparePrimitiveExports(sources, clients) {
   return { references, missing }
 }
 
-export function checkBrowserPrimitives(root, frontend) {
+export function checkBrowserPrimitives(root, frontend, primitiveClient) {
   const manifest = verifyHostRuntime(root, { sourcePatch: false })
-  const assets = join(frontend, 'assets')
-  const sources = readdirSync(assets).filter(name => name.endsWith('.js')).map(name => readFileSync(join(assets, name), 'utf8'))
+  const assets = frontend && join(frontend, 'assets')
+  const sources = primitiveClient ? [readFileSync(primitiveClient, 'utf8')] : readdirSync(assets).filter(name => name.endsWith('.js')).map(name => readFileSync(join(assets, name), 'utf8'))
   const clients = Object.fromEntries(manifest.packages.map(pkg => [pkg.id, readFileSync(join(root, 'runtime-host', pkg.directory, 'lib/client.js'), 'utf8')]))
   return comparePrimitiveExports(sources, clients)
 }
@@ -112,14 +143,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const args = process.argv.slice(2)
   try {
     let root = resolve('.')
-    let frontend
+    let frontend, primitiveClient
     for (let i = 0; i < args.length; i++) {
       if (args[i] === '--frontend' && args[i + 1]) frontend = resolve(args[++i])
+      else if (args[i] === '--primitives' && args[i + 1]) primitiveClient = resolve(args[++i])
       else if (args[i] === '--runtime' && args[i + 1]) root = resolve(args[++i])
-      else throw new Error('参数错误；用法：pnpm check:browser --frontend <frontend-dist> [--runtime <plugin-root>]')
+      else throw new Error('参数错误；用法：pnpm check:browser (--frontend <frontend-dist> | --primitives <lib/client.js>) [--runtime <plugin-root>]')
     }
-    if (!frontend) throw new Error('请使用 --frontend 指定待检查宿主的前端 dist 目录')
-    const result = checkBrowserPrimitives(root, frontend)
+    if (!!frontend === !!primitiveClient) throw new Error('请选择 --frontend 或 --primitives 之一')
+    const result = checkBrowserPrimitives(root, frontend, primitiveClient)
     for (const { id, names } of result.missing) console.error(`${id}: 缺少 ${names.join(', ')}`)
     if (result.missing.length) process.exitCode = 1
     else console.log(`原语导出检查通过（${result.references} 项包内引用）；仍需真实 Desktop 输入框验收。`)
