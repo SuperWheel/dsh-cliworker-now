@@ -232,7 +232,7 @@ it('uses actual app-boot preflight without a DSH version gate while keeping deve
   expect(peers.length).toBeGreaterThan(0)
   expect(peers.every(([, range]) => range === '*')).toBe(true)
   expect(manifest.engines).not.toHaveProperty('dsh')
-  expect(manifest.devDependencies['@deepseek-ai/dsh']).toBe('0.2.2-rc.5')
+  expect(manifest.devDependencies['@deepseek-ai/dsh']).toBe('0.3.0-rc.1')
   const selected = selectBuildDependencies(root, {})
   // Resolve through the selected dsh package, never a root/transitive fallback.
   const requireDsh = createRequire(selected.require.resolve('@deepseek-ai/dsh/package.json'))
@@ -252,6 +252,7 @@ it('uses actual app-boot preflight without a DSH version gate while keeping deve
     '0.2.2-rc.3',
     '0.2.2-rc.5',
     '0.2.2-rc.99',
+    '0.3.0-rc.1',
   ])
     expect(evaluatePluginCompatibility(manifest, {}, runtime)).toBeUndefined()
   const gated = structuredClone(manifest)

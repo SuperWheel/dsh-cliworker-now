@@ -1107,7 +1107,7 @@ it('starts on grouped overview without auto-opening a worker and keeps collapsed
   // Retain rows for the CSS height transition, but remove all interaction while collapsed.
   expect(groups()[1]!.findAllByProps({ className: 'cwn-worker' })).toHaveLength(1)
   expect(codexRows().props['aria-hidden']).toBe(true)
-  expect(codexRows().props.inert).toBe('')
+  expect(codexRows().props.inert).toBe(true)
   expect(codexWorker().props.tabIndex).toBe(-1)
   const streamsBefore = t.streams.length
   await act(async () => codexWorker().props.onClick())
@@ -2101,7 +2101,7 @@ it('folds the pending list per worker without changing Host messages, and keeps 
   expect(toggle('折叠待发送消息').props['aria-controls']).toBe(body().props.id)
   await t.click('折叠待发送消息')
   expect(body().props['aria-hidden']).toBe(true)
-  expect(body().props.inert).toBe('')
+  expect(body().props.inert).toBe(true)
   expect(toggle('展开待发送消息').props['aria-expanded']).toBe(false)
   expect(t.text()).toContain('待发送 · ')
   expect(t.text()).toContain('retained pending text')

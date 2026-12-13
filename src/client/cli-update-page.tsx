@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import {
   Button,
   Input,
@@ -396,7 +396,7 @@ function resultNote(result: CliUpdateOperation): string | undefined {
 }
 
 /** Disabled controls explain themselves on hover; an enabled control has no tooltip. */
-function Explained({ reason, children }: { reason?: string; children: ReactElement }) {
+function Explained({ reason, children }: { reason?: string; children: ComponentProps<typeof Tooltip>['children'] }) {
   return (
     <Tooltip label={reason ?? ''} disabled={!reason} side="top" align="end" portal maxWidth={320}>
       {children}

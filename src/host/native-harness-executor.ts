@@ -33,7 +33,7 @@ export async function createNativeHarnessExecutor(ctx: Context): Promise<NativeH
     return { execute: input => tools.execute(input), dispose }
   }
   const { ToolExecutionPipeline, executeToolBatch } = await import('@deepseek-ai/dsh-tools/pipeline')
-  const pipeline = new ToolExecutionPipeline(ctx)
+  const pipeline = new ToolExecutionPipeline(ctx, { get: (name, scope) => tools.get(name, scope) })
   return {
     async execute(input) {
       const argumentsJson = JSON.stringify(input.arguments)
@@ -43,7 +43,7 @@ export async function createNativeHarnessExecutor(ctx: Context): Promise<NativeH
         agent: input.agent,
         signal: input.signal,
         // No log: this call is outside a Harness model response.
-      }, pipeline, () => 1)
+      }, pipeline)
       const settled = batch.results.find(result => result.callId === input.callId)
       if (settled) return settled.result
       input.signal.throwIfAborted()

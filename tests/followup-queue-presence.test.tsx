@@ -44,7 +44,7 @@ it('keeps the exiting row in place, disables its interactions and removes it onc
   const f = await fixture([item('a'), item('b'), item('c')])
   await f.update([item('a'), item('c')])
   expect(f.ids()).toEqual(['a', 'b', 'c'])
-  expect(f.row('b').props).toMatchObject({ 'data-exiting': true, 'aria-hidden': true, inert: '' })
+  expect(f.row('b').props).toMatchObject({ 'data-exiting': true, 'aria-hidden': true, inert: true })
   expect(f.row('c').props['data-exiting']).toBe(false)
   await act(async () => vi.advanceTimersByTime(150))
   await f.update([item('a'), item('c')])
@@ -59,7 +59,7 @@ it('retains the final shell and heading during exit, then removes the empty queu
   await f.update([])
   expect(f.view.root.findByProps({ 'aria-label': '待发送消息' }).props).toMatchObject({
     'aria-hidden': true,
-    inert: '',
+    inert: true,
   })
   expect(f.view.root.findByType('span').children.join('')).toBe('待发送 · 1')
   await act(async () => vi.advanceTimersByTime(260))

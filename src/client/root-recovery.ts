@@ -25,7 +25,7 @@
  * or fails. Browsers retain the guarded reload as their fallback.
  * @module
  */
-import type { Context } from '@deepseek-ai/cordis'
+import { Context } from '@deepseek-ai/cordis'
 
 const STORAGE_KEY = 'dsh-cliworker-now:root-recovery'
 /** Minimum time between two automatic reloads of one tab. */
@@ -54,7 +54,7 @@ const remountAttempts = new WeakMap<RootElement, { at: number; pending: boolean;
  * 保存的是应用 root context，停用本插件后仍可使用；不在已销毁的插件上注册资源。
  */
 export function hostRootRemount(ctx: Context): () => RemountDecision {
-  const root = ctx.root
+  const root = ctx[Context.root]
   return () => {
     // FiberState.ACTIVE = 2；避免运行时导入 const enum 或额外 Cordis 副本。
     if (!root || root.fiber.state !== 2) return 'stopped'

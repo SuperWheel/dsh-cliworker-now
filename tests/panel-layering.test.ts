@@ -18,7 +18,7 @@ const zIndex = (css: string, selector: string) => {
 
 it('keeps the task menu above native code-block banners and the jump button', () => {
   const codeBlock = readFileSync(
-    new URL('../node_modules/@deepseek-ai/dsh-client-ui-primitives/lib/markdown/CodeBlock.module.css', import.meta.url),
+    new URL('../node_modules/@deepseek-ai/dsh-client-ui-primitives/src/client/markdown/CodeBlock.module.css', import.meta.url),
     'utf8',
   )
   const menu = zIndex(styles, '.cwn-action-menu')

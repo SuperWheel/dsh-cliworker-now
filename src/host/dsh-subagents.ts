@@ -21,6 +21,7 @@ export interface DshObservation extends Disposable {
   header: { origin?: string; parentSession?: string }
   cursor: number
   projections?: {
+    meta?: Record<string, { registered: boolean; error: boolean; seq: number }>
     values: {
       subagentCatalog?: SubagentCatalogEntry[]
       subagentTiming?: SubagentTimingProjection
@@ -60,6 +61,13 @@ export function ownedHarnessSessions(
   ])
 }
 /** rc.2 list-children.ts reads this public projection; preserve direct rows and createdAt. */
+function currentProjection(observation: DshObservation, key: string) {
+  const meta = observation.projections?.meta
+  if (!meta) return true // Older snapshots do not carry per-key positions.
+  const unit = meta[key]
+  return !!unit?.registered && !unit.error && unit.seq === observation.cursor
+}
+
 export async function readDshChildren(
   query: ReturnType<DshSubagentServices['query']>, parent: string, signal: AbortSignal,
 ): Promise<SubagentCatalogEntry[]> {
@@ -70,7 +78,7 @@ export async function readDshChildren(
     signal.throwIfAborted()
     if (observation.header.origin === 'subagent') throw new Error('DSH 目录只接受主会话')
     const catalog = observation.projections?.values.subagentCatalog
-    if (!Array.isArray(catalog)) throw new Error('DSH public catalog projection unavailable')
+    if (!currentProjection(observation, 'subagentCatalog') || !Array.isArray(catalog)) throw new Error('DSH public catalog projection unavailable')
     return catalog
   } finally {
     observation[Symbol.dispose]()
@@ -344,7 +352,12 @@ export class DshSubagents {
       if (observation.header.origin !== 'subagent' || observation.header.parentSession !== parent)
         throw new Error('DSH 子会话所属主对话不匹配')
       if (!observation.projections) throw new Error('DSH public projections unavailable')
-      return { ...observation.projections.values, cursor: observation.cursor }
+      const { subagentTiming, modelSelection } = observation.projections.values
+      return {
+        subagentTiming: currentProjection(observation, 'subagentTiming') ? subagentTiming : undefined,
+        modelSelection: currentProjection(observation, 'modelSelection') ? modelSelection : undefined,
+        cursor: observation.cursor,
+      }
     } finally {
       observation[Symbol.dispose]()
     }

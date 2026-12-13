@@ -15,7 +15,7 @@ export function NameCopy({ name, disabled = false }: { name: string; disabled?: 
   const generation = useRef(0)
   const pending = useRef(false)
   const currentFeedback = useRef<'' | MessageKey>('')
-  const timer = useRef<ReturnType<typeof setTimeout>>()
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   current.current = name
   const clearTimer = () => {
     clearTimeout(timer.current)

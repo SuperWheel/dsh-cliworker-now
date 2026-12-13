@@ -46,7 +46,7 @@ export function WorkerGoalBar({
   const [draft, setDraft] = useState('')
   const [failure, setFailure] = useState('')
   const [pending, setPending] = useState(false)
-  const request = useRef<AbortController>()
+  const request = useRef<AbortController>(undefined)
   const editor = harnessGoalEditor(bindings)
   const closeEditor = () => {
     editor.requests.delete(binding.sessionId)

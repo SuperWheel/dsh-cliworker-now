@@ -45,7 +45,7 @@ function browserModule(name: string): any {
   const dependencies: Record<string, unknown> = {
     '@deepseek-ai/cordis': cordis,
     '@deepseek-ai/dsh-client-store': stores,
-    '@deepseek-ai/dsh-client-ui-primitives': {},
+    '@deepseek-ai/dsh-client-ui-primitives/client': {},
     react,
     'react/jsx-runtime': jsx,
   }

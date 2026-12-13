@@ -1,9 +1,6 @@
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type {
-  ModelProviderGroup,
-  ModelCatalogFailure,
-  ModelSelection,
-} from '@deepseek-ai/dsh-api-session-controller/types'
+import type { ModelProviderGroup, ModelCatalogFailure } from '@deepseek-ai/dsh-api-settings-controller/types'
+import type { ModelSelection } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import {
   cliOf,

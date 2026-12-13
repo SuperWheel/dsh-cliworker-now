@@ -51,11 +51,12 @@ export function buildTypeConfig(root, dependencies, project, noEmit = false) {
 export function clientBundleDependencies() {
   return {
     alwaysBundle: ['zod', '@xterm/xterm', '@xterm/addon-fit', 'dsh-cliworker-now/remote',
+      '@deepseek-ai/dsh-util-text-search', 'fuzzysort',
       // Per-instance model directory state: official packages inline this dev-only
       // engine; it is not a host-visible singleton in market installations.
       '@deepseek-ai/dsh-client-store', 'zustand/vanilla', 'zustand/middleware', 'zustand/shallow', 'immer',
       /^@deepseek-ai\/dsh-typert-protocol(?:\/|$)/],
-    neverBundle: ['react', 'react-dom', 'react/jsx-runtime', '@deepseek-ai/cordis',
+    neverBundle: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', '@deepseek-ai/cordis',
       '@deepseek-ai/dsh-client-ui-primitives'],
   }
 }

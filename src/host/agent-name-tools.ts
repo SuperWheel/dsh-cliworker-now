@@ -109,7 +109,7 @@ export function registerAgentNameTools(ctx: Context, deps: AgentNameToolDependen
       service = deps.subagents()
       // A wrapper runs before the tool body, including the body's input validation and executable lookup.
       const tools = ctx.get('tools')
-      const definition = tools?.executable(exec.name, caller, exec.toolSet)
+      const definition = exec.definition
       // Compare with the caller's scope view: Desktop registers the control tools in an agent scope,
       // where the global view has no send_message and every overlay name would fall back to DSH.
       if (
@@ -151,19 +151,20 @@ export function registerAgentNameTools(ctx: Context, deps: AgentNameToolDependen
   })
 
   const offPost = ctx.on('tools/post-execute', async (exec, result, next) => {
-    if (
-      exec.name !== 'list_agents' ||
-      !exec.agent ||
-      exec.signal.aborted ||
-      result.isError ||
-      !Array.isArray(result.value)
-    )
-      return next()
+    if (exec.name !== 'list_agents' || !exec.agent || exec.signal.aborted || result.isError) return next()
     try {
       const parent = deps.subagents()?.rootOf(exec.agent).id
       if (!parent) return next()
       let changed = false
-      const value = result.value.map((row) => {
+      // 0.3 wraps the list with capacity counters. Preserve the whole envelope
+      // for the official renderer, changing only matching agent names.
+      const envelope =
+        result.value && typeof result.value === 'object' && 'agents' in result.value
+          ? result.value
+          : undefined
+      const rows = envelope ? envelope.agents : result.value
+      if (!Array.isArray(rows)) return next()
+      const value = rows.map((row) => {
         if (
           !row ||
           typeof row !== 'object' ||
@@ -179,7 +180,7 @@ export function registerAgentNameTools(ctx: Context, deps: AgentNameToolDependen
         changed = true
         return { ...row, name: effective + row.name.slice(head.length) }
       })
-      if (changed) return { kind: 'accept', value }
+      if (changed) return { kind: 'accept', value: envelope ? { ...envelope, agents: value } : value }
     } catch {
       deps.log('无法读取子 Agent 显示名，保留 DSH 列表')
     }

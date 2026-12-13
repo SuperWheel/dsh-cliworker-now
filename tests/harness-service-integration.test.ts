@@ -1,9 +1,10 @@
+import { mountSessions } from './fixtures/harness-sessions.ts'
 import { mountNativeTools } from './fixtures/harness-native-tools.ts'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { AgentRegistry } from '@deepseek-ai/dsh-agent'
 import { LlmRuntime } from '@deepseek-ai/dsh-llm'
-import { SessionStore, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { SubagentRuntime } from '@deepseek-ai/dsh-subagent'
 import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
 import { defineTool } from '@deepseek-ai/dsh-tools'
@@ -106,7 +107,7 @@ it('runs real native child submissions through CLI once and preserves owned clea
     await ctx.fiber.dispose()
     rmSync(directory, { recursive: true, force: true })
   })
-  await ctx.plugin(SessionStore)
+  await mountSessions(ctx)
   await ctx.plugin(Projections)
   await ctx.plugin(SandboxPolicyService, { mode: 'workspace-write', workspaceRoot: directory })
   await ctx.plugin(AgentRegistry)
@@ -115,7 +116,7 @@ it('runs real native child submissions through CLI once and preserves owned clea
   await mountNativeTools(ctx)
   await ctx.plugin(Persistence, { root: join(directory, 'native-sessions'), compression: 'none' })
   await ctx.plugin(Query)
-  await ctx.plugin(AgentLoop, { agents: [], maxParallelToolCalls: 2 })
+  await ctx.plugin(AgentLoop, { maxParallelToolCalls: 2 })
   // Newer official SubagentRuntime requires the actual working-directory
   // service; retain the older SDK fixture without inventing a service mock.
   if (SubagentRuntime.inject?.includes('workingDirectory')) {
@@ -411,8 +412,7 @@ it('runs real native child submissions through CLI once and preserves owned clea
       if (
         stopped ||
         agent.session.header.parentSession !== parent.agent.id ||
-        message.content[0]?.type !== 'text' ||
-        !message.content[0].text.startsWith('cliworker:attach-existing-run:')
+        !message.content.some(block => block.type === 'text' && block.text.startsWith('cliworker:attach-existing-run:'))
       )
         return
       const pending = [...service['host'].runtime.storage.workers.values()].find(

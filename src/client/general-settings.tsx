@@ -94,7 +94,7 @@ export function GeneralSettingsPane({ api, sessionId }: { api: API; sessionId: s
   const askHintId = useId()
   const taskTimeHintId = useId()
   const idleTimeHintId = useId()
-  const request = useRef<AbortController>()
+  const request = useRef<AbortController>(undefined)
   const service = api.cliworker
 
   useEffect(() => {

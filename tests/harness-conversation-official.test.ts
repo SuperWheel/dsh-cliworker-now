@@ -1,12 +1,13 @@
+import { mountSessions } from './fixtures/harness-sessions.ts'
 import { readDshChildren } from '../src/host/dsh-subagents.ts'
 import { ownsDirectSubagent } from '../src/host/native-subagent-ownership.ts'
 import { createNativeHarnessExecutor } from '../src/host/native-harness-executor.ts'
 import { mountNativeTools } from './fixtures/harness-native-tools.ts'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import { AgentRegistry, assembleContextFor } from '@deepseek-ai/dsh-agent'
+import { AgentRegistry } from '@deepseek-ai/dsh-agent'
 import { LlmRuntime, ToolCallId, createUserMessage, type StreamChunk } from '@deepseek-ai/dsh-llm'
-import { SessionStore, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { SubagentRuntime } from '@deepseek-ai/dsh-subagent'
 import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
 import { defineTool } from '@deepseek-ai/dsh-tools'
@@ -62,7 +63,7 @@ it('uses real continuable child identity, preserves ordered native history and r
     await ctx.fiber.dispose()
     rmSync(directory, { recursive: true, force: true })
   })
-  await ctx.plugin(SessionStore)
+  await mountSessions(ctx)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(LlmRuntime)
@@ -83,7 +84,7 @@ it('uses real continuable child identity, preserves ordered native history and r
   await ctx.plugin(JsonlSessionPersistence, { root: join(directory, 'sessions'), compression: 'none' })
   // The public base supplies exact read/observation; full-text search is unused.
   await ctx.plugin(SessionQueryEngine)
-  await ctx.plugin(AgentLoop, { agents: [], maxParallelToolCalls: 2 })
+  await ctx.plugin(AgentLoop, { maxParallelToolCalls: 2 })
   if (SubagentRuntime.inject?.includes('workingDirectory')) {
     const { default: LocalFs } = await loadRuntime('@deepseek-ai/dsh-fs-local')
     await ctx.plugin(LocalFs)
@@ -228,6 +229,21 @@ it('uses real continuable child identity, preserves ordered native history and r
     goal,
   }
   bridge = new HarnessConversationBridge(ctx, deps)
+  // Hold the first idle checkpoint while exercising commands against a live
+  // activation. The manager can otherwise release it as soon as whenIdle resolves.
+  function holdSettlement() {
+    const gate = Promise.withResolvers<void>()
+    const off = ctx.on('session/flush', (session) => {
+      if (session.header.parentSession !== parent.agent.id || ctx.agents.get(session.id)?.status !== 'idle') return
+      if (!session.snapshotEvents().some(event => event.type === 'turn/end')) return
+      off()
+      return gate.promise
+    }, { global: true })
+    const release = async () => { off(); gate.resolve() }
+    cleanup.push(release)
+    return release
+  }
+  const releaseFirst = holdSettlement()
   const binding = await bridge.ensure(parent.agent, worker)
   expect(binding.capabilities).toMatchObject({ send: true, queue: true, steer: true, stop: true })
   const child = ctx.agents.get(SessionId(binding.sessionId))!
@@ -245,6 +261,17 @@ it('uses real continuable child identity, preserves ordered native history and r
 
   if ('startActivation' in ctx.subagents) {
     const provider = ctx.subagents.getProvider('cliworker-native-conversation')!
+    expect(provider.continuable).toBe(true)
+    expect(provider).not.toHaveProperty('prepareContinuable')
+    const unauthorized = SessionId(randomUUID())
+    await expect(ctx.subagents.startActivation({
+      parent: parent.agent, childId: unauthorized, provider: provider.name, label: 'synthetic unowned',
+      delivery: 'caller', prompt: [{ type: 'text', text: 'must not dispatch' }],
+      agentOptions: { provider: 'cliworker-native', model: `worker/${worker.id}` },
+      signal: new AbortController().signal,
+    })).rejects.toThrow('创建授权缺失')
+    expect(ctx.agents.get(unauthorized)).toBeUndefined()
+    expect(bridge.lookup(unauthorized)).toBeUndefined()
     expect(provider.capabilities).toEqual({ agentOptions: true, agentPreset: false, outputSchema: false, depthLimit: false })
     expect(await readDshChildren(ctx.sessionQuery, parent.agent.id, new AbortController().signal)).toEqual(expect.arrayContaining([expect.objectContaining({ id: child.id, name: worker.agentName, label: worker.title })]))
   }
@@ -334,7 +361,7 @@ it('uses real continuable child identity, preserves ordered native history and r
   expect(readOnlyCommand).toHaveBeenCalledTimes(1)
   expect(
     child.ctx.tools
-      .schemas(assembleContextFor(child))
+      .getAll(child)
       .some((schema) => schema.name === 'synthetic_policy_tool'),
   ).toBe(true)
   const executor = await createNativeHarnessExecutor(child.ctx)
@@ -358,6 +385,7 @@ it('uses real continuable child identity, preserves ordered native history and r
     },
     new AbortController().signal,
   )
+  await releaseFirst()
   await child.whenIdle()
   expect(run).toHaveBeenCalledTimes(1)
   expect(run.mock.calls[0]?.[1]).toBe('ordinary continuation')
@@ -424,6 +452,7 @@ it('uses real continuable child identity, preserves ordered native history and r
   await bridge.dispose()
   bridge = new HarnessConversationBridge(ctx, deps)
   expect(await bridge.ensure(parent.agent, worker)).toEqual(binding)
+  const releaseResumed = holdSettlement()
   expect(run).toHaveBeenCalledTimes(1)
   await ctx.subagents.prompt(
     {
@@ -488,6 +517,7 @@ it('uses real continuable child identity, preserves ordered native history and r
   const before = resumed.session.seq
   await bridge.ensure(parent.agent, worker, { projectRun: true })
   expect(resumed.session.seq).toBe(before)
+  await releaseResumed()
   await (bridge as any).drainChildren(parent.agent, [resumed.id])
   const oldHistory = resumed.session.deriveMessages()
   const observe = ctx.sessionQuery.observeSession.bind(ctx.sessionQuery)

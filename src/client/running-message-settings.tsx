@@ -54,7 +54,7 @@ export function RunningMessageChoice({
   const [error, setError] = useState('')
   const [attempt, retry] = useState(0)
   const hintId = useId()
-  const request = useRef<AbortController>()
+  const request = useRef<AbortController>(undefined)
   const busyCallback = useRef(onBusyChange)
   busyCallback.current = onBusyChange
   const service = api.cliworker

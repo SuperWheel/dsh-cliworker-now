@@ -21,7 +21,7 @@ export function RolePresetsPane({ api, sessionId }: { api: API; sessionId: strin
   const [feedback, setFeedback] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [revision, setRevision] = useState(0)
-  const action = useRef<AbortController>()
+  const action = useRef<AbortController>(undefined)
   useEffect(() => {
     const controller = new AbortController()
     setLoading(true)

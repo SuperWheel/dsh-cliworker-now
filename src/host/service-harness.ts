@@ -1,3 +1,4 @@
+import { setWorkerPlan } from './service-permissions.ts'
 import { WorkerReferenceMissing } from './runtime.ts'
 import { z as validate } from 'zod'
 import { existsSync } from 'node:fs'
@@ -20,6 +21,7 @@ import { nativeCliCapabilities, nativeCliMcpServers } from './cli-native-capabil
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { setSandboxMode } from '@deepseek-ai/dsh-sandbox-policy'
 import type { Agent } from '@deepseek-ai/dsh-agent'
+import { projectToolSchema } from '@deepseek-ai/dsh-tools'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { setApprovalPolicy } from '@deepseek-ai/dsh-user-approval'
 import { workerApproval } from './native-approval-policy.ts'
@@ -478,7 +480,7 @@ export function registerConversationBridge(host: ServiceContext) {
       // DSH fallback tools in the child follow the run's level, not the parent's tier.
       const permission = host.childPermission(parent, worker)
       setSandboxMode(child.session, input.access ?? permission.sandbox)
-      child.ctx.get('planMode')?.set(child, worker.mode === 'plan')
+      setWorkerPlan(child, worker.mode === 'plan')
       // Delegation pins a child to `never`; a Worker-UI turn asks in this child.
       // Below full access it always asks. Direct log write: no model notice.
       const childApproval = child.ctx.get('approval')
@@ -510,7 +512,7 @@ export function registerConversationBridge(host: ServiceContext) {
         // The real child scope owns its tool/MCP catalog. Refresh for every
         // bridge operation so an old grant cannot outlive a policy change.
         const tools = () => {
-          const schemas = child.ctx.tools.schemas(child)
+          const schemas = child.ctx.tools.getAll(child).map((tool) => projectToolSchema(tool, false))
           return schemas.map((tool) => ({
             name: tool.name,
             description: tool.description,

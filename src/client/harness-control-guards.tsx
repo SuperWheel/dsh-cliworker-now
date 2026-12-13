@@ -1,3 +1,4 @@
+import type {} from '@deepseek-ai/dsh-permission-presets/types'
 import { useDshConversation } from './dsh-subagents.tsx'
 import { createElement, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
@@ -106,8 +107,8 @@ function CliControl({
   const permission = permissionState?.authority === parentAuthority ? permissionState.value : undefined
   const [toast, setToast] = useState<string>()
   const mounted = useRef(false)
-  const saving = useRef<AbortController>()
-  const permissionRead = useRef<AbortController>()
+  const saving = useRef<AbortController>(undefined)
+  const permissionRead = useRef<AbortController>(undefined)
   const permissionVersion = useRef(0)
   const [permissionSaving, setPermissionSaving] = useState(false)
   useEffect(() => {

@@ -10,8 +10,9 @@ import { pathToFileURL } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
 import { type Agent } from '@deepseek-ai/dsh-agent'
 import { LlmRuntime, ToolCallId, type StreamChunk } from '@deepseek-ai/dsh-llm'
+import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
+import { projectToolSchema } from '@deepseek-ai/dsh-tools'
 import { createScope } from '@deepseek-ai/dsh-scope'
-import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
 import { classifyHarnessTool, createNativeHarnessTools } from '../src/host/native-harness-tools.ts'
 import { installHarnessModelGuard, withinCliTool } from '../src/host/harness-model-guard.ts'
 import { HARNESS_CONNECTION_ENV } from '../src/host/native-harness-mcp.mjs'
@@ -25,27 +26,24 @@ import { extendedLaunch } from '../src/host/extended-adapters.ts'
 const directories: string[] = []
 afterEach(async () => { await Promise.all(directories.splice(0).map(path => rm(path, { recursive: true, force: true }))) })
 
-// Installed rc.2 registry, scope restrictions, MCP adapter, and policy pipeline.
+// Installed 0.3 registry, scope restrictions, MCP adapter, and policy pipeline.
 // The upstream MCP tool and Agent identities are synthetic; no external server,
 // CLI, account, or model is called.
 const runtimeRequire = createRequire(realpathSync(new URL('../node_modules/@deepseek-ai/dsh/package.json', import.meta.url)))
 async function registryBridge() {
   const { createMcpToolDefinition } = await import(pathToFileURL(runtimeRequire.resolve('@deepseek-ai/dsh-mcp-client')).href)
   const ctx = new Context()
-  await ctx.plugin(SystemPrompt, { includeHarnessIdentity: false })
   await mountNativeTools(ctx)
   const parent = { id: 'synthetic-parent' } as Agent, child = { id: 'synthetic-child' } as Agent
   const parentScope = createScope(ctx, parent), childScope = createScope(ctx, child, { parent })
   let parentContext!: Context, childContext!: Context
   await parentScope.ctx.inject(['tools'], inner => { parentContext = inner })
   await childScope.ctx.inject(['tools'], inner => { childContext = inner })
-  // A simulated PTC-shaped provider is already selected in this exact child.
-  // Bridge calls must reach capability tools without replacing or using it.
-  const selectedExecutor = {
-    describe: () => ({ schemas: [{ name: 'run_code', description: 'Synthetic program executor', parameters: { type: 'object' as const } }] }),
-    execute: vi.fn(async () => ({ results: [], additionalContexts: [], concluded: false })),
-  }
-  childContext.tools.setExecutor(selectedExecutor)
+  // A child-owned root already exists. The bridge must retain it, including
+  // its visibility restrictions, while using the policy pipeline for calls.
+  const selectedRoot = new NativeToolRegistry()
+  const lookup = vi.spyOn(selectedRoot, 'get')
+  childContext.tools.setRoot(selectedRoot)
   const binding = { parentSessionId: parent.id, harnessSessionId: child.id, workerId: 'synthetic-worker', runId: 'synthetic-run', cli: 'codex' }
   const register = (name: string, call: (args: Record<string, unknown>, exec: { signal: AbortSignal }) => Promise<unknown>) =>
     ctx.tools.register(createMcpToolDefinition(ctx, { name, rawName: 'synthetic-tool', description: '模拟 MCP 工具', inputSchema: { type: 'object' }, call }))
@@ -55,7 +53,7 @@ async function registryBridge() {
   })))
   const target = await createNativeHarnessTools({ binding, executionReady: true, authorize: () => {}, execute,
     tools: () => {
-      const schemas = childContext.tools.schemas(child)
+      const schemas = childContext.tools.getAll(child).map(tool => projectToolSchema(tool, false))
       return schemas.map(tool => ({ name: tool.name, description: tool.description, inputSchema: tool.parameters, execution: classifyHarnessTool(tool.name, schemas) }))
     },
   })
@@ -64,7 +62,7 @@ async function registryBridge() {
       body: JSON.stringify({ binding, clientId: '00000000-0000-4000-8000-000000000001', method, params, id }) })
     return { status: response.status, ...await response.json() as Record<string, any> }
   }
-  return { ctx, child, parentContext, childContext, selectedExecutor, executor, register, execute, rpc, close: async () => {
+  return { ctx, child, parentContext, childContext, lookup, executor, register, execute, rpc, close: async () => {
     await target.close(); executor.dispose(); await childScope.dispose(); await parentScope.dispose(); await ctx.fiber.dispose()
   } }
 }
@@ -98,14 +96,32 @@ it('routes registered MCP tools through real inherited visibility and pre-execut
     expect((await target.rpc('tools/list', {}, 5)).result.tools).toEqual([])
     for (const id of [4, 6]) expect((await target.rpc('tools/call', { name }, id)).error).toContain('授权目录')
     expect(body).toHaveBeenCalledOnce()
-    expect(target.selectedExecutor.execute).not.toHaveBeenCalled()
+    expect(target.lookup).toHaveBeenCalledWith(name, target.child)
     target.executor.dispose()
-    await target.childContext.tools.execute({ calls: [], agent: target.child, signal: new AbortController().signal })
-    expect(target.selectedExecutor.execute).toHaveBeenCalledOnce()
+    target.lookup.mockClear()
+    target.childContext.tools.get(name, target.child)
+    expect(target.lookup).toHaveBeenCalledWith(name, target.child)
   } finally { await target.close() }
 })
 
-it('preserves approval identity, inherited guards and post-execution policy under a different scoped executor (synthetic)', async () => {
+it('does not bypass a root that hides a previously listed tool at execution (synthetic)', async () => {
+  const target = await registryBridge()
+  try {
+    const name = 'mcp__synthetic__withdrawn'
+    const body = vi.fn(async () => ({ content: [] }))
+    target.register(name, body)
+    expect((await target.rpc('tools/list')).result.tools).toContainEqual(expect.objectContaining({ name }))
+    target.lookup.mockReturnValue(undefined)
+    const result = await target.executor.execute({
+      callId: ToolCallId('synthetic-revoked'), name, arguments: {}, agent: target.child,
+      signal: new AbortController().signal,
+    })
+    expect(result.isError).toBe(true)
+    expect(body).not.toHaveBeenCalled()
+  } finally { await target.close() }
+})
+
+it('preserves approval identity, inherited guards and post-execution policy under a child-owned root (synthetic)', async () => {
   const target = await registryBridge()
   try {
     const name = 'mcp__synthetic__approved'
@@ -126,7 +142,7 @@ it('preserves approval identity, inherited guards and post-execution policy unde
     target.parentContext.on('tools/post-execute', async () => ({ kind: 'block', feedback: [{ type: 'text', text: 'synthetic post block' }] }))
     expect((await target.rpc('tools/call', { name }, 2)).result).toMatchObject({ isError: true, content: [{ text: 'synthetic post block' }] })
     expect(body).toHaveBeenCalledOnce()
-    expect(target.selectedExecutor.execute).not.toHaveBeenCalled()
+    expect(target.lookup).toHaveBeenCalledWith(name, target.child)
   } finally { await target.close() }
 })
 

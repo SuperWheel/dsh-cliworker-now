@@ -14,7 +14,7 @@ export function nativeSidebarConversation() {
     paths: [dirname(require.resolve('@deepseek-ai/dsh/package.json'))],
   })
   const dependencies: Record<string, unknown> = {
-    '@deepseek-ai/dsh-client-ui-primitives': {},
+    '@deepseek-ai/dsh-client-ui-primitives/client': {},
     react,
     'react-dom': {},
     'react/jsx-runtime': jsx,
@@ -28,6 +28,7 @@ export function nativeSidebarConversation() {
   const cleanup: (() => void)[] = []
   const ctx = {
     sessions: {},
+    sessionPanelActivities: { register: () => noop },
     inject: (_names: string[], run: (scope: unknown) => void) => run(ctx),
     effect: (run: () => unknown) => { const dispose = run(); if (typeof dispose === 'function') cleanup.push(dispose as () => void) },
     locale: { register: () => noop, bind: () => (key: string) => key },

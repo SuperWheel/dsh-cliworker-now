@@ -15,7 +15,8 @@ it('shows a scrollbar only while its area scrolls, then hides it and cleans up o
   vi.useFakeTimers()
   const layout = element()
   const pane = element()
-  const renderer = create(createElement(Layout), { createNodeMock: () => layout })
+  let renderer!: ReturnType<typeof create>
+  act(() => { renderer = create(createElement(Layout), { createNodeMock: () => layout }) })
   const scroll = (target: FakeElement) => {
     // A capture listener on the layout sees scrolls of nested areas.
     const event = new Event('scroll')

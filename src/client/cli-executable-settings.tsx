@@ -57,7 +57,7 @@ export function CliExecutableSettings({
   const draftRef = useRef(draft)
   const baseline = useRef('')
   const revision = useRef(0)
-  const request = useRef<{ controller: AbortController; kind: 'read' | 'write' }>()
+  const request = useRef<{ controller: AbortController; kind: 'read' | 'write' }>(undefined)
   const callbacks = useRef({ onApplied, onBusyChange })
   callbacks.current = { onApplied, onBusyChange }
   const service = api.cliworker
@@ -168,7 +168,7 @@ export function CliExecutableSettings({
         className="cwn-settings-advanced-body"
         data-expanded={expanded}
         aria-hidden={!expanded}
-        {...(!expanded ? { inert: '' } : {})}
+        {...(!expanded ? { inert: true } : {})}
       >
         <div className="cwn-settings-advanced-body-inner">
           {hasExpanded && (

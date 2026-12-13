@@ -25,7 +25,7 @@ import type {
   HarnessConversationRecord,
   HarnessConversationRun,
 } from './harness-conversation-types.ts'
-import { HarnessObservedTools, observedToolInput } from './harness-observed-tools.ts'
+import { HarnessObservedTools, observedToolInput, receiptToolName } from './harness-observed-tools.ts'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {
@@ -289,7 +289,7 @@ export class HarnessConversationStream {
               // Publish the real start while arguments/usage are still pending.
               // No receipt is registered or dispatched before response completion.
               yield { type: 'block-start', index: identity.index, blockType: 'tool-call' }
-              yield { type: 'tool-call-delta', index: identity.index, id, name, argumentsDelta: '' }
+              yield { type: 'tool-call-delta', index: identity.index, id, name: receiptToolName(agent, name), argumentsDelta: '' }
             }
           }
           if (!complete) continue

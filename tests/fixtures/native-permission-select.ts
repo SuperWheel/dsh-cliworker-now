@@ -16,7 +16,7 @@ export function nativePermissionSelect(primitives: Record<string, unknown>) {
   })
   const dependencies: Record<string, unknown> = {
     '@deepseek-ai/dsh-client-store': stores,
-    '@deepseek-ai/dsh-client-ui-primitives': primitives,
+    '@deepseek-ai/dsh-client-ui-primitives/client': primitives,
     react,
     'react/jsx-runtime': jsx,
   }

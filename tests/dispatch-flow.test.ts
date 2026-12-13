@@ -5,7 +5,6 @@ import { mkdtempSync, mkdirSync, readdirSync, realpathSync, rmSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
-import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
 import type { AskUserQuestionAnswer } from '@deepseek-ai/dsh-user-questions/types'
 import { CliAccountBindingError } from '../src/host/cli-account-binding.ts'
 import { ACCOUNT_CHANGED } from '../src/host/authorized-catalog.ts'
@@ -502,7 +501,6 @@ it('a settled setup the catalog no longer offers asks once in turn, and parallel
 it('replays omitted CLI then explicit Hermes without consuming the previous Antigravity setup', async () => {
   const f = fixture()
   const ctx = new Context()
-  await ctx.plugin(SystemPrompt, { includeHarnessIdentity: false })
   await mountNativeTools(ctx)
   const launch = vi.fn(async (_agent, _title, _prompt, preference) => JSON.stringify(preference))
   Object.assign(f.service['host'], { ctx, launch })
@@ -660,7 +658,6 @@ it('asking off uses each project and CLI setup of its own and never borrows anot
 it('asking off reaches launch through cliworker_start with the saved setup and no question', async () => {
   const f = fixture()
   const ctx = new Context()
-  await ctx.plugin(SystemPrompt, { includeHarnessIdentity: false })
   await mountNativeTools(ctx)
   const launch = vi.fn(async (_agent, _title, _prompt, preference) => JSON.stringify(preference))
   Object.assign(f.service['host'], { ctx, launch })
@@ -818,7 +815,6 @@ it.each(['Qoder', 'Qoder CN', '豆包 CLI', 'TRAE CN', 'Kimi'])(
   async (name) => {
     const f = fixture()
     const ctx = new Context()
-    await ctx.plugin(SystemPrompt, { includeHarnessIdentity: false })
     await mountNativeTools(ctx)
     const host = f.service['host']
     const variant = vi.fn(async () => {

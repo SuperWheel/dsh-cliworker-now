@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { agentEvents, assembleContextFor, type Agent } from '@deepseek-ai/dsh-agent'
 import { createUserMessage, type UserMessage } from '@deepseek-ai/dsh-llm'
-import { SystemPrompt, renderPrompt } from '@deepseek-ai/dsh-system-prompt'
+import { renderPrompt } from '@deepseek-ai/dsh-system-prompt'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { createScope } from '@deepseek-ai/dsh-scope'
 import { CLI_IDS } from '../src/shared/types.ts'
@@ -203,11 +203,10 @@ describe('explicit requests from this human step', () => {
 async function fixture() {
   const ctx = new Context()
   cleanup.push(() => ctx.fiber.dispose())
-  await ctx.plugin(SystemPrompt, { includeHarnessIdentity: false })
   await mountNativeTools(ctx)
   const agent = {
     id: 'synthetic-parent',
-    session: { header: { cwd: '/synthetic/project' } },
+    session: { header: { cwd: '/synthetic/project' }, seq: 0, inheritedEventCount: 0, snapshotEvents: () => [] },
     ctx: {
       get: (name: string) =>
         name === 'sandboxPolicy' ? { resolve: () => ({ mode: 'workspace-write' }) } : undefined,
@@ -453,7 +452,7 @@ describe('native prompt/tool integration', () => {
     const child = {
       ...f.agent,
       id: 'synthetic-child',
-      session: { header: { origin: 'subagent' } },
+      session: { header: { origin: 'subagent' }, seq: 0, inheritedEventCount: 0, snapshotEvents: () => [] },
     } as unknown as Agent
     expect((await f.request(messages, child)).text).toContain('cliworker_start')
   })
@@ -517,7 +516,7 @@ describe('native prompt/tool integration', () => {
     await expect(f.start('agy')).rejects.toThrow('role cancelled')
     expect(f.launch).not.toHaveBeenCalled()
     for (const target of [
-      { ...f.agent, session: { header: { origin: 'subagent' } } },
+      { ...f.agent, session: { header: { origin: 'subagent' }, seq: 0, inheritedEventCount: 0, snapshotEvents: () => [] } },
       {
         ...f.agent,
         ctx: { get: (name: string) => (name === 'planMode' ? { get: () => ({ active: true }) } : undefined) },
@@ -793,7 +792,7 @@ describe('native DSH dispatch from this human step', () => {
     const child = {
       ...f.agent,
       id: 'synthetic-child',
-      session: { header: { origin: 'subagent' } },
+      session: { header: { origin: 'subagent' }, seq: 0, inheritedEventCount: 0, snapshotEvents: () => [] },
     } as unknown as Agent
     const childRequest = await f.request(request, child)
     expect(childRequest.decision).toEqual({ kind: 'enter', messages: request })

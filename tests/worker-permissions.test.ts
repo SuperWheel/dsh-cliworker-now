@@ -1,3 +1,4 @@
+import { mountSessions } from './fixtures/harness-sessions.ts'
 import { hostServiceFixture } from './fixtures/host-service.ts'
 import { ownsDirectSubagent } from '../src/host/native-subagent-ownership.ts'
 import { mountNativeTools } from './fixtures/harness-native-tools.ts'
@@ -5,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { AgentRegistry } from '@deepseek-ai/dsh-agent'
 import { LlmRuntime, createUserMessage } from '@deepseek-ai/dsh-llm'
-import { SessionStore, SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
+import { SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
 import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
 import { SandboxPolicyService, setSandboxMode } from '@deepseek-ai/dsh-sandbox-policy'
 import { PlanModeController } from '@deepseek-ai/dsh-plan-mode'
@@ -54,7 +55,7 @@ async function fixture(cli: Worker['preference']['cli'] = 'codex') {
     await ctx.fiber.dispose()
     rmSync(directory, { recursive: true, force: true })
   })
-  await ctx.plugin(SessionStore)
+  await mountSessions(ctx)
   await ctx.plugin(Projections)
   await ctx.plugin(SandboxPolicyService, { mode: 'workspace-write', workspaceRoot: directory })
   await ctx.plugin(AgentRegistry)
@@ -63,7 +64,7 @@ async function fixture(cli: Worker['preference']['cli'] = 'codex') {
   await mountNativeTools(ctx)
   await ctx.plugin(Persistence, { root: join(directory, 'native-sessions'), compression: 'none' })
   await ctx.plugin(Query)
-  await ctx.plugin(AgentLoop, { agents: [], maxParallelToolCalls: 2 })
+  await ctx.plugin(AgentLoop, { maxParallelToolCalls: 2 })
   await ctx.plugin(PlanModeController, { section: 'Synthetic plan-mode guidance; no model is called.' })
   ctx.provide('typert', { lookups: new Map() } as never)
   const parent = await ctx.agents.create({

@@ -169,7 +169,7 @@ function OpenSettingsDialog({
     !initialCli ? 'antigravity' : isRetiredCli(initialCli) ? 'hermes' : initialCli,
   )
   const [page, setPage] = useState<'cli' | 'roles' | 'general' | 'update'>(initialCli ? 'cli' : 'general')
-  const openCli = useRef<CliId>()
+  const openCli = useRef<CliId>(undefined)
   openCli.current = page === 'cli' ? cli : undefined
   // One subscription per open dialog: the navigation badge and the page share it. The page itself
   // asks for checkCliUpdates('missing') when it mounts; opening the dialog only reads the cache.
@@ -186,24 +186,24 @@ function OpenSettingsDialog({
   const [catalogEntries, setCatalogEntries] = useState<Partial<Record<CliId, SettingsCatalogEntry>>>({})
   const [warmCatalogs, setWarmCatalogs] = useState(false)
   const [preferenceSaves, setPreferenceSaves] = useState(fallbackSaves)
-  const displayCache = useRef<SettingsDisplayCache>()
+  const displayCache = useRef<SettingsDisplayCache>(undefined)
   const mounted = useRef(true)
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   const enabledRef = useRef(enabled)
   enabledRef.current = enabled
   const probes = useRef(new AccountQueryQueue<CliId>())
-  const toggleController = useRef<AbortController>()
-  const accountClose = useRef<() => Promise<boolean>>()
+  const toggleController = useRef<AbortController>(undefined)
+  const accountClose = useRef<() => Promise<boolean>>(undefined)
   const leaving = useRef(false)
   // Host connection snapshot (settingsCache.connections): receipts order its watch, status answers and
   // direct reads. `live` while the watch subscription of this open dialog is running.
-  const receipts = useRef<ConnectionReceipts>()
+  const receipts = useRef<ConnectionReceipts>(undefined)
   const connectionsSupported = useRef(false)
   const [live, setLive] = useState(false)
   const preferences = useRef<Partial<Record<CliId, Preference>>>({})
   const statusRequests = useRef(new Set<AbortController>())
   const requested = useRef(new Set<string>())
-  const openedStatus = useRef<CliId>()
+  const openedStatus = useRef<CliId>(undefined)
   // Re-renders when a receipt reaches its ten minutes, so no dot stays green past it.
   const [expiryTick, tick] = useState(0)
   const leave = async (transition: () => void) => {
@@ -713,7 +713,7 @@ function OpenSettingsDialog({
             className="cwn-settings-cli-group"
             data-expanded={cliExpanded}
             aria-hidden={!cliExpanded}
-            {...(!cliExpanded ? { inert: '' } : {})}
+            {...(!cliExpanded ? { inert: true } : {})}
           >
             <div className="cwn-settings-cli-group-inner">
               {order.map((id) => {
@@ -968,7 +968,7 @@ function CliSettings({
   // The account an operation window runs against: the fresh read taken right before it opened,
   // kept while snapshot updates replace the display entry.
   const [opStatus, setOpStatus] = useState<AccountStatus>()
-  const preparing = useRef<AbortController>()
+  const preparing = useRef<AbortController>(undefined)
   const windowReads = useRef(new Set<AbortController>())
   useEffect(() => {
     const reads = windowReads.current

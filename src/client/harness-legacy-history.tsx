@@ -30,7 +30,7 @@ export function HarnessLegacyHistory({
   const [page, setPage] = useState<HistoryPage>()
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
-  const request = useRef<AbortController>()
+  const request = useRef<AbortController>(undefined)
   useEffect(() => () => request.current?.abort(), [])
   const close = () => {
     request.current?.abort()

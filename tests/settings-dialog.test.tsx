@@ -1069,7 +1069,7 @@ it('collapses CLI navigation without changing the selected page or restarting it
   await t.click('CLI 连接')
   expect(t.button('CLI 连接').props['aria-expanded']).toBe(false)
   expect(group().props['aria-hidden']).toBe(true)
-  expect(group().props.inert).toBe('')
+  expect(group().props.inert).toBe(true)
   expect(
     group()
       .findAllByType('button')

@@ -1,10 +1,11 @@
+import { mountSessions, replaySession } from './fixtures/harness-sessions.ts'
 import { createNativeHarnessExecutor } from '../src/host/native-harness-executor.ts'
 import { mountNativeTools } from './fixtures/harness-native-tools.ts'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { AgentRegistry, type Agent } from '@deepseek-ai/dsh-agent'
 import { LlmRuntime, ToolCallId, createUserMessage } from '@deepseek-ai/dsh-llm'
-import { SessionStore, SessionId, Session } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
 import { createRequire } from 'node:module'
 import { existsSync, realpathSync } from 'node:fs'
@@ -13,7 +14,7 @@ import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { runNativeClaude } from '../src/host/native-claude.mjs'
 import { HarnessConversationStream } from '../src/host/harness-conversation-stream.ts'
-import { HarnessObservedTools } from '../src/host/harness-observed-tools.ts'
+import { HarnessObservedTools, installReceiptTool, RECEIPT_TOOL } from '../src/host/harness-observed-tools.ts'
 import type {
   HarnessConversationDependencies,
   HarnessConversationRecord,
@@ -58,7 +59,7 @@ async function fixture(
     stream?.close()
     await ctx.fiber.dispose()
   })
-  await ctx.plugin(SessionStore)
+  await mountSessions(ctx)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(TokenMeter)
   await ctx.plugin(AgentRegistry)
@@ -73,12 +74,13 @@ async function fixture(
     output: { schema: {}, render: () => [] },
     execute: realTool,
   })
-  await ctx.plugin(AgentLoop, { agents: [], maxParallelToolCalls: options.maxParallelToolCalls ?? 1 })
+  await ctx.plugin(AgentLoop, { maxParallelToolCalls: options.maxParallelToolCalls ?? 1 })
   const created = await ctx.agents.create({
     sessionId: SessionId(randomUUID()),
     agentOptions: { provider: 'synthetic-cli-projection', model: 'not-a-model' },
   })
   const agent: Agent = created.agent
+  installReceiptTool(agent)
   const worker: Worker = {
     id: randomUUID(),
     parentSessionId: 'synthetic-parent',
@@ -281,11 +283,7 @@ it('settles one proven response with public reasoning/text once and supplies nat
     cacheReadTokens: 300,
     cacheWriteTokens: 0,
   })
-  const cold = Session.create(
-    f.agent.id,
-    JSON.parse(JSON.stringify(f.agent.session.log)),
-    f.agent.session.header,
-  )
+  const cold = replaySession(f.agent)
   expect(cold.deriveMessages().filter((message) => message.role === 'assistant')).toHaveLength(1)
   expect(f.requestErrors).not.toHaveBeenCalled()
 })
@@ -414,11 +412,7 @@ it('lets the official loop settle an observed tool response once without executi
   expect(f.turnUsage()?.totalTokens).toBe(14)
   expect(f.requestErrors).not.toHaveBeenCalled()
   expect(f.agentErrors).not.toHaveBeenCalled()
-  const cold = Session.create(
-    f.agent.id,
-    JSON.parse(JSON.stringify(f.agent.session.log)),
-    f.agent.session.header,
-  )
+  const cold = replaySession(f.agent)
   expect(cold.deriveMessages().filter((message) => message.role === 'tool')).toHaveLength(1)
   expect(f.agent.ctx.tools.get('synthetic_cli_tool', f.agent)?.description).toBe(
     'Synthetic real tool to detect duplicate dispatch',
@@ -631,11 +625,7 @@ it('cancels a known-response tool waiter only after the CLI cleanup and releases
   expect(f.agent.ctx.tools.get('synthetic_cli_tool', f.agent)?.description).toBe(
     'Synthetic real tool to detect duplicate dispatch',
   )
-  const cold = Session.create(
-    f.agent.id,
-    JSON.parse(JSON.stringify(f.agent.session.log)),
-    f.agent.session.header,
-  )
+  const cold = replaySession(f.agent)
   expect(cold.log.filter((event) => event.type === 'turn/end').at(-1)?.data.reason.kind).toBe('aborted')
   // 模拟：Harness cancels with a structured { kind: 'user' } reason.
   expect(JSON.stringify(cold.log.filter((event) => event.type === 'tool/result'))).not.toContain('[object Object]')
@@ -751,11 +741,7 @@ it.each(['interrupted', 'failed'] as const)(
       .join('')
     expect(resultText).toContain('Its outcome is unknown.')
     expect(resultText).toContain('Do not retry blindly.')
-    const cold = Session.create(
-      f.agent.id,
-      JSON.parse(JSON.stringify(f.agent.session.log)),
-      f.agent.session.header,
-    )
+    const cold = replaySession(f.agent)
     expect(cold.deriveMessages().filter((message) => message.role === 'tool')).toHaveLength(1)
     expect(cold.log.filter((event) => event.type === 'turn/end').at(-1)?.data.reason.kind).toBe(
       status === 'interrupted' ? 'aborted' : 'error',
@@ -997,7 +983,7 @@ it('publishes an identified tool start before response settlement while argument
   ] })
   await f.begin()
   await vi.waitFor(() => expect(f.streamFrames.some((frame) => frame.chunk?.type === 'tool-call-delta'
-    && frame.chunk.name === 'synthetic_cli_tool' && frame.chunk.argumentsDelta === '')).toBe(true))
+    && frame.chunk.name === RECEIPT_TOOL && frame.chunk.argumentsDelta === '')).toBe(true))
   expect(f.worker.status).toBe('running')
   expect(f.agent.session.log.filter((event) => event.type === 'tool/call')).toHaveLength(0)
   expect(f.streamFrames.some((frame) => frame.chunk?.type === 'usage')).toBe(false)
@@ -1011,7 +997,7 @@ it('publishes an identified tool start before response settlement while argument
   await f.finish('completed')
   expect(f.streamFrames.filter((frame) => frame.chunk?.type === 'block-start' && frame.chunk.blockType === 'tool-call')).toHaveLength(1)
   expect(f.streamFrames.filter((frame) => frame.chunk?.type === 'usage')).toHaveLength(1)
-  expect(f.agent.session.log.find((event) => event.type === 'tool/call')?.data.arguments).toBe('{"observed":true}')
+  expect(f.agent.session.log.find((event) => event.type === 'tool/call')?.data.arguments).toBe('{"name":"synthetic_cli_tool","input":{"observed":true}}')
   expect(f.agent.session.log.filter((event) => event.type === 'tool/result')).toHaveLength(1)
   expect(f.turnUsage()?.totalTokens).toBe(7)
   expect(f.realTool).not.toHaveBeenCalled()
@@ -1155,7 +1141,7 @@ it('shows the command of a command-only CLI tool as its call arguments, live and
   await live.begin()
   await live.finish('completed')
   expect(live.agent.session.log.filter((event) => event.type === 'tool/call').map((event) => event.data.arguments))
-    .toEqual([JSON.stringify({ command: 'printf live\nsecond' }), JSON.stringify({ path: 'a.txt' })])
+    .toEqual([JSON.stringify({ name: 'commandExecution', input: { command: 'printf live\nsecond' } }), JSON.stringify({ name: 'synthetic_cli_tool', input: { path: 'a.txt' } })])
   const passive = await fixture({ cli: 'hermes', transport: 'hermes-http-v1', sourceEvents: [
     { kind: 'user', text: 'synthetic input' },
     { kind: 'tool', step: 1, text: 'printf passive', state: 'COMPLETED',

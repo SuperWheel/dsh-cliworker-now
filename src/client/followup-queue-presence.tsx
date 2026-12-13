@@ -95,7 +95,7 @@ function QueuePresence({ items, expanded, bodyId, heading, renderItem }: Followu
           aria-label={t('待发送消息')}
           aria-live="polite"
           aria-hidden={exiting || undefined}
-          {...(exiting ? { inert: '' } : {})}
+          {...(exiting ? { inert: true } : {})}
         >
           <div className="cwn-followup-heading">{heading(items.length || rows.length)}</div>
           <div
@@ -103,7 +103,7 @@ function QueuePresence({ items, expanded, bodyId, heading, renderItem }: Followu
             className="cwn-followup-body"
             data-expanded={expanded}
             aria-hidden={!expanded}
-            {...(!expanded ? { inert: '' } : {})}
+            {...(!expanded ? { inert: true } : {})}
           >
             <div className="cwn-followup-body-inner">
               <ol>
@@ -114,7 +114,7 @@ function QueuePresence({ items, expanded, bodyId, heading, renderItem }: Followu
                     data-queue-id={item.id}
                     data-exiting={rowExiting}
                     aria-hidden={rowExiting || undefined}
-                    {...(rowExiting ? { inert: '' } : {})}
+                    {...(rowExiting ? { inert: true } : {})}
                   >
                     <div className="cwn-followup-row-inner">
                       <div className="cwn-followup-row-content">{renderItem(item, index)}</div>

@@ -1,8 +1,9 @@
+import { mountSessions } from './fixtures/harness-sessions.ts'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { AgentRegistry } from '@deepseek-ai/dsh-agent'
 import { LlmRuntime } from '@deepseek-ai/dsh-llm'
-import { SessionStore, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { SubagentRuntime } from '@deepseek-ai/dsh-subagent'
 import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
 import { mountNativeTools } from './fixtures/harness-native-tools.ts'
@@ -34,12 +35,12 @@ it.each([false, true])('模拟 CLI：seeds a real same-parent child and cleans u
     loadRuntime('@deepseek-ai/dsh-agent-loop'), loadRuntime('@deepseek-ai/dsh-session-projection'),
     loadRuntime('@deepseek-ai/dsh-session-persistence-jsonl'), loadRuntime('@deepseek-ai/dsh-session-query'), loadRuntime('@deepseek-ai/dsh-commands'),
   ])
-  await ctx.plugin(SessionStore); await ctx.plugin(SessionProjection); await ctx.plugin(AgentRegistry)
+  await mountSessions(ctx); await ctx.plugin(SessionProjection); await ctx.plugin(AgentRegistry)
   await ctx.plugin(LlmRuntime); await ctx.plugin(SystemPrompt, { includeHarnessIdentity: false })
   await mountNativeTools(ctx); await ctx.plugin(Commands)
   ctx.commands.register({ name: 'fork', description: '模拟父会话分支命令', handler: () => ({ kind: 'error', text: '不应调用宿主原生分支' }) })
   await ctx.plugin(Persistence, { root: join(root, 'sessions'), compression: 'none' })
-  await ctx.plugin(Query); await ctx.plugin(AgentLoop, { agents: [], maxParallelToolCalls: 2 })
+  await ctx.plugin(Query); await ctx.plugin(AgentLoop, { maxParallelToolCalls: 2 })
   if (SubagentRuntime.inject?.includes('workingDirectory')) {
     await ctx.plugin((await loadRuntime('@deepseek-ai/dsh-fs-local')).default)
     await ctx.plugin((await loadRuntime('@deepseek-ai/dsh-working-directory')).default)
@@ -75,11 +76,29 @@ it.each([false, true])('模拟 CLI：seeds a real same-parent child and cleans u
       return { childId: activation.childId }
     },
     drainContinuableChildren: async (_agent: any, ids: string[]) => {
-      await Promise.all(ids.map(id => legacyActivations.get(id)?.dispose()))
+      await Promise.all(ids.map(async id => {
+        const activation = legacyActivations.get(id)
+        if (activation) return activation.dispose()
+        // Cold prompt resumes have no startActivation handle. Emulate the old
+        // subset drain by waiting for this exact manager-owned epoch to end.
+        const child = ctx.agents.get(SessionId(id))
+        if (!child || realSubagents.rootOf(child) !== parent.agent) return
+        await new Promise<void>(resolve => {
+          const off = ctx.on('subagent/end', info => {
+            if (info.id === id) { off(); resolve() }
+          }, { global: true })
+          child.cancel({ kind: 'parent' })
+        })
+      }))
     },
     prompt: realSubagents.prompt.bind(realSubagents),
   }
-  const bridgeContext = legacy ? new Proxy(ctx, { get: (target, key, receiver) => key === 'subagents' ? legacyFacade : Reflect.get(target, key, receiver) }) : ctx
+  const archiveSession = vi.fn(async (_id: string) => {})
+  const bridgeContext = new Proxy(ctx, { get: (target, key, receiver) => {
+    if (key === 'subagents' && legacy) return legacyFacade
+    if (key === 'get') return (name: string) => name === 'workspaces' ? { archiveSession } : target.get(name)
+    return Reflect.get(target, key, receiver)
+  } })
   bridge = new HarnessConversationBridge(bridgeContext, deps)
   worker.harnessConversation = await bridge.ensure(parent.agent, worker)
   const source = ctx.agents.get(SessionId(worker.harnessConversation.sessionId))!
@@ -122,8 +141,22 @@ it.each([false, true])('模拟 CLI：seeds a real same-parent child and cleans u
   const inherited = await bridge.forkHistory(forked, '', new AbortController().signal)
   expect(inherited.runId).toBe(history.runId)
   await branch.rollback()
+  expect(archiveSession).toHaveBeenCalledWith(branch.binding.sessionId)
   expect(records.some((record) => record.workerId === forked.id)).toBe(false)
   expect(ctx.agents.get(SessionId(branch.binding.sessionId))).toBeUndefined()
+  // Simulate a failure after the seed was persisted but before cold admission.
+  const rejected = { ...forked, id: randomUUID(), agentName: 'rejected-fork' }
+  delete rejected.harnessConversation
+  workers.set(rejected.id, rejected)
+  deps.acceptedName = () => { throw new Error('synthetic registration failure') }
+  await expect(bridge.createFork(parent.agent, rejected, history, new AbortController().signal))
+    .rejects.toThrow('synthetic registration failure')
+  expect(archiveSession).toHaveBeenCalledTimes(2)
+  const rejectedId = archiveSession.mock.calls[1]![0]
+  expect(rejectedId).not.toBe(branch.binding.sessionId)
+  expect(ctx.agents.get(SessionId(rejectedId))).toBeUndefined()
+  expect(bridge.lookup(rejectedId)).toBeUndefined()
+  expect(records.some((record) => record.workerId === rejected.id)).toBe(false)
   expect(source.session.snapshotEvents()).toEqual(sourceEvents)
   expect(run).not.toHaveBeenCalled()
 })

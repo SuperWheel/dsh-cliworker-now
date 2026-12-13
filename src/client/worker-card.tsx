@@ -39,7 +39,7 @@ export function WorkerCard({
 }) {
   useT()
   const [menu, setMenu] = useState(false)
-  const point = useRef<{ x: number; y: number }>()
+  const point = useRef<{ x: number; y: number }>(undefined)
   const card = useRef<HTMLDivElement>(null)
   const openButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {

@@ -8,9 +8,9 @@ import { type MessageId, ToolCallId } from '@deepseek-ai/dsh-llm'
 import { createScope } from '@deepseek-ai/dsh-scope'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SubagentDescendantListEntry, SubagentRuntime } from '@deepseek-ai/dsh-subagent'
-import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
-import { defineTool, ToolRuntime } from '@deepseek-ai/dsh-tools'
-import { ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline'
+import { defineTool } from '@deepseek-ai/dsh-tools'
+import { mountNativeTools } from './fixtures/harness-native-tools.ts'
+import { ToolExecutionPipeline, ToolStep } from '@deepseek-ai/dsh-tools/pipeline'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AgentNameOverrides, PendingAgentNames } from '../src/host/agent-name-overrides.ts'
 import { AgentNameResolutionError, registerAgentNameTools } from '../src/host/agent-name-tools.ts'
@@ -45,8 +45,7 @@ function member(id: string, path: string, parentId = 'root'): SubagentDescendant
 async function fixture(options: { scopedControl?: boolean } = {}) {
   const ctx = new Context()
   cleanups.push(() => ctx.fiber.dispose())
-  await ctx.plugin(SystemPrompt, { includeHarnessIdentity: false })
-  await ctx.plugin(ToolRuntime)
+  await mountNativeTools(ctx)
   const root = agent('root'),
     caller = agent('caller'),
     other = agent('other-root')
@@ -57,6 +56,7 @@ async function fixture(options: { scopedControl?: boolean } = {}) {
     member('leaf', 'agent-1/check', 'child'),
   ]
   const service = {
+    capacityOf: () => ({ running: 0, limit: 8 }),
     rootOf: vi.fn((sender: Agent) => (sender === caller ? root : sender)),
     listDescendants: vi.fn<SubagentRuntime['listDescendants']>(async (parent) =>
       parent === root.id ? rows : [],
@@ -107,13 +107,18 @@ async function fixture(options: { scopedControl?: boolean } = {}) {
     log: vi.fn(),
   }
   const off = registerAgentNameTools(ctx, deps)
-  const pipeline = new ToolExecutionPipeline(ctx)
+  const pipeline = new ToolExecutionPipeline(ctx, {
+    get(name, scope, step) {
+      const entry = ctx.tools.get(name, scope)
+      return entry && (!step || step.declares(entry)) ? entry : undefined
+    },
+  })
   const call = async (
     name: string,
     args: unknown,
     sender = root,
     signal = new AbortController().signal,
-    toolSet?: Awaited<ReturnType<typeof ctx.tools.resolve>>,
+    toolStep?: ToolStep,
   ) => {
     const prepared = await pipeline.prepare({
       callId: ToolCallId('模拟调用'),
@@ -121,7 +126,7 @@ async function fixture(options: { scopedControl?: boolean } = {}) {
       arguments: args,
       agent: sender,
       signal,
-      ...(toolSet ? { toolSet } : {}),
+      ...(toolStep ? { toolStep } : {}),
     })
     const outcome = prepared.kind === 'dispatch' ? await pipeline.dispatch(prepared.exec) : prepared
     return pipeline.complete(prepared.exec, outcome)
@@ -178,20 +183,17 @@ describe('模拟子 Agent 创建与名称工具', () => {
     expect(f.deps.log).not.toHaveBeenCalled()
   })
 
-  it('模拟：控制工具只注册在调用者作用域、调用带本步 toolSet 时，现名仍由插件送达', async () => {
+  it('模拟：控制工具只注册在调用者作用域、调用带本步 toolStep 时，现名仍由插件送达', async () => {
     const f = await fixture({ scopedControl: true })
     expect(f.ctx.tools.get('send_message')).toBeUndefined()
     const signal = new AbortController().signal
-    const toolSet = await f.ctx.tools.resolve({ agent: f.caller, signal } as Parameters<
-      typeof f.ctx.tools.resolve
-    >[0])
-    cleanups.push(() => toolSet.dispose())
+    const toolStep = ToolStep.capture(f.ctx.tools, f.caller)
     const result = await f.call(
       'send_message',
       { agent: 'audit', message: '模拟正文' },
       f.caller,
       signal,
-      toolSet,
+      toolStep,
     )
     expect(result).toMatchObject({ isError: false, value: { messageId: 'simulated-message' } })
     expect(f.service.resolveName).not.toHaveBeenCalled()
@@ -324,12 +326,14 @@ describe('模拟子 Agent 创建与名称工具', () => {
       { name: 'agent-10', status: 'inactive', description: 'agent-1 描述' },
       { name: 'agent-1/bad', status: 'unavailable' },
     ]
-    expect(result).toMatchObject({ isError: false, value: expected })
+    expect(result).toMatchObject({ isError: false, value: { running: 0, limit: 8, agents: expected } })
     expect(result.content[0]).toEqual({
       type: 'text',
-      text: expected
-        .map((row) => `${row.name} [${row.status}]${row.description ? ' — ' + row.description : ''}`)
-        .join('\n'),
+      text:
+        'Subagent capacity: running=0, limit=8\n' +
+        expected
+          .map((row) => `${row.name} [${row.status}]${row.description ? ' — ' + row.description : ''}`)
+          .join('\n'),
     })
     f.service.listDescendants.mockRejectedValueOnce(new Error('agent-1 目录错误'))
     expect(await f.call('list_agents', {})).toMatchObject({
@@ -345,7 +349,7 @@ describe('模拟子 Agent 创建与名称工具', () => {
     await f.call('send_message', { agent: 'audit', message: 'x' })
     expect(f.service.resolveName.mock.lastCall?.[1]).toBe('audit')
     expect(await f.call('list_agents', {})).toMatchObject({
-      value: expect.arrayContaining([expect.objectContaining({ name: 'agent-1' })]),
+      value: { agents: expect.arrayContaining([expect.objectContaining({ name: 'agent-1' })]) },
     })
     expect(f.deps.subagents).not.toHaveBeenCalled()
     const off = registerAgentNameTools(f.ctx, f.deps)

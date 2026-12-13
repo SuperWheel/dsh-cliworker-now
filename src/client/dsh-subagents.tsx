@@ -49,7 +49,7 @@ export function DshSubagentCard({
 }) {
   useT()
   const [menu, setMenu] = useState(false)
-  const point = useRef<{ x: number; y: number }>()
+  const point = useRef<{ x: number; y: number }>(undefined)
   const card = useRef<HTMLDivElement>(null)
   const openButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -176,7 +176,7 @@ export function DshNativeComposer({
 }) {
   useT()
   const { child, api } = context
-  const request = useRef<AbortController>()
+  const request = useRef<AbortController>(undefined)
   const [error, setError] = useState('')
   const [stopping, setStopping] = useState(false)
   useEffect(() => () => request.current?.abort(), [child.id])

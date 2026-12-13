@@ -82,8 +82,8 @@ export function CliDownloadSourceSection({ api, sessionId }: { api: API; session
   const inputId = useId()
   const customHintId = useId()
   const input = useRef<HTMLInputElement>(null)
-  const request = useRef<AbortController>()
-  const testRequest = useRef<AbortController>()
+  const request = useRef<AbortController>(undefined)
+  const testRequest = useRef<AbortController>(undefined)
   const settingsRef = useRef(settings)
   settingsRef.current = settings
 
