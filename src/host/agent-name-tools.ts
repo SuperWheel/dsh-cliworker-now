@@ -1,11 +1,13 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
+import type { Scope } from '@deepseek-ai/dsh-scope'
 import type { SubagentRuntime } from '@deepseek-ai/dsh-subagent'
 import {
   validateJsonSchemaValue,
   type ToolDefinition,
   type ToolExecution,
   type ToolExecutionResult,
+  type ToolRegistry,
 } from '@deepseek-ai/dsh-tools'
 import { agentNameKey, DSH_ROOT_AGENT_NAME } from '../shared/agent-names.ts'
 import type { AgentNameOverrides, PendingAgentNames } from './agent-name-overrides.ts'
@@ -65,12 +67,32 @@ async function aliasTarget(
 }
 
 export function registerAgentNameTools(ctx: Context, deps: AgentNameToolDependencies): () => void {
-  // A restriction or replacement during approval invalidates the captured binding.
-  // Let the SDK re-resolve such calls in its own dispatcher before any side effect.
-  let bindings = new WeakMap<ToolExecution, ToolDefinition>()
-  const offChange = ctx.on('tools/change', () => {
-    bindings = new WeakMap()
-  })
+  // PTC's root exposes only the program. A native registry in a private scope
+  // gets the same live registrations, including the viewing Agent's restrictions
+  // and overrides, without changing any Agent's root or dispatching a call.
+  const bindings = new WeakMap<ToolExecution, ToolDefinition>()
+  let view: { registry: ToolRegistry; scope: Scope } | undefined
+  let disposed = false
+
+  async function ensureView() {
+    if (view || !ctx.get('tools')?.setRoot) return
+    // Older hosts do not export the pipeline subpath.
+    const [{ NativeToolRegistry }, { createScope }] = await Promise.all([
+      import('@deepseek-ai/dsh-tools/pipeline'),
+      import('@deepseek-ai/dsh-scope'),
+    ])
+    if (disposed || view) return
+    const registry = new NativeToolRegistry()
+    const scope = createScope(ctx, {})
+    try {
+      const tools = scope.ctx.get('tools')
+      if (!tools) return
+      tools.setRoot(registry)
+      view = { registry, scope }
+    } finally {
+      if (!view) await scope.dispose()
+    }
+  }
 
   function admitted(exec: ToolExecution) {
     const { agent, definition, name, parent, schema, toolStep } = exec
@@ -78,14 +100,30 @@ export function registerAgentNameTools(ctx: Context, deps: AgentNameToolDependen
     // PTC resolves the caller's binding against its pinned step before policy.
     // The root lookup and step.declares() cover direct entries only.
     if (parent)
-      return schema?.name === name && exec.rootCallId !== exec.callId && bindings.get(exec) === definition
+      return (
+        schema?.name === name &&
+        exec.rootCallId !== exec.callId &&
+        bindings.get(exec) === definition &&
+        view?.registry.get(name, agent) === definition
+      )
     return definition === ctx.get('tools')?.get(name, agent) && (!toolStep || toolStep.declares(definition))
   }
 
   const offCapture = ctx.on(
     'tools/pre-execute',
-    (exec, next) => {
-      if (exec.parent && exec.definition) bindings.set(exec, exec.definition)
+    async (exec, next) => {
+      if (
+        exec.parent &&
+        exec.definition &&
+        ['send_message', 'interrupt_agent', 'list_agents'].includes(exec.name)
+      ) {
+        bindings.set(exec, exec.definition)
+        try {
+          await ensureView()
+        } catch {
+          deps.log('无法核验子 Agent 工具绑定，交由 DSH 处理')
+        }
+      }
       return next()
     },
     { prepend: true },
@@ -222,6 +260,9 @@ export function registerAgentNameTools(ctx: Context, deps: AgentNameToolDependen
     offExecute()
     offPre()
     offCapture()
-    offChange()
+    disposed = true
+    const current = view
+    view = undefined
+    return current?.scope.rawDispose()
   }
 }

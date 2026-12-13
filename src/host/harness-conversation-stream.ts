@@ -80,6 +80,7 @@ export class HarnessConversationStream {
   private readonly abort: () => void
   private readonly settledResponses = new Set<string>()
   private observedTools?: HarnessObservedTools
+  private passiveTail?: TimelineItem[]
 
   constructor(
     readonly record: HarnessConversationRecord,
@@ -276,6 +277,9 @@ export class HarnessConversationStream {
       for (let index = this.row; rows[index]?.response?.id === responseId; index++) group.push(rows[index]!)
       count = group.length
       complete = group.some((row) => row.response?.complete)
+      if (group.some((row) => row.kind === 'tool')) passive ??= needsPassiveReceipts(agent)
+      if (passive) group.sort((a, b) => a.response!.index - b.response!.index)
+      let afterPassiveTool = false
       for (const row of group) {
         const identity = row.response!
         if (identity.usage) {
@@ -284,7 +288,7 @@ export class HarnessConversationStream {
           usage = identity.usage
         }
         if (row.kind === 'tool') {
-          passive ??= needsPassiveReceipts(agent)
+          if (passive) afterPassiveTool = true
           const observedId = row.toolCall?.callId,
             name = row.toolCall?.name
           if (
@@ -367,6 +371,13 @@ export class HarnessConversationStream {
           blocks.set(identity.blockId, block)
         }
         if (block.index !== identity.index || block.kind !== kind) throw new Error('CLI 响应块身份发生变化')
+        // A later narrative belongs after the preceding receipts, including
+        // when several tool groups alternate with text in a single response.
+        if (afterPassiveTool) {
+          if (block.started) throw new Error('CLI 响应块顺序发生冲突')
+          if (complete && textOf(row)) passiveRows.push(row)
+          continue
+        }
         // Snapshot-based public reasoning can be withdrawn until finalized.
         const text = kind === 'reasoning' && !complete && !terminalTool(row.state) && !this.appendOnlyReasoning() ? '' : textOf(row)
         if (!text.startsWith(block.text)) throw new Error('CLI 公开正文发生不可单调覆盖，已停止原生投影')
@@ -397,18 +408,57 @@ export class HarnessConversationStream {
         yield { type: 'block-end', index: block.index, block: { type: block.kind, text: block.text } }
     if (complete && usage) yield { type: 'usage', usage }
     this.settledResponses.add(responseId)
-    if (passiveRows.length) await this.projectPassiveTools(agent, turn, step, passiveRows, signal)
     this.row += count
     if (passiveRows.length) {
-      while (!this.rows()[this.row] && !this.outcome && !this.issue) await this.changed(signal)
+      // AgentLoop commits streamed blocks only after this iterator ends. Let it
+      // persist the prefix first, then append receipts before the next response.
+      this.passiveTail = passiveRows
+      if ([...blocks.values()].some((block) => block.started)) {
+        this.continuation(agent)
+        yield { type: 'finish', reason: { kind: 'stop' } }
+        return
+      }
+      yield* this.projectPassiveTail(agent, turn, step, signal)
     }
     if (tools.size) {
       yield { type: 'finish', reason: { kind: 'tool-calls' } }
       return
     }
+    yield* this.finishResponse(agent)
+  }
+
+  private async *projectPassiveTail(
+    agent: Agent,
+    turn: number,
+    step: number,
+    signal: AbortSignal,
+  ): AsyncGenerator<StreamChunk, boolean> {
+    signal.throwIfAborted()
+    const rows = this.passiveTail!
+    let cursor = 0
+    while (rows[cursor]?.kind === 'tool') cursor++
+    await this.projectPassiveTools(agent, turn, step, rows.slice(0, cursor), signal)
+    const hasNarrative = cursor < rows.length
+    while (cursor < rows.length && rows[cursor]!.kind !== 'tool') {
+      const row = rows[cursor++]!
+      const index = row.response!.index
+      const type = row.kind === 'reasoning' ? 'reasoning' : 'text'
+      const text = textOf(row)
+      yield { type: 'block-start', index, blockType: type }
+      yield { type: type === 'reasoning' ? 'reasoning-delta' : 'text-delta', index, text }
+      yield { type: 'block-end', index, block: { type, text } }
+    }
+    this.passiveTail = cursor < rows.length ? rows.slice(cursor) : undefined
+    if (!this.passiveTail) {
+      while (!this.rows()[this.row] && !this.outcome && !this.issue) await this.changed(signal)
+    }
+    return hasNarrative
+  }
+
+  private async *finishResponse(agent: Agent): AsyncGenerator<StreamChunk> {
     if (this.outcome || this.issue) await this.nativeInputs?.settled()
     const rows = this.rows()
-    if (rows[this.row] || !this.outcome || !endsNormally(this.outcome) || this.issue) {
+    if (this.passiveTail || rows[this.row] || !this.outcome || !endsNormally(this.outcome) || this.issue) {
       this.continuation(agent)
       yield { type: 'finish', reason: { kind: 'stop' } }
     } else {
@@ -527,6 +577,15 @@ export class HarnessConversationStream {
     this.active = true
     let natural = false
     try {
+      if (this.passiveTail) {
+        const hasNarrative = yield* this.projectPassiveTail(agent, turn, step, signal)
+        // A tools-only tail can share the next step with the next response.
+        if (hasNarrative) {
+          yield* this.finishResponse(agent)
+          natural = true
+          return
+        }
+      }
       let rows = this.rows()
       while (!rows[this.row]) {
         if (this.outcome || this.issue) {
