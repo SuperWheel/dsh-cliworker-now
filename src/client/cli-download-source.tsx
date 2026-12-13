@@ -25,7 +25,7 @@ export const cliUpdateSettingsStyles = `
 .cwn-download-source[data-supported=false] .cwn-setting-row-text>span:first-child{color:var(--dsw-alias-label-caption)}
 .cwn-download-source-custom{display:flex;flex-direction:column;gap:var(--cwn-settings-action-gap);padding-bottom:var(--cwn-settings-row-padding);min-width:0}
 .cwn-download-source-label{font-size:var(--cwn-settings-description-size);line-height:var(--cwn-settings-description-line);color:var(--dsw-alias-label-secondary)}
-.cwn-download-source-input{width:100%;min-width:0;height:var(--cwn-settings-control-height);border-radius:12px;padding:0 12px}
+.cwn-control-input.cwn-download-source-input{width:100%;min-width:0;height:var(--cwn-settings-control-height);border-radius:12px;padding:0 12px}
 .cwn-download-source-hint{margin:0;font-size:var(--cwn-settings-description-size);line-height:var(--cwn-settings-description-line);color:var(--dsw-alias-label-tertiary);overflow-wrap:anywhere}
 .cwn-download-source-hint[data-problem=true],.cwn-download-source-result[data-state=failed]{color:var(--dsw-alias-state-error-primary)}
 .cwn-download-source-actions{display:flex;align-items:center;justify-content:space-between;gap:var(--cwn-settings-action-gap);flex-wrap:wrap}
