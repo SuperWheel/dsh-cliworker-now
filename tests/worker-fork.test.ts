@@ -104,6 +104,21 @@ describe('模拟：分支事务', () => {
     expect(vi.mocked(f.deps.child).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(f.deps.publish).mock.invocationCallOrder[0]!)
     expect(f.nativeRollback).not.toHaveBeenCalled()
   })
+  it('reports a confirmed child bootstrap failure without rolling back the admitted Worker', async () => {
+    const f = fixture(), failure = new Error('模拟初始化失败')
+    vi.mocked(f.deps.child).mockResolvedValueOnce({ binding: { ...f.worker.harnessConversation!, sessionId: '分支子会话' },
+      commit: f.commit, rollback: f.childRollback, initializationError: failure })
+    const error = await forkWorkerConversation(f.deps, '', signal()).catch((caught: Error) => caught)
+    expect(error).toBeInstanceOf(Error)
+    expect(error.message).toContain('codex-fork-1')
+    expect(error.message).toContain('模拟初始化失败')
+    expect(error.cause).toBe(failure)
+    expect(f.commit).toHaveBeenCalledOnce()
+    expect(f.deps.changed).toHaveBeenCalledOnce()
+    expect(f.childRollback).not.toHaveBeenCalled()
+    expect(f.deps.remove).not.toHaveBeenCalled()
+    expect(f.nativeRollback).not.toHaveBeenCalled()
+  })
   it('names are unique within their parent, including archived names and aliases', () => {
     const f = fixture()
     expect(forkWorkerName(f.worker, [f.worker, { ...f.worker, agentName: 'codex-fork-1', archivedAt: '旧' },

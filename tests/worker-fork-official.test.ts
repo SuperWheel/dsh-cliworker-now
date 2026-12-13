@@ -308,6 +308,7 @@ it('模拟 CLI：reports a confirmed request failure on the admitted child witho
   const remove = vi.fn()
   const rollback = vi.fn(async () => {})
   let child!: Awaited<ReturnType<typeof f.create>>
+  let stagedId = ''
   const ends: string[] = []
   f.ctx.on(
     'subagent/end',
@@ -324,7 +325,7 @@ it('模拟 CLI：reports a confirmed request failure on the admitted child witho
     },
     { global: true },
   )
-  const result = await forkWorkerConversation(
+  const failure = await forkWorkerConversation(
     {
       worker: f.worker,
       workers: () => [f.worker],
@@ -343,6 +344,7 @@ it('模拟 CLI：reports a confirmed request failure on the admitted child witho
         }),
       native: async () => ({ conversationId: '模拟原生分支', rollback }),
       stage: (worker) => {
+        stagedId = worker.id
         f.workers.set(worker.id, worker)
       },
       child: async (worker, history) => {
@@ -355,7 +357,14 @@ it('模拟 CLI：reports a confirmed request failure on the admitted child witho
     },
     '',
     f.signal,
+  ).then(
+    () => undefined,
+    (error: Error) => error,
   )
+  // The admitted Worker stays, but the caller is told its bootstrap failed.
+  expect(failure?.message).toContain('原生子会话初始化失败')
+  expect(failure?.cause).toBe(child.initializationError)
+  const result = { workerId: stagedId, childSessionId: child.binding.sessionId }
   expect(ends).toEqual(['error'])
   expect(remove).not.toHaveBeenCalled()
   expect(rollback).not.toHaveBeenCalled()
