@@ -511,8 +511,8 @@ export function registerConversationBridge(host: ServiceContext) {
       try {
         // The real child scope owns its tool/MCP catalog. Refresh for every
         // bridge operation so an old grant cannot outlive a policy change.
-        const tools = () => {
-          const schemas = child.ctx.tools.getAll(child).map((tool) => projectToolSchema(tool, false))
+        const tools = async () => {
+          const schemas = (await executor.getAll(child)).map((tool) => projectToolSchema(tool, false))
           return schemas.map((tool) => ({
             name: tool.name,
             description: tool.description,

@@ -1,5 +1,8 @@
 import { hostServiceFixture } from './fixtures/host-service.ts'
 import { mountNativeTools } from './fixtures/harness-native-tools.ts'
+import { realpathSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { agentEvents, assembleContextFor, type Agent } from '@deepseek-ai/dsh-agent'
@@ -733,6 +736,44 @@ describe('native DSH dispatch from this human step', () => {
     await scope.ctx.inject(['tools'], (ctx) => ctx.tools.restrict({ deny: ['subagent'] }))
     expect((await f.request([user('调用 dsh 帮我总结 README')])).text).toContain('没有原生子 Agent 工具 subagent')
     expect(f.launch).not.toHaveBeenCalled()
+  })
+
+  it('routes mixed and external requests through live PTC bindings and honors scoped denials', async () => {
+    const f = await fixture()
+    f.exposeSubagent()
+    const runtime = createRequire(
+      realpathSync(new URL('../node_modules/@deepseek-ai/dsh/package.json', import.meta.url)),
+    )
+    const { PtcToolRegistry } = await import(
+      pathToFileURL(runtime.resolve('@deepseek-ai/dsh-tool-registry-ptc')).href
+    )
+    const scope = createScope(f.ctx, f.agent)
+    cleanup.push(() => scope.dispose())
+    const root = new PtcToolRegistry(f.ctx, {
+      name: 'run_code',
+      runtime: { language: 'typescript', run: vi.fn() },
+    })
+    await scope.ctx.inject(['tools'], (ctx) => ctx.tools.setRoot(root))
+    expect(f.ctx.tools.getAll(f.agent).map((tool) => tool.name)).toEqual(['run_code'])
+    expect(root.bindings(f.agent).map((tool: { name: string }) => tool.name)).toEqual(
+      expect.arrayContaining(['subagent', 'cliworker_start']),
+    )
+    const mixed = () => f.request([user('调用 dsh 和 codex 分别审查这个模块')])
+    const both = await mixed()
+    expect.soft(both.text).toContain('直接调用 DSH 原生工具 subagent')
+    expect.soft(both.text).toContain('必须显式传入 cli="codex"')
+    expect.soft(both.text).not.toMatch(/没有原生子 Agent 工具|看不到 CLI Worker 的派遣入口/)
+    expect
+      .soft((await f.request([user('调用 codex 审查这个模块')])).text)
+      .toContain('必须显式传入 cli="codex"')
+
+    await scope.ctx.inject(['tools'], (ctx) => ctx.tools.restrict({ deny: ['subagent'] }))
+    const restricted = await mixed()
+    expect(restricted.text).toContain('没有原生子 Agent 工具')
+    expect.soft(restricted.text).toContain('必须显式传入 cli="codex"')
+    await scope.ctx.inject(['tools'], (ctx) => ctx.tools.restrict({ deny: ['cliworker_start'] }))
+    expect((await mixed()).text).toContain('看不到 CLI Worker 的派遣入口')
+    expect(f.ctx.tools.getAll(f.agent).map((tool) => tool.name)).toEqual(['run_code'])
   })
 
   it('routes DSH and Codex tasks separately and keeps Codex selection, also when one entry is missing', async () => {

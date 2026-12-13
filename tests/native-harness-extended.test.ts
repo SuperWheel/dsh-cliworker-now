@@ -30,7 +30,7 @@ afterEach(async () => { await Promise.all(directories.splice(0).map(path => rm(p
 // The upstream MCP tool and Agent identities are synthetic; no external server,
 // CLI, account, or model is called.
 const runtimeRequire = createRequire(realpathSync(new URL('../node_modules/@deepseek-ai/dsh/package.json', import.meta.url)))
-async function registryBridge() {
+async function registryBridge(ptc = false) {
   const { createMcpToolDefinition } = await import(pathToFileURL(runtimeRequire.resolve('@deepseek-ai/dsh-mcp-client')).href)
   const ctx = new Context()
   await mountNativeTools(ctx)
@@ -39,11 +39,19 @@ async function registryBridge() {
   let parentContext!: Context, childContext!: Context
   await parentScope.ctx.inject(['tools'], inner => { parentContext = inner })
   await childScope.ctx.inject(['tools'], inner => { childContext = inner })
-  // A child-owned root already exists. The bridge must retain it, including
-  // its visibility restrictions, while using the policy pipeline for calls.
-  const selectedRoot = new NativeToolRegistry()
+  // The child selects a native root or inherits PTC from its parent.
+  const { PtcToolRegistry } = await import(
+    pathToFileURL(runtimeRequire.resolve('@deepseek-ai/dsh-tool-registry-ptc')).href
+  )
+  const selectedRoot = ptc
+    ? new PtcToolRegistry(parentContext, {
+        name: 'run_code',
+        runtime: { language: 'typescript', run: vi.fn() },
+      })
+    : new NativeToolRegistry()
   const lookup = vi.spyOn(selectedRoot, 'get')
-  childContext.tools.setRoot(selectedRoot)
+  const owner = ptc ? parentContext : childContext
+  owner.tools.setRoot(selectedRoot)
   const binding = { parentSessionId: parent.id, harnessSessionId: child.id, workerId: 'synthetic-worker', runId: 'synthetic-run', cli: 'codex' }
   const register = (name: string, call: (args: Record<string, unknown>, exec: { signal: AbortSignal }) => Promise<unknown>) =>
     ctx.tools.register(createMcpToolDefinition(ctx, { name, rawName: 'synthetic-tool', description: '模拟 MCP 工具', inputSchema: { type: 'object' }, call }))
@@ -52,8 +60,8 @@ async function registryBridge() {
     callId: ToolCallId(`cliworker:${call.callId}`), name: call.name, arguments: call.arguments, agent: child, signal: call.signal,
   })))
   const target = await createNativeHarnessTools({ binding, executionReady: true, authorize: () => {}, execute,
-    tools: () => {
-      const schemas = childContext.tools.getAll(child).map(tool => projectToolSchema(tool, false))
+    tools: async () => {
+      const schemas = (await executor.getAll(child)).map((tool) => projectToolSchema(tool, false))
       return schemas.map(tool => ({ name: tool.name, description: tool.description, inputSchema: tool.parameters, execution: classifyHarnessTool(tool.name, schemas) }))
     },
   })
@@ -67,8 +75,8 @@ async function registryBridge() {
   } }
 }
 
-it('routes registered MCP tools through real inherited visibility and pre-execution policy, with live revocation (synthetic)', async () => {
-  const target = await registryBridge()
+it.each([false, true])('checks MCP scope, policy and revocation (synthetic, PTC=%s)', async (ptc) => {
+  const target = await registryBridge(ptc)
   try {
     const name = 'mcp__synthetic__lookup', hidden = 'mcp__synthetic__private'
     const body = vi.fn(async () => ({ content: [{ type: 'text', text: 'upstream public result' }] }))
@@ -96,11 +104,12 @@ it('routes registered MCP tools through real inherited visibility and pre-execut
     expect((await target.rpc('tools/list', {}, 5)).result.tools).toEqual([])
     for (const id of [4, 6]) expect((await target.rpc('tools/call', { name }, id)).error).toContain('授权目录')
     expect(body).toHaveBeenCalledOnce()
-    expect(target.lookup).toHaveBeenCalledWith(name, target.child)
+    const entry = ptc ? 'run_code' : name
+    expect(target.lookup).toHaveBeenCalledWith(entry, target.child)
     target.executor.dispose()
     target.lookup.mockClear()
-    target.childContext.tools.get(name, target.child)
-    expect(target.lookup).toHaveBeenCalledWith(name, target.child)
+    target.childContext.tools.get(entry, target.child)
+    expect(target.lookup).toHaveBeenCalledWith(entry, target.child)
   } finally { await target.close() }
 })
 
