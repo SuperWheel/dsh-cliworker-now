@@ -1,9 +1,9 @@
 /**
- * Recover the Harness page after a hot plugin switch crashed its React root.
+ * Protect the Harness page during a hot plugin switch and recover a crashed root.
  *
  * Enabling or disabling this plugin swaps the stock session/conversation/
  * subagent/chat UI for the bundled copies (or back). The Harness client
- * removes the old modules before it imports the new ones, so for a moment no
+ * tears down the old revision before importing its replacement, so for a moment no
  * `session` scope adapter is installed; the root renderer wraps the whole page
  * in `ScopeProvider scope="session-maybe"`, throws `SlotAssemblyError`, and
  * every error boundary rethrows that error by design. React then empties
@@ -38,6 +38,22 @@ const POLL_MS = 250
 const SETTLE_MS = 500
 
 type RootElement = { childElementCount: number }
+type RecoveryClock = Pick<RootRecoveryEnv, 'now' | 'setTimeout' | 'clearTimeout'>
+
+interface ClientGraph {
+  version?: string
+  manifest?: { modules?: readonly { id: string; rev: string }[] }
+  entries?: {
+    state: {
+      getSnapshot: () => { syncing: boolean; failures: readonly unknown[] }
+      subscribe?: (listener: () => void) => () => void
+    }
+  }
+}
+
+function sessionRevision(modules: ClientGraph | undefined) {
+  return modules?.manifest?.modules?.find((row) => row.id === '@deepseek-ai/dsh-client-ui-session')?.rev
+}
 
 type RemountDecision = 'waiting' | 'unavailable' | 'stopped' | { restart: () => Promise<void> }
 // Shared by activation/disposal watches. Also guards attempts when storage is denied.
@@ -48,26 +64,32 @@ const remountAttempts = new WeakMap<RootElement, { at: number; pending: boolean;
 
 /**
  * 只重启 DSH 自己拥有的 web mount fiber，不直接调用 uiRenderer.mount。
- * 依据 0.2.2-rc.1：web/src/mount.ts 的根级 inject + effect，以及 Cordis
+ * 依据 0.3.0-rc.1：web/src/mount.ts 的根级 inject + effect，以及 Cordis
  * Fiber.getEffects()/restart() 的公开接口。restart 等旧 disposer 完成才重挂；
  * 不改服务、配置、私有 effects 或 React 内部对象。标签/结构不匹配即回退。
  * 保存的是应用 root context，停用本插件后仍可使用；不在已销毁的插件上注册资源。
  */
-export function hostRootRemount(ctx: Context): () => RemountDecision {
+export function hostRootRemount(ctx: Context) {
   const root = ctx[Context.root]
-  return () => {
+  const graph = () => root?.get('modules') as ClientGraph | undefined
+  const installed = sessionRevision(graph())
+  return (beforeSwap?: RecoveryClock): RemountDecision => {
     // FiberState.ACTIVE = 2；避免运行时导入 const enum 或额外 Cordis 副本。
     if (!root || root.fiber.state !== 2) return 'stopped'
-    const modules = root.get('modules') as
-      | {
-          version?: string
-          entries?: { state?: { getSnapshot: () => { syncing: boolean; failures: readonly unknown[] } } }
-        }
-      | undefined
+    const modules = graph()
     if (modules?.version !== 'client' || !modules.entries?.state) return 'unavailable'
-    const state = modules.entries.state.getSnapshot()
-    if (state.syncing) return 'waiting'
-    if (state.failures.length) return 'unavailable'
+    const { state } = modules.entries
+    const snapshot = state.getSnapshot()
+    if (beforeSwap) {
+      if (
+        !snapshot.syncing ||
+        !installed ||
+        !modules.manifest?.modules ||
+        installed === sessionRevision(modules)
+      )
+        return 'unavailable'
+    } else if (snapshot.syncing) return 'waiting'
+    if (snapshot.failures.length) return 'unavailable'
     if (!root.get('uiRenderer')) return 'unavailable'
     const candidates = [...root.registry.values()]
       .flatMap((runtime) => [...runtime.fibers])
@@ -84,8 +106,47 @@ export function hostRootRemount(ctx: Context): () => RemountDecision {
     if (fiber.uid === null || fiber.state !== 2 || fiber.provisions.size) return 'unavailable'
     const effects = fiber.getEffects()
     if (effects.length !== 1 || effects[0]!.label !== 'web boot: application mount') return 'unavailable'
-    return { restart: () => fiber.restart() }
+    // Cordis 4.2 runs sibling effect disposers concurrently and joins them
+    // before reactivation. Only the web mount waits, never the Loader entry
+    // whose disposal ClientEntries.reconcile must finish to install ui-session.
+    const subscribe = state.subscribe
+    if (!beforeSwap) return { restart: () => fiber.restart() }
+    if (!subscribe) return 'unavailable'
+    return {
+      restart: async () => {
+        fiber.effect(
+          () => () => waitForSession(root, state.getSnapshot, subscribe, beforeSwap),
+          'cliworker: wait for session replacement',
+        )
+        await fiber.restart()
+      },
+    }
   }
+}
+
+// A disable may publish two graphs. The first has neither session module,
+// even once syncing is false. Only an active uiSession guarantees that its
+// adapter has been installed. Stop waiting on application shutdown as well.
+function waitForSession(
+  root: Context,
+  snapshot: () => { syncing: boolean },
+  subscribe: (listener: () => void) => () => void,
+  env: RecoveryClock,
+): Promise<void> {
+  const deadline = env.now() + DISPOSAL_WATCH_MS
+  return new Promise((resolve) => {
+    let timer: unknown
+    const check = () => {
+      if (timer !== undefined) env.clearTimeout(timer)
+      const remaining = deadline - env.now()
+      if (root.fiber.state !== 2 || remaining <= 0 || (!snapshot().syncing && root.get('uiSession'))) {
+        unsubscribe()
+        resolve()
+      } else timer = env.setTimeout(check, Math.min(POLL_MS, remaining))
+    }
+    const unsubscribe = subscribe(check)
+    check()
+  })
 }
 
 export interface RootRecoveryEnv {
@@ -93,7 +154,7 @@ export interface RootRecoveryEnv {
   storage?: Pick<Storage, 'getItem' | 'setItem'>
   reload: () => void
   /** Inspect the host-owned mount and graph; never allocate an independent React root. */
-  remount?: () => RemountDecision
+  remount?: (beforeSwap?: RecoveryClock) => RemountDecision
   /** Desktop: show the restart notice instead of reloading. */
   showNotice?: () => void
   now: () => number
@@ -157,6 +218,10 @@ export async function recoverCrashedRoot(env: RootRecoveryEnv, watch?: object): 
     const after = remountDecision(env)
     if (after === 'stopped' || after === 'waiting') return false
   }
+  return fallback(env)
+}
+
+function fallback(env: RootRecoveryEnv): boolean {
   if (env.showNotice) {
     env.warn?.(
       'CLI Worker: the Harness page went blank during a live plugin switch; DSH Desktop needs a full restart',
@@ -182,9 +247,9 @@ export async function recoverCrashedRoot(env: RootRecoveryEnv, watch?: object): 
   return true
 }
 
-function remountDecision(env: RootRecoveryEnv): RemountDecision {
+function remountDecision(env: RootRecoveryEnv, beforeSwap = false): RemountDecision {
   try {
-    return env.remount?.() ?? 'unavailable'
+    return env.remount?.(beforeSwap ? env : undefined) ?? 'unavailable'
   } catch {
     return 'unavailable'
   }
@@ -260,9 +325,8 @@ export function watchCrashedRoot(env: RootRecoveryEnv, durationMs: number): () =
  * - Live activation (root already mounted): watch briefly, since the swap that
  *   brought this client in may have crashed the page just before.
  * - Cold boot (root not mounted yet): nothing to recover.
- * - Disposal: keep a bounded watch running after this client is gone, because
- *   removing the bundled UI crashes the page the same way and the stock UI that
- *   comes back cannot recover it.
+ * - Disposal: let DSH unmount before losing the adapter and wait to remount.
+ *   When the switch or mount cannot be identified, retain the bounded watch.
  * @returns the disposer for the plugin effect.
  */
 export function installRootRecovery(env: RootRecoveryEnv | undefined): () => void {
@@ -273,6 +337,20 @@ export function installRootRecovery(env: RootRecoveryEnv | undefined): () => voi
     if (disposed) return
     disposed = true
     stop()
+    // The client depends on uiSession. Cordis releases it before the
+    // adapter, even when the dependency itself triggered this disposal.
+    const root = env.getRoot()
+    if (root && mountedRoot(root) && root.childElementCount > 0) {
+      const decision = remountDecision(env, true)
+      if (typeof decision === 'object') {
+        const check = () => {
+          if (env.getRoot() === root && !root.childElementCount && remountDecision(env) !== 'stopped')
+            fallback(env)
+        }
+        void decision.restart().then(check, check)
+        return
+      }
+    }
     // Deliberately outlives this effect; it is bounded and stops on its own.
     watchCrashedRoot(env, DISPOSAL_WATCH_MS)
   }

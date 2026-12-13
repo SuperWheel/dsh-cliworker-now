@@ -223,7 +223,7 @@ describe('hot-switch blank page recovery (simulated page)', () => {
   })
 })
 
-// Simulated DSH graph and React container, with real Cordis 4.1 lifecycle.
+// Simulated DSH graph and React container, with real Cordis lifecycle.
 // The renderer models ownership: mounting an occupied container is an error;
 // only the disposer returned to the web mount effect may release it.
 async function hostFixture() {
@@ -231,7 +231,17 @@ async function hostFixture() {
   const element = unmounted()
   const page = fakeEnv(element)
   const graph = { syncing: false, failures: [] as unknown[] }
-  ctx.provide('modules', { version: 'client', entries: { state: { getSnapshot: () => graph } } })
+  const session = { id: '@deepseek-ai/dsh-client-ui-session', rev: 'bundled' }
+  const listeners = new Set<() => void>()
+  const state = {
+    getSnapshot: () => graph,
+    subscribe(listener: () => void) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+  }
+  const manifest = { modules: [session] }
+  ctx.provide('modules', { version: 'client', manifest, entries: { state } })
   const events: string[] = []
   let liveRoots = 0
   let sequence = 0
@@ -275,6 +285,9 @@ async function hostFixture() {
     page,
     element,
     graph,
+    session,
+    manifest,
+    listeners,
     mount,
     owner,
     plugin,
@@ -290,6 +303,119 @@ async function hostFixture() {
 }
 
 describe('host-owned in-place recovery (simulated DSH and React, real Cordis lifecycle)', () => {
+  it.each(['missing', 'replacement'])(
+    'protects session-maybe across a simulated disable (%s)',
+    async (mode) => {
+      const f = await hostFixture()
+      try {
+        const errors: string[] = []
+        // Simulated ScopeProvider subscribes for the entire lifetime of the application root.
+        const bundled = await f.ctx.plugin((scope) => {
+          scope.provide('uiSession', {})
+          scope.effect(() => () => {
+            f.events.push('remove adapter')
+            if (f.live()) errors.push("scope 'session-maybe' rendered without an installed adapter")
+          })
+        })
+        const client = await f.ctx.inject(['uiSession'], (scope) => {
+          f.page.env.remount = hostRootRemount(scope)
+          scope.effect(() => installRootRecovery(f.page.env))
+        })
+        f.graph.syncing = true
+        if (mode === 'missing') f.manifest.modules = []
+        else f.session.rev = 'official'
+        // In the observed two-graph switch, Cordis first deactivates the client
+        // as a dependent of uiSession. Its Loader entry is removed later.
+        if (mode === 'replacement') await client.dispose()
+        await bundled.dispose()
+        if (mode === 'missing') await client.dispose()
+        expect(errors).toEqual([])
+        expect(f.events).toEqual(['mount:1', 'unmount:1', 'remove adapter'])
+        if (mode === 'missing') {
+          // DSH can publish a settled, incomplete graph before restoring the stock packages.
+          f.graph.syncing = false
+          for (const listener of f.listeners) listener()
+          f.page.advance(2000)
+          await new Promise((resolve) => setImmediate(resolve))
+          expect(f.live()).toBe(0)
+          f.graph.syncing = true
+          f.manifest.modules = [{ ...f.session, rev: 'official' }]
+        }
+        expect(f.live()).toBe(0)
+        await f.ctx.plugin((scope) => {
+          scope.provide('uiSession', {})
+          f.events.push('install adapter')
+        })
+        f.graph.syncing = false
+        for (const listener of f.listeners) listener()
+        await f.settle()
+        f.page.advance(DISPOSAL_WATCH_MS)
+        expect(f.events.slice(3)).toEqual(['install adapter', 'mount:2'])
+        expect(f.listeners.size).toBe(0)
+        expect(f.page.reload).not.toHaveBeenCalled()
+      } finally {
+        await f.cleanup()
+      }
+    },
+  )
+
+  it('leaves the healthy mount alone during unrelated module synchronization', async () => {
+    const f = await hostFixture()
+    try {
+      const dispose = installRootRecovery(f.page.env)
+      f.graph.syncing = true
+      dispose()
+      f.graph.syncing = false
+      await f.settle()
+      expect(f.events).toEqual(['mount:1'])
+      expect(f.listeners.size).toBe(0)
+    } finally {
+      await f.cleanup()
+    }
+  })
+
+  it.each(['timeout', 'shutdown'])('releases the simulated disable wait on %s', async (mode) => {
+    const f = await hostFixture()
+    const dispose = installRootRecovery(f.page.env)
+    f.graph.syncing = true
+    f.manifest.modules = []
+    dispose()
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(f.live()).toBe(0)
+    expect(f.listeners.size).toBe(1)
+    if (mode === 'timeout') {
+      // The adapter is back, but the graph never announces completion.
+      f.ctx.provide('uiSession', {})
+      f.page.advance(DISPOSAL_WATCH_MS)
+      await f.settle()
+      expect(f.live()).toBe(1)
+      await f.cleanup()
+    } else {
+      const shutdown = f.cleanup()
+      f.page.advance(500)
+      await shutdown
+      expect(f.mount).toHaveBeenCalledTimes(1)
+    }
+    expect(f.listeners.size).toBe(0)
+    expect(f.page.timers).toHaveLength(0)
+    expect(f.page.reload).not.toHaveBeenCalled()
+  })
+
+  it('uses the Desktop fallback if the simulated proactive mount fails', async () => {
+    const page = fakeEnv(mounted(1))
+    page.env.showNotice = vi.fn()
+    page.env.remount = () => ({
+      restart: async () => {
+        Object.assign(page.env.root!, unmounted(), { __reactContainer$abc: null })
+        throw new Error('simulated mount failure')
+      },
+    })
+    installRootRecovery(page.env)()
+    await Promise.resolve()
+    expect(page.env.showNotice).toHaveBeenCalledTimes(1)
+    expect(page.reload).not.toHaveBeenCalled()
+  })
+
   it.each(['desktop', 'browser'])('remounts on enable before any %s fallback', async (platform) => {
     const f = await hostFixture()
     try {
