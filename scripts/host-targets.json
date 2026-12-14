@@ -1,6 +1,6 @@
 {
   "extensionDefault": "0.2.0-rc.2",
-  "vendorDefault": "0.3.0-rc.1",
+  "vendorDefault": "0.3.0-rc.2",
   "targets": {
     "0.2.0-rc.2": {
       "suffix": "020rc2",
