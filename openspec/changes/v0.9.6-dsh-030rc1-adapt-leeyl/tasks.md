@@ -86,7 +86,7 @@
 - [x] 4.3 同步中英文 README、设计文档、原生会话宿主扩展协议文档与 `runtime-host/README.md` 的当前适配版本，更新 `package-distribution` 增量规格。
   - 2026-12-14 在 `test/worktrees/2026-12-14-dsh-030rc1-docs`（基于 `81193df5`）核对 SDK、默认 vendor 目标、四包版本、manifest、官方 tag 与提交、两份补丁的 SHA-256。中英文 README、设计与协议已同步，`runtime-host/README.md` 已为 0.3.0-rc.1，仅读取。历史段落保留。
   - [增量规格](specs/package-distribution/spec.md)保留 12 个场景，更新当前版本，新增四包唯一来源、样式顺序、Desktop 调用与续聊、停止共 4 个场景。对照源码与既有规格，工具回执与改名路由、停止终态、分支失败清理、父会话归属和权限档位规则不变，SDK 准入和冷会话写租约只改变实现。Desktop 实测仍由 4.2 跟进。
-  - Node 24.24.0、pnpm 11.25.0 下，`corepack pnpm spec status --change vnext-dsh-030rc1-adapt-leeyl` 显示 4/4，`corepack pnpm spec:check` 严格校验 37/37 通过。按 pmspec 格式将工时从工作日换算为小时（8h/日），前置编号用英文逗号分隔。`corepack pnpm lint` 0 error、332 warning，`corepack pnpm format:check` 相对 main 的 54 个存量失败文件与修改前完全一致。
+  - Node 24.24.0、pnpm 11.25.0 下，`corepack pnpm spec status --change v0.9.6-dsh-030rc1-adapt-leeyl` 显示 4/4，`corepack pnpm spec:check` 严格校验 37/37 通过。按 pmspec 格式将工时从工作日换算为小时（8h/日），前置编号用英文逗号分隔。`corepack pnpm lint` 0 error、332 warning，`corepack pnpm format:check` 相对 main 的 54 个存量失败文件与修改前完全一致。
 
 - [x] 4.4 修复热停用时官方应用根在会话适配器缺失期间渲染的问题，验证模拟回归、构建及隔离 Web 热开关。
   - 2026-12-14 复核 4.2 的方向记录。用户复测 Mac Desktop 为停用时报两次、启用无异常。此处仅测隔离 Web，基线 `259bdd30` 在停用及启用时各捕获到同文案的未处理错误，停用后约 1 秒原地恢复。
@@ -96,7 +96,7 @@
   - 工作树 `test/worktrees/2026-12-14-dsh-030rc1-disable-slot`。隔离 HOME 为 `/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-12-13-dsh-030rc1-adapt/home-fix3-disable-slot`，DSH_HOME 分别为其下的 `.dsh`（基线）、`web-after`、`web-second` 与 `web-final`。最终预览包安装后 client.js 与构建输出 SHA-256 同为 `ced10401…ea03b`。本机 dsh 0.3.0-rc.1 Web、无头 Chrome 的插件开关、控制台、pageerror、DOM 和调试断点见 HOME 下 `final-results.json`。冷启动无异常，停用两次均无异常且开关为关，根节点约 285、92 毫秒后恢复，释放适配器时根节点已为空。热启用仍有一次 session-maybe 异常后恢复，释放时旧根仍有内容，插件客户端随后才创建。浏览器与各隔离宿主均已退出。未操作 Desktop、真实账号、模型或 Windows，4.2 仍待实机验收。
   - `corepack pnpm build:preview`、`build`、`typecheck` 通过，lint 0 error / 332 warning，`format:check` 通过，`spec:check` 严格校验 37/37。
 
-- [ ] 4.5 Mac 与 Windows Desktop 0.3.0-rc.1 全部 CLI 真实派遣，Windows 续聊、停止、改名与热开关。
+- [x] 4.5 Mac 与 Windows Desktop 0.3.0-rc.1 全部 CLI 真实派遣，Windows 续聊、停止、改名与热开关。
   - 2026-12-14 用户要求「其他的 cli 也都测一下」，范围扩大到全部 18 个 CLI（不限于自上次真实验收以来有改动的）。只用便宜或免费模型；CLI 授权卡片经用户授权逐张阅读后放行（仅列目录、读文件、写 `rc030*/<cli>.txt`）。
   - Mac（main `172a1b99`，工作区 `.test-data/CLI Worker Demo`，目标 `rc030/<cli>.txt`，逐字节核对）：Pi、Codex（gpt-6-luna low）、MiMo（mimo-v2.6-flash）、OMP、CodeBuddy（hy4free）、豆包（seed-lite-7b low）第一轮通过；第二轮 Antigravity（Gemini 4 Neon Low）、ZCode（deepseek-v4.1-flash Low）、Hermes（solar-mini-4-5:free Low）、OpenCode（hy4flash-free）、WorkBuddy CN（hy4flash-free）通过，工作区快照对比无目标外改动。证据 `cliworker-now-test/test/2026-12-14-dsh-030rc1-cli-mac/`（含 `round2/results.md` 与截图）。
   - Windows（192.168.1.148，插件包 `dsh-cliworker-now-0.9.5.tgz` 由 `172a1b99` 打包，SHA-256 `537eced3…1618`，安装后 1454/1454 文件一致）：Antigravity、Codex、Claude Code、MiMo、OpenCode、Pi、ZCode、OMP、WorkBuddy CN、CodeBuddy、豆包、WorkBuddy（国际版）12 个通过，SSH 逐个读取内容精确、worker.json 均 completed。OMP 首次 bash 授权卡排在主 Agent 提问卡之后、到 30 分钟总时长停止，主 Agent 改用写入工具重派后通过。装包前 profile 已不含本插件（此前被停用），插件页启用后正常。证据 `cliworker-now-test/test/2026-12-14-dsh-030rc1-windows/results.md`。
@@ -104,11 +104,12 @@
   - Windows 停止：CodeBuddy 运行中停止 → interrupted、stoppedBy user，无进程残留，文件不变，主 Agent 不续派；豆包按既定规则记「停止未经豆包确认」（Windows SIGINT 等同终止），无 doubao.exe 残留，主 Agent 未自动重试。
   - Windows 改名：弹窗 420×260，codebuddy-1 → cb-acc，`nameAliases: [codebuddy-1]`，主 Agent 按新名续派回答正确。热开关：停用 0 次错误、无白屏；启用 1 次 `session-maybe` 错误（已知限制）；面板与 cb-acc 窗口历史完整。
   - 账号阻塞（未登录或需续期，未代为登录）：Claude Code（Mac）、Kimi（两端需 /usage 续期）、Grok（两端无法确认账号）、Hermes（Windows 登录失效）、Qoder 与 Qoder CN（两端原生账号未认证）。TRAE CN 两端「模型目录格式无效」，修复见 4.6，待复测。
+  - 2026-12-14 用户决定账号阻塞的 CLI 本版先不测：Kimi、Grok、Qoder、Qoder CN 两端，Hermes（Windows）、Claude Code（Mac）在 DSH 0.3.0-rc.1 上未做真实派遣，记为未验证，不阻塞 v0.9.6 发布。
 - [x] 4.6 修复真实验收发现的问题并复测。
-  - TRAE CN：traecli 0.215.0 `models --json` 首条 `Kuka-T` 缺 `config_name`，旧解析整表拒绝。修复跳过缺执行 ID 的条目（不猜 ID），Mac 实机目录 23 个模型；`dcf7aa1d` 并入 main（`41e31e95`），归档 `vnext-traecn-catalog-leeyl`。Windows 原始输出未采集。
-  - MiMo：隔离副本合并把 `.mimocode/.cron-lock` 写回项目；修复在复制、合并扫描与旧清单中排除该锁，`7af837c2` 并入 main（`59db6b60`），归档 `vnext-doubao-mimo-writeback-leeyl`。豆包 worker.json 无 `observedModel` 属 CLI 原生流不回报，规格与 README 已注明。
+  - TRAE CN：traecli 0.215.0 `models --json` 首条 `Kuka-T` 缺 `config_name`，旧解析整表拒绝。修复跳过缺执行 ID 的条目（不猜 ID），Mac 实机目录 23 个模型；`dcf7aa1d` 并入 main（`41e31e95`），归档 `v0.9.6-traecn-catalog-leeyl`。Windows 原始输出未采集。
+  - MiMo：隔离副本合并把 `.mimocode/.cron-lock` 写回项目；修复在复制、合并扫描与旧清单中排除该锁，`7af837c2` 并入 main（`59db6b60`），归档 `v0.9.6-doubao-mimo-writeback-leeyl`。豆包 worker.json 无 `observedModel` 属 CLI 原生流不回报，规格与 README 已注明。
   - main `59db6b60` Node 24 全量 Vitest：377 文件通过、1 失败、4 跳过；9,373 通过、1 失败、17 跳过。失败为 `cli-management-download.test.ts`「持续有真实字节仍受两小时总预算约束」（假定时器，与本次改动无关），单独重跑 3 次均 18/18 通过。日志 `sdk-logs/vitest-main-59db6b60-node24.log`。
-  - 「模型或思考强度已不可用」：Windows WorkBuddy（国际版）续聊两次稳定复现。只读 ACP 探测证实 CLI 原生目录在派遣后由 4 个模型变为 30 个，Fast 的 ID 由 `fast-model` 改为 `auto`，Worker 保存的旧 ID 被严格校验拒绝（证据 `cliworker-now-test/test/2026-12-14-mu/`）。首版「重读一次目录」方案因根因不成立而撤回。修复：派遣卡片所选项从最新目录消失时按新目录再问一次；Worker 续聊返回 `MODEL_UNSUPPORTED` 并刷新输入框模型菜单，用户改选后在原会话重发；不自动换模型、不降强度。`c114f67d` 并入 main（`e942d1d7`），归档 `vnext-model-unavailable-leeyl`。Mac ZCode 那一次的上游原因未能证实（当时目录未留存，回放当日缓存 352 种组合 0 拒绝）。
+  - 「模型或思考强度已不可用」：Windows WorkBuddy（国际版）续聊两次稳定复现。只读 ACP 探测证实 CLI 原生目录在派遣后由 4 个模型变为 30 个，Fast 的 ID 由 `fast-model` 改为 `auto`，Worker 保存的旧 ID 被严格校验拒绝（证据 `cliworker-now-test/test/2026-12-14-mu/`）。首版「重读一次目录」方案因根因不成立而撤回。修复：派遣卡片所选项从最新目录消失时按新目录再问一次；Worker 续聊返回 `MODEL_UNSUPPORTED` 并刷新输入框模型菜单，用户改选后在原会话重发；不自动换模型、不降强度。`c114f67d` 并入 main（`e942d1d7`），归档 `v0.9.6-model-unavailable-leeyl`。Mac ZCode 那一次的上游原因未能证实（当时目录未留存，回放当日缓存 352 种组合 0 拒绝）。
   - main `e942d1d7`：`pnpm build`、`typecheck` 通过，lint 0 error / 332 warning，`format:check` 无改动文件，`spec:check` 37/37；Node 24 全量 Vitest 378 文件通过、4 跳过，9,378 通过、17 跳过、0 失败（`sdk-logs/vitest-main-e942d1d7-node24.log`）。
   - 复测（e942d1d7）。Mac（Desktop 重启加载新构建，证据 `…-cli-mac/round3/`）：TRAE CN 目录 23 个模型，Doubao-Seed-2.1-Turbo 写 `rc030/traecn.txt` 通过；ZCode 选 `new-provider/workbuddy/hy4flash-free` · 默认写 `rc030/zcode-free.txt` 通过；两者 worker.json completed、observedModel 与所选一致，工作区仅新增这两个文件。
   - Windows（`pnpm pack` 包 SHA-256 `b48995b3…e011`，安装后 1457/1457 文件一致，远端目录 `cliworker-now-remote\dsh030rc1-20261214-e942`；Desktop 经「应用→退出」菜单 UIA 正常退出后重开，Web 端口改为 10370）：WorkBuddy（国际版）旧 Worker 续聊显示「当前 CLI 已不再提供原模型或思考强度。本轮未启动，原会话已保留……」（MODEL_UNSUPPORTED），输入框模型菜单列出新目录，改选 Fast 后在原会话（sessionId 不变）重发，回答 12 正确，preference 更新为 `auto` · default。TRAE CN 沿用 Seed-Code，一次「Editing files」授权后写 `rc030w/traecn.txt`（内容精确），工作区无其他变化。
@@ -116,4 +117,6 @@
 
 ## 5. 收尾 〔后端｜2h｜前置 4〕
 
-- [ ] 5.1 lint、格式检查、`pnpm spec:check`，记录未执行的真实账号、模型与 Windows 验证后归档。
+- [x] 5.1 版本号改为 0.9.6（用户 2026-12-14 确认）：package.json、README 备用安装包链接与 5 处协议客户端版本；本变更与同版三个归档由 `vnext-` 改名 `v0.9.6-`。
+- [ ] 5.2 发布验收：Mac typecheck、全量 Vitest、`spec:check`、`git diff --check origin/main...HEAD`、lint、格式检查；Windows 远程隔离检查；正式构建、公开包与内容扫描、官方 dsh 隔离 profile 安装；Mac 与 Windows Desktop 原生安装器装入发布包后的只读核对。
+- [ ] 5.3 推送 main 与标签 `v0.9.6`、GitHub Release、npm 发布与回读（须用户当轮批准），记录未验证项后归档。

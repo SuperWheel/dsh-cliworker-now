@@ -1,9 +1,10 @@
 pm:
   title: 兼容 TRAE CN 模型目录中缺少执行 ID 的条目
-  version: next
+  version: 0.9.6
   creator: leeyl
   creator_name: Leeyl
-  previous_names: []
+  previous_names:
+    - vnext-traecn-catalog-leeyl
   archived: 2026-12-14
 schema: pmspec
 created: 2026-12-14

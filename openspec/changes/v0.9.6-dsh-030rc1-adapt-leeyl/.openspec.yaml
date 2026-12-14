@@ -1,8 +1,9 @@
 pm:
   title: 适配 DeepSeek Harness 0.3.0-rc.1
-  version: next
+  version: 0.9.6
   creator: leeyl
   creator_name: Leeyl
-  previous_names: []
+  previous_names:
+    - vnext-dsh-030rc1-adapt-leeyl
 schema: pmspec
 created: 2026-12-13

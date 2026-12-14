@@ -1,9 +1,10 @@
 pm:
   title: 模型目录变化后支持重新选型和原会话续聊
-  version: next
+  version: 0.9.6
   creator: leeyl
   creator_name: Leeyl
-  previous_names: []
+  previous_names:
+    - vnext-model-unavailable-leeyl
   archived: 2026-12-14
 schema: pmspec
 created: 2026-12-14
