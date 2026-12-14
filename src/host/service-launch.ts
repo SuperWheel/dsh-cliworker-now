@@ -1,3 +1,6 @@
+import { LlmError } from '@deepseek-ai/dsh-llm'
+import { CatalogChoiceUnavailable } from './catalog-choice-unavailable.ts'
+import { SettingsCatalogCache } from './settings-catalog-cache.ts'
 import { CliAccountBindingError } from './cli-account-binding.ts'
 import { prepareFollowupCopy } from './followup-directory.ts'
 import { publishSiblingOutsideTool } from './harness-model-guard.ts'
@@ -96,6 +99,7 @@ export async function launch(
       // Inconclusive identity cannot reuse a proof. Fall through to full authorization.
     }
   }
+  const catalogRevision = this.settingsCatalogs?.revision(cli) ?? 0
   const authorized =
     proof &&
     proof.binding === currentBinding &&
@@ -110,7 +114,20 @@ export async function launch(
           signal,
           currentBinding,
           agent,
-        )
+        ).catch((error: unknown) => {
+          if (workerId && error instanceof CatalogChoiceUnavailable) {
+            signal.throwIfAborted()
+            // The native picker reloads on open. Replace the stale display
+            // snapshot without changing the Worker's preference or admitting it.
+            this.settingsCatalogs ??= new SettingsCatalogCache(this.runtime.storage.directory)
+            this.settingsCatalogs.remember(directory, error.snapshot, catalogRevision)
+            throw new LlmError(
+              '当前 CLI 已不再提供原模型或思考强度。本轮未启动，原会话已保留。请打开 Worker 输入框的模型菜单，重新选择模型和思考强度后重新发送。',
+              'MODEL_UNSUPPORTED',
+            )
+          }
+          throw error
+        })
   const { binding, preference: authorizedPreference } = authorized
   if (authorizedPreference.model !== preference.model) throw new Error('模型与思考强度不匹配，请重新选择')
   if (!workerId) await this.dshSubagents.readDirectoryNames(agent.id, signal)

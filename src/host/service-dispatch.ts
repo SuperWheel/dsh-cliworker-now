@@ -2,6 +2,8 @@ import { isWorkBuddyCli } from './workbuddy-variant.ts'
 import { WorkBuddyUnavailableError } from './workbuddy-installation.ts'
 import { readDshChildren } from './dsh-subagents.ts'
 import { SettingsCatalogCache } from './settings-catalog-cache.ts'
+import type { AuthorizedCatalog } from './authorized-catalog.ts'
+import { CatalogChoiceUnavailable } from './catalog-choice-unavailable.ts'
 import { resolveModel } from '../shared/models.ts'
 import { visibleModelChoices } from '../shared/model-presentation.ts'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -337,6 +339,7 @@ export async function chooseDispatch(
   this.pending.set(agent.id, (this.pending.get(agent.id) ?? 0) + 1)
   this.runtime.changed()
   try {
+    let reselect: { snapshot: AuthorizedCatalog; revision: number; pathRevision?: number } | undefined
     for (let queued = false; ; queued = true) {
       const { previous, release } = turn()
       let held = true
@@ -353,15 +356,16 @@ export async function chooseDispatch(
         let catalogRevision = this.settingsCatalogs.revision(cli)
         const paths = this.options?.cliExecutablePaths
         let pathRevision = paths?.revision(cli)
-        const queried = await this.queryCatalog(
-          cli,
-          this.backend,
-          this.options,
-          project,
-          signal,
-          undefined,
-          agent,
+        if (
+          reselect &&
+          (catalogRevision !== reselect.revision ||
+            pathRevision !== reselect.pathRevision ||
+            this.project(agent) !== project)
         )
+          throw new Error('项目或模型来源已变化，请重新派遣')
+        const queried =
+          reselect?.snapshot ??
+          (await this.queryCatalog(cli, this.backend, this.options, project, signal, undefined, agent))
         const { catalog } = queried
         let { binding } = queried
         signal.throwIfAborted()
@@ -396,15 +400,15 @@ export async function chooseDispatch(
           return response
         }
         const current = this.runtime.storage.conversationSetup(agent.id, project, cli)
-        let setup: DispatchSetup | undefined = valid(current) ? current : undefined
+        let setup: DispatchSetup | undefined = !reselect && valid(current) ? current : undefined
         // The settled setup no longer fits this catalog: ask again in turn.
         if (!setup && !held) continue
         let selected = false
         // The only unasked start: the user turned asking off and the saved complete setup still checks out.
-        if (!setup && this.runtime.storage.generalSettings().askBeforeDispatch === false) {
+        if (!reselect && !setup && this.runtime.storage.generalSettings().askBeforeDispatch === false) {
           const saved = this.runtime.storage.dispatchSetup(project, cli)
           if (valid(saved)) setup = saved
-        } else if (!current) {
+        } else if (!reselect && !current) {
           const saved = this.runtime.storage.dispatchSetup(project, cli)
           if (valid(saved)) {
             const modelLabel =
@@ -437,7 +441,7 @@ export async function chooseDispatch(
             {
               id: 'cliworker_model',
               header: `${CLI_LABELS[cli]} 模型`,
-              question: '选择模型',
+              question: reselect ? '模型目录已变化，原模型或思考强度已不可用，请重新选择' : '选择模型',
               options: choices.map((model) => ({ label: model.label })),
             },
           ])
@@ -474,15 +478,25 @@ export async function chooseDispatch(
         if (asked) {
           catalogRevision = this.settingsCatalogs.revision(cli)
           pathRevision = paths?.revision(cli)
-          const checked = await this.authorizeChoice(
-            setup.preference,
-            this.backend,
-            this.options,
-            project,
-            signal,
-            binding,
-            agent,
-          )
+          let checked
+          try {
+            checked = await this.authorizeChoice(
+              setup.preference,
+              this.backend,
+              this.options,
+              project,
+              signal,
+              binding,
+              agent,
+            )
+          } catch (error) {
+            if (reselect || !(error instanceof CatalogChoiceUnavailable)) throw error
+            // Ask again under the same question queue. Never accept a namesake
+            // or reuse an older saved answer, even if it reappears.
+            signal.throwIfAborted()
+            reselect = { snapshot: error.snapshot, revision: catalogRevision, pathRevision }
+            continue
+          }
           if (checked.preference.model !== setup.preference.model)
             throw new Error('模型与思考强度已变更，请重新选择')
           binding = checked.binding

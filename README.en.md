@@ -163,6 +163,8 @@ For `ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED`, `ERR_PNPM_IGNORED_BUILDS` and simila
 3. **Follow and stop**: click a task card in the sidebar to open its conversation on the right; closing the sidebar does not stop the task. You can stop it at any time.
 4. **Continue**: after it ends, continue in the child session, or say "ask code-reviewer to check test coverage too" in the main conversation. Right-click a card to retitle, rename or delete it.
 
+For either WorkBuddy edition or ZCode, if your model or reasoning effort disappears while you answer the dispatch card, the plugin asks once more with the updated choices. On a follow-up, open the model menu in the Worker composer, choose the model and effort again, and resend your message. This keeps the original session and requires your confirmation even when the new model has the same name.
+
 Renaming a child updates its Worker card and bundled DSH header within the same parent session. The header keeps the task description and shows the new name even before you open the Worker panel. You can still use the former name for follow-ups. Native message signatures, the team board and the workspace tree use the name registered with Harness.
 
 See [role presets](doc/role-presets.md) and [usage details](doc/usage-details.en.md) for more.

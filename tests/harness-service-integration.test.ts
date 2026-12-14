@@ -18,6 +18,8 @@ import { randomUUID } from 'node:crypto'
 import { PassThrough } from 'node:stream'
 import { CliWorkerService } from '../src/host/index.ts'
 import { HARNESS_CLI_PROVIDER } from '../src/host/harness-conversation.ts'
+import { catalogFor, type Catalog } from '../src/host/adapters.ts'
+import { NO_ROLE_LABEL } from '../src/host/roles.ts'
 import type { Worker } from '../src/shared/types.ts'
 
 // Actual Host constructor, WorkerRuntime, official AgentLoop/continuations and
@@ -28,10 +30,22 @@ const leases = vi.hoisted(() => ({
   closes: [] as Array<ReturnType<typeof vi.fn>>,
   options: [] as any[],
 }))
-vi.mock('../src/host/authorized-catalog.ts', () => ({
-  ACCOUNT_CHANGED: 'synthetic account changed',
-  authorizeSelection: vi.fn(async (preference: unknown) => ({ binding: 'synthetic-account', preference })),
-  authorizedCatalog: vi.fn(async () => ({ models: [], notice: 'synthetic' })),
+// Keep real offer, authorization and execution checks. Only native discovery is simulated.
+vi.mock('../src/host/adapters.ts', async (original) => ({
+  ...(await original<typeof import('../src/host/adapters.ts')>()),
+  resolveCliExecutable: async (
+    _cli: string,
+    backend: { resolveExecutable: (name: string) => Promise<string> },
+  ) => backend.resolveExecutable('synthetic'),
+  catalogFor: vi.fn(async (cli: Catalog['cli']) => ({
+    cli,
+    notice: 'synthetic',
+    models: [{ id: 'saved-model', label: 'Saved', efforts: ['default'] }],
+  })),
+}))
+vi.mock('../src/host/workbuddy-installation.ts', async (original) => ({
+  ...(await original<typeof import('../src/host/workbuddy-installation.ts')>()),
+  resolveWorkBuddyInstallation: async () => ({ runtime: 'synthetic', entry: 'synthetic' }),
 }))
 vi.mock('../src/host/cli-account-binding.ts', () => ({
   readCliAccountBinding: vi.fn(async () => 'synthetic-account'),
@@ -76,6 +90,7 @@ const loadRuntime = async (name: string) => {
 const cleanup: Array<() => Promise<void>> = []
 afterEach(async () => {
   for (const dispose of cleanup.splice(0).reverse()) await dispose()
+  vi.mocked(catalogFor).mockReset()
   leases.gates.length = 0
   leases.closes.length = 0
   leases.options.length = 0
@@ -88,7 +103,15 @@ function deferred<T = void>() {
   return { promise, resolve }
 }
 
-async function launchFirst(ptc = false) {
+async function launchFirst(
+  ptc = false,
+  choice?: {
+    cli: 'workbuddy' | 'zcode'
+    model: string
+    effort: string
+    replacement?: { model: string; effort: string }
+  },
+) {
   const [{ default: AgentLoop }, { default: Projections }, { default: Persistence }, { default: Query }] =
     await Promise.all([
       loadRuntime('@deepseek-ai/dsh-agent-loop'),
@@ -97,7 +120,7 @@ async function launchFirst(ptc = false) {
       loadRuntime('@deepseek-ai/dsh-session-query'),
     ])
   const directory = realpathSync(mkdtempSync(join(tmpdir(), 'cwn-harness-service-')))
-  const executable = join(directory, 'synthetic-opencode.mjs')
+  const executable = join(directory, 'synthetic-cli.mjs')
   writeFileSync(executable, '// Synthetic entry; process I/O is simulated by the backend below.\n')
   const ctx = new Context()
   const releaseFirst = deferred()
@@ -145,7 +168,31 @@ async function launchFirst(ptc = false) {
       return randomUUID()
     },
   } as never)
-  ctx.provide('userQuestions', {} as never)
+  const modelQuestions: string[] = []
+  ctx.provide('userQuestions', {
+    ask: async ({
+      questions,
+    }: {
+      questions: Array<{ id: string; question: string; options: { label: string }[] }>
+    }) => ({
+      answers: questions.map(({ id, question, options }) => {
+        if (id === 'cliworker_model') {
+          modelQuestions.push(question)
+          if (modelQuestions.length > 2) throw new Error('Unexpected third question')
+          if (modelQuestions.length === 2 && !choice?.replacement) throw new Error('Synthetic cancellation')
+        }
+        const answer = modelQuestions.length > 1 ? choice?.replacement : choice
+        const label =
+          id === 'cliworker_model'
+            ? answer?.model
+            : id === 'cliworker_effort'
+              ? answer?.effort
+              : NO_ROLE_LABEL
+        expect(options.map((option) => option.label)).toContain(label)
+        return { id, selected: [label] }
+      }),
+    }),
+  } as never)
   ctx.provide('typert', { lookups: new Map() } as never)
   ctx.provide('sessionController', {} as never)
   ctx.provide('subprocess', {
@@ -166,7 +213,11 @@ async function launchFirst(ptc = false) {
       }
       queueMicrotask(() => {
         stdout.write(
-          JSON.stringify({ type: 'session', id: 'synthetic-native-session', model: 'saved-model' }) + '\n',
+          JSON.stringify({
+            type: 'session',
+            id: 'synthetic-native-session',
+            model: request.preference.model,
+          }) + '\n',
         )
         stdout.write(
           JSON.stringify({
@@ -208,29 +259,70 @@ async function launchFirst(ptc = false) {
   })
   const service = ctx.cliworker as any
   await vi.waitFor(() => expect(service['host'].harnessConversation).toBeDefined())
+  const preference = choice
+    ? (await service['host'].chooseDispatch(parent.agent, new AbortController().signal, choice.cli))
+        .preference
+    : { cli: 'opencode', model: 'saved-model', effort: 'default' }
   const receipt = JSON.parse(
     await service['host'].launch(
       parent.agent,
       'Synthetic service task',
       'first',
-      { cli: 'opencode', model: 'saved-model', effort: 'default' },
+      preference,
       'accept-edits',
       undefined,
       undefined,
       new AbortController().signal,
     ),
   )
-  await vi.waitFor(() =>
-    expect(leases.closes[0], service['host'].runtime.get(parent.agent.id, receipt.workerId).error).toBeDefined(),
-  )
-  await vi.waitFor(() => expect(leases.closes[0]).toHaveBeenCalledTimes(1))
+  if (choice) {
+    releaseFirst.resolve()
+    await jobRuns[0].done
+  } else {
+    await vi.waitFor(() =>
+      expect(
+        leases.closes[0],
+        service['host'].runtime.get(parent.agent.id, receipt.workerId).error,
+      ).toBeDefined(),
+    )
+    await vi.waitFor(() => expect(leases.closes[0]).toHaveBeenCalledTimes(1))
+  }
   expect(calls).toHaveLength(1)
   expect(calls[0].request.prompt).toBe('first')
   const activeWorker = service['host'].runtime.get(parent.agent.id, receipt.workerId)
-  expect(activeWorker.status).toBe('running')
+  expect(activeWorker.status, activeWorker.error).toBe(choice ? 'completed' : 'running')
   expect(activeWorker.harnessConversation?.sessionId).toBeDefined()
   const child = ctx.agents.get(SessionId(activeWorker.harnessConversation.sessionId))!
-  return { ctx, parent, child, service, receipt, activeWorker, calls, jobRuns, releaseFirst, root }
+  return {
+    ctx,
+    parent,
+    child,
+    service,
+    receipt,
+    activeWorker,
+    calls,
+    jobRuns,
+    releaseFirst,
+    root,
+    modelQuestions,
+  }
+}
+
+async function promptChild(
+  ctx: Context,
+  child: Awaited<ReturnType<typeof launchFirst>>['child'],
+  text: string,
+) {
+  await ctx.subagents.prompt(
+    {
+      requestId: randomUUID() as never,
+      childSessionId: child.id,
+      delivery: 'queue',
+      content: [{ type: 'text', text }],
+    },
+    new AbortController().signal,
+  )
+  await child.whenIdle()
 }
 
 it('lists live PTC bindings for the Worker and runs them under child approval and guards (synthetic CLI)', async () => {
@@ -336,18 +428,7 @@ it('runs real native child submissions through CLI once and preserves owned clea
       ),
   ).toEqual(['reply:first'])
 
-  await ctx.subagents.prompt(
-    {
-      requestId: randomUUID() as never,
-      parentSessionId: parent.agent.id,
-      childSessionId: child.id,
-      mode: 'continuable',
-      delivery: 'queue',
-      content: [{ type: 'text', text: 'native continuation' }],
-    },
-    new AbortController().signal,
-  )
-  await child.whenIdle()
+  await promptChild(ctx, child, 'native continuation')
   expect(calls).toHaveLength(2)
   expect(calls[1].request.prompt).toBe('native continuation')
   expect(activeWorker.harnessConversation.capabilities.send).toBe(true)
@@ -418,7 +499,13 @@ it('runs real native child submissions through CLI once and preserves owned clea
           ? message.content.filter((block) => block.type === 'text').map((block) => block.text)
           : [],
       ),
-  ).toEqual(['reply:first', 'reply:native continuation', 'reply:worker continuation', 'reply:external direct', 'reply:external queue'])
+  ).toEqual([
+    'reply:first',
+    'reply:native continuation',
+    'reply:worker continuation',
+    'reply:external direct',
+    'reply:external queue',
+  ])
   expect(calls.every((call) => call.exited)).toBe(true)
 
   const unknownWrite = vi.fn(async () => 'synthetic tool output')
@@ -449,11 +536,19 @@ it('runs real native child submissions through CLI once and preserves owned clea
   await planChild.whenIdle()
   const planTools = await leases.options.at(-1).tools()
   // The bridge receives the same native table as the launch: plan writes stay withheld.
-  expect(leases.options.at(-1).native).toMatchObject({ cli: 'opencode', withheld: ['file-write'], mcpServers: [] })
-  expect(planTools).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'synthetic_unknown_write', execution: 'host' })]))
+  expect(leases.options.at(-1).native).toMatchObject({
+    cli: 'opencode',
+    withheld: ['file-write'],
+    mcpServers: [],
+  })
+  expect(planTools).toEqual(
+    expect.arrayContaining([expect.objectContaining({ name: 'synthetic_unknown_write', execution: 'host' })]),
+  )
   // Catalog visibility inherits the real child scope; it does not execute a tool.
   const revoke = planChild.ctx.tools.restrict({ deny: ['synthetic_unknown_write'] })
-  expect(await leases.options.at(-1).tools()).not.toEqual(expect.arrayContaining([expect.objectContaining({ name: 'synthetic_unknown_write' })]))
+  expect(await leases.options.at(-1).tools()).not.toEqual(
+    expect.arrayContaining([expect.objectContaining({ name: 'synthetic_unknown_write' })]),
+  )
   revoke()
   expect(ctx.sandboxPolicy.resolve({ session: planChild.session }).mode).toBe('read-only')
   expect(ctx.sandboxPolicy.resolve({ session: parent.agent.session }).mode).toBe('workspace-write')
@@ -462,7 +557,8 @@ it('runs real native child submissions through CLI once and preserves owned clea
   // An invalid native log can fail Client retain.ready before any composer is
   // shown. Explicit repair therefore owns an idle Runtime preparation lease;
   // it must succeed without a fresh user prompt or native CLI process.
-  const oldDisplay = service['host'].runtime.get(parent.agent.id, activeWorker.id).harnessConversation.sessionId
+  const oldDisplay = service['host'].runtime.get(parent.agent.id, activeWorker.id).harnessConversation
+    .sessionId
   await service['host'].harnessConversation.drainChildren(parent.agent, [SessionId(oldDisplay)])
   const observe = ctx.sessionQuery.observeSession.bind(ctx.sessionQuery)
   const corrupt = vi.spyOn(ctx.sessionQuery, 'observeSession').mockImplementation(async (id, options) => {
@@ -501,7 +597,9 @@ it('runs real native child submissions through CLI once and preserves owned clea
       if (
         stopped ||
         agent.session.header.parentSession !== parent.agent.id ||
-        !message.content.some(block => block.type === 'text' && block.text.startsWith('cliworker:attach-existing-run:'))
+        !message.content.some(
+          (block) => block.type === 'text' && block.text.startsWith('cliworker:attach-existing-run:'),
+        )
       )
         return
       const pending = [...service['host'].runtime.storage.workers.values()].find(
@@ -539,16 +637,18 @@ it('runs real native child submissions through CLI once and preserves owned clea
     throw new Error('Synthetic job binding write failed')
   })
   try {
-    await expect(service['host'].launch(
-      parent.agent,
-      'Failed job binding',
-      'must drain without a receipt',
-      activeWorker.preference,
-      activeWorker.mode,
-      undefined,
-      undefined,
-      new AbortController().signal,
-    )).rejects.toThrow('Synthetic job binding write failed')
+    await expect(
+      service['host'].launch(
+        parent.agent,
+        'Failed job binding',
+        'must drain without a receipt',
+        activeWorker.preference,
+        activeWorker.mode,
+        undefined,
+        undefined,
+        new AbortController().signal,
+      ),
+    ).rejects.toThrow('Synthetic job binding write failed')
     const admitted = [...service['host'].runtime.storage.workers.values()].find(
       (worker: any) => worker.title === 'Failed job binding',
     ) as Worker
@@ -573,10 +673,142 @@ it('runs real native child submissions through CLI once and preserves owned clea
       new AbortController().signal,
     ),
   ).rejects.toThrow('仅可查看；Antigravity 无法把授权请求转给你')
-  for (const [cli, message] of [['hermes', 'Hermes 没有可询问的档位'], ['kimi', 'Kimi 的第一项会自动批准 Git 仓库内的编辑']] as const)
+  for (const [cli, message] of [
+    ['hermes', 'Hermes 没有可询问的档位'],
+    ['kimi', 'Kimi 的第一项会自动批准 Git 仓库内的编辑'],
+  ] as const)
     await expect(
-      service['host'].launch(parent.agent, 'Rejected read-only', 'blocked', { ...activeWorker.preference, cli },
-        'plan', undefined, undefined, new AbortController().signal),
+      service['host'].launch(
+        parent.agent,
+        'Rejected read-only',
+        'blocked',
+        { ...activeWorker.preference, cli },
+        'plan',
+        undefined,
+        undefined,
+        new AbortController().signal,
+      ),
     ).rejects.toThrow(message)
   expect(calls).toHaveLength(6)
+})
+
+it('asks again before launching when the ZCode card route disappears but a namesake remains', async () => {
+  const model = 'new-provider/workbuddy/hy4flash-free'
+  const full: Catalog = {
+    cli: 'zcode',
+    notice: 'synthetic',
+    models: [
+      { id: model, label: 'workbuddy/hy4flash-free（模拟）', efforts: ['none', 'default'] },
+      {
+        id: 'other/workbuddy-ai/hy4flash-free',
+        label: 'workbuddy-ai/hy4flash-free（模拟）',
+        efforts: ['default'],
+      },
+    ],
+  }
+  const changed: Catalog = {
+    ...full,
+    models: [
+      full.models[1]!,
+      { id: 'new-provider/deepseek-v4.1-flash', label: 'deepseek-v4.1-flash', efforts: ['default', 'low'] },
+    ],
+  }
+  vi.mocked(catalogFor).mockResolvedValueOnce(full).mockResolvedValue(changed)
+  const { calls, child, modelQuestions } = await launchFirst(false, {
+    cli: 'zcode',
+    model: 'hy4flash-free',
+    effort: '默认',
+    replacement: { model: 'deepseek-v4.1-flash', effort: 'Low' },
+  })
+  await child.whenIdle()
+  expect(modelQuestions).toHaveLength(2)
+  expect(modelQuestions[1]).toContain('重新选择')
+  expect(calls[0].request.preference).toEqual({
+    cli: 'zcode',
+    model: 'new-provider/deepseek-v4.1-flash',
+    effort: 'low',
+  })
+})
+
+it.each(['cancel', 'drift again'])(
+  'stops the replacement card on %s without another fallback',
+  async (action) => {
+    const catalog = (id: string): Catalog => ({
+      cli: 'workbuddy',
+      notice: 'synthetic',
+      models: [{ id, label: 'Fast', efforts: ['default', 'low'] }],
+    })
+    vi.mocked(catalogFor)
+      .mockResolvedValueOnce(catalog('fast-model'))
+      .mockResolvedValueOnce(catalog('auto'))
+      .mockResolvedValue(catalog('third'))
+    await expect(
+      launchFirst(false, {
+        cli: 'workbuddy',
+        model: 'Fast',
+        effort: 'Low',
+        replacement: action === 'cancel' ? undefined : { model: 'Fast', effort: 'Low' },
+      }),
+    ).rejects.toThrow(action === 'cancel' ? 'Synthetic cancellation' : '模型或思考强度已不可用')
+    expect(catalogFor).toHaveBeenCalledTimes(action === 'cancel' ? 2 : 3)
+  },
+)
+
+it('refreshes the Worker picker when Fast changes ID and resumes only after an explicit change', async () => {
+  const full: Catalog = {
+    cli: 'workbuddy',
+    notice: 'synthetic',
+    models: [
+      {
+        id: 'fast-model',
+        label: 'Fast',
+        efforts: ['default', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
+      },
+    ],
+  }
+  vi.mocked(catalogFor).mockResolvedValue(full)
+  const { ctx, child, calls, activeWorker, service, parent } = await launchFirst(false, {
+    cli: 'workbuddy',
+    model: 'Fast',
+    effort: 'Low',
+  })
+  await child.whenIdle()
+  expect(activeWorker.transport).toBe('workbuddy-acp-v1')
+  expect(activeWorker.harnessConversation.mode).toBe('continuable')
+  expect(calls[0].request.preference).toEqual({ cli: 'workbuddy', model: 'fast-model', effort: 'low' })
+  const signal = new AbortController().signal
+  const picker = async () =>
+    JSON.parse(await service.catalogForWorker(parent.agent.id, activeWorker.id, signal))
+  expect((await picker()).models[0].id).toBe('fast-model')
+  vi.mocked(catalogFor)
+    .mockClear()
+    .mockResolvedValue({
+      ...full,
+      models: [{ ...full.models[0]!, id: 'auto' }],
+    })
+  await promptChild(ctx, child, 'continue Fast')
+  const end = child.session
+    .snapshotEvents()
+    .filter((event) => event.type === 'turn/end')
+    .at(-1)
+  expect(end?.data.reason, JSON.stringify(end?.data.reason)).toMatchObject({
+    kind: 'error',
+    error: { code: 'MODEL_UNSUPPORTED', message: expect.stringMatching(/模型菜单.*重新选择.*重新发送/u) },
+  })
+  expect(calls).toHaveLength(1)
+  expect(service.host.runtime.get(parent.agent.id, activeWorker.id).preference).toEqual(
+    calls[0].request.preference,
+  )
+  expect((await picker()).models.map((m: { id: string }) => m.id)).toEqual(['auto'])
+  expect(catalogFor).toHaveBeenCalledOnce()
+  const selected = { cli: 'workbuddy', model: 'auto', effort: 'low' }
+  await service.configureWorker(parent.agent.id, activeWorker.id, JSON.stringify(selected), signal)
+  await promptChild(ctx, child, 'continue Fast')
+  expect(calls).toHaveLength(2)
+  expect(calls[1].request).toMatchObject({
+    cli: 'workbuddy',
+    prompt: 'continue Fast',
+    conversationId: 'synthetic-native-session',
+    preference: selected,
+  })
 })
