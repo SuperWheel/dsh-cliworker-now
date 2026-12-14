@@ -67,6 +67,14 @@ export function sealPrivateTree(root: string): void {
     }
   }
   const visit = (path: string) => {
+    try {
+      sealEntry(path)
+    } catch (error) {
+      // A concurrent removal may invalidate one entry. Still seal its siblings.
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    }
+  }
+  const sealEntry = (path: string) => {
     assertLocations()
     const info = lstatSync(path)
     if (info.isSymbolicLink() || (!info.isDirectory() && !info.isFile())) return

@@ -1889,7 +1889,7 @@ probeRead(process.env.PI_CODING_AGENT_DIR+(${JSON.stringify(cli)}==='pi'?'/auth.
       })
       expect(JSON.parse(run.stdout.trim().split('\n').at(-1)!)).toMatchObject({ status: 'SUCCESS' })
     } finally {
-      launch.cleanup()
+      await launch.cleanup()
     }
   },
 )
