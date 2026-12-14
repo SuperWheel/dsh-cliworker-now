@@ -104,11 +104,15 @@
   - Windows 停止：CodeBuddy 运行中停止 → interrupted、stoppedBy user，无进程残留，文件不变，主 Agent 不续派；豆包按既定规则记「停止未经豆包确认」（Windows SIGINT 等同终止），无 doubao.exe 残留，主 Agent 未自动重试。
   - Windows 改名：弹窗 420×260，codebuddy-1 → cb-acc，`nameAliases: [codebuddy-1]`，主 Agent 按新名续派回答正确。热开关：停用 0 次错误、无白屏；启用 1 次 `session-maybe` 错误（已知限制）；面板与 cb-acc 窗口历史完整。
   - 账号阻塞（未登录或需续期，未代为登录）：Claude Code（Mac）、Kimi（两端需 /usage 续期）、Grok（两端无法确认账号）、Hermes（Windows 登录失效）、Qoder 与 Qoder CN（两端原生账号未认证）。TRAE CN 两端「模型目录格式无效」，修复见 4.6，待复测。
-- [ ] 4.6 修复真实验收发现的问题并复测。
+- [x] 4.6 修复真实验收发现的问题并复测。
   - TRAE CN：traecli 0.215.0 `models --json` 首条 `Kuka-T` 缺 `config_name`，旧解析整表拒绝。修复跳过缺执行 ID 的条目（不猜 ID），Mac 实机目录 23 个模型；`dcf7aa1d` 并入 main（`41e31e95`），归档 `vnext-traecn-catalog-leeyl`。Windows 原始输出未采集。
   - MiMo：隔离副本合并把 `.mimocode/.cron-lock` 写回项目；修复在复制、合并扫描与旧清单中排除该锁，`7af837c2` 并入 main（`59db6b60`），归档 `vnext-doubao-mimo-writeback-leeyl`。豆包 worker.json 无 `observedModel` 属 CLI 原生流不回报，规格与 README 已注明。
   - main `59db6b60` Node 24 全量 Vitest：377 文件通过、1 失败、4 跳过；9,373 通过、1 失败、17 跳过。失败为 `cli-management-download.test.ts`「持续有真实字节仍受两小时总预算约束」（假定时器，与本次改动无关），单独重跑 3 次均 18/18 通过。日志 `sdk-logs/vitest-main-59db6b60-node24.log`。
-  - 「模型或思考强度已不可用」（Windows WorkBuddy 国际版续聊、Mac ZCode 选 hy4flash-free 一次）：根因调查中，待修复、合并与复测。
+  - 「模型或思考强度已不可用」：Windows WorkBuddy（国际版）续聊两次稳定复现。只读 ACP 探测证实 CLI 原生目录在派遣后由 4 个模型变为 30 个，Fast 的 ID 由 `fast-model` 改为 `auto`，Worker 保存的旧 ID 被严格校验拒绝（证据 `cliworker-now-test/test/2026-12-14-mu/`）。首版「重读一次目录」方案因根因不成立而撤回。修复：派遣卡片所选项从最新目录消失时按新目录再问一次；Worker 续聊返回 `MODEL_UNSUPPORTED` 并刷新输入框模型菜单，用户改选后在原会话重发；不自动换模型、不降强度。`c114f67d` 并入 main（`e942d1d7`），归档 `vnext-model-unavailable-leeyl`。Mac ZCode 那一次的上游原因未能证实（当时目录未留存，回放当日缓存 352 种组合 0 拒绝）。
+  - main `e942d1d7`：`pnpm build`、`typecheck` 通过，lint 0 error / 332 warning，`format:check` 无改动文件，`spec:check` 37/37；Node 24 全量 Vitest 378 文件通过、4 跳过，9,378 通过、17 跳过、0 失败（`sdk-logs/vitest-main-e942d1d7-node24.log`）。
+  - 复测（e942d1d7）。Mac（Desktop 重启加载新构建，证据 `…-cli-mac/round3/`）：TRAE CN 目录 23 个模型，Doubao-Seed-2.1-Turbo 写 `rc030/traecn.txt` 通过；ZCode 选 `new-provider/workbuddy/hy4flash-free` · 默认写 `rc030/zcode-free.txt` 通过；两者 worker.json completed、observedModel 与所选一致，工作区仅新增这两个文件。
+  - Windows（`pnpm pack` 包 SHA-256 `b48995b3…e011`，安装后 1457/1457 文件一致，远端目录 `cliworker-now-remote\dsh030rc1-20261214-e942`；Desktop 经「应用→退出」菜单 UIA 正常退出后重开，Web 端口改为 10370）：WorkBuddy（国际版）旧 Worker 续聊显示「当前 CLI 已不再提供原模型或思考强度。本轮未启动，原会话已保留……」（MODEL_UNSUPPORTED），输入框模型菜单列出新目录，改选 Fast 后在原会话（sessionId 不变）重发，回答 12 正确，preference 更新为 `auto` · default。TRAE CN 沿用 Seed-Code，一次「Editing files」授权后写 `rc030w/traecn.txt`（内容精确），工作区无其他变化。
+  - 未实测：派遣卡片「模型目录已变化」再问一次（真实使用中未出现目录漂移，仅模拟回归覆盖）；Windows TRAE CN 原始目录输出未采集。
 
 ## 5. 收尾 〔后端｜2h｜前置 4〕
 
