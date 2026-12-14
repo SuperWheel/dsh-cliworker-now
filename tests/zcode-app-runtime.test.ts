@@ -50,15 +50,25 @@ const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
 const hook = fileURLToPath(new URL('../src/host/zcode-app-resolve.cjs', import.meta.url))
 const launcher = fileURLToPath(new URL('../src/host/private-launch.mjs', import.meta.url))
 const as = (value: NodeJS.Platform) => Object.defineProperty(process, 'platform', { ...platform, value })
+const TEMPORARY_KEYS = ['TMPDIR', 'TMP', 'TEMP'] as const
 /**
- * The short temporary directory as the simulated macOS path sees it. A Windows host reports every
- * directory as 0666, so the 0700 reuse check never passes and each call makes a fresh directory:
- * match the shape there instead of one directory.
+ * Split off the short temporary directory the simulated macOS path adds and check it. On a macOS or
+ * Linux host it is the one cached directory. A Windows host reports every directory as 0666, so the
+ * 0700 reuse check never passes: each call makes a fresh `\\tmp\\cwn-…`, or none at all when that
+ * drive has no `\\tmp` (GitHub runners). Accept either there; the path only runs on real macOS.
  */
-const temporaryEnvironment = (): Record<string, unknown> => {
-  if (platform.value !== 'win32') return zcodeTemporaryEnvironment()
-  const short = expect.stringMatching(/[\\/]tmp[\\/]cwn-/)
-  return { TMPDIR: short, TMP: short, TEMP: short }
+const withoutTemporary = (env: Record<string, string>): Record<string, string> => {
+  const temporary = Object.fromEntries(
+    TEMPORARY_KEYS.filter((key) => key in env).map((key) => [key, env[key]]),
+  )
+  if (platform.value !== 'win32') expect(temporary).toEqual(zcodeTemporaryEnvironment())
+  else if (Object.keys(temporary).length) {
+    expect(Object.keys(temporary)).toHaveLength(TEMPORARY_KEYS.length)
+    for (const value of Object.values(temporary)) expect(value).toMatch(/[\\/]tmp[\\/]cwn-/)
+  }
+  return Object.fromEntries(
+    Object.entries(env).filter(([key]) => !(TEMPORARY_KEYS as readonly string[]).includes(key)),
+  )
 }
 const file = (path: string, content: string | Buffer = '// 模拟，不执行\n') => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, content); return path }
 const route = 'account:bigmodel-individual-coding-plan'
@@ -262,9 +272,15 @@ describe('模拟：启动检查失败时的回退', () => {
     const capture = vi.fn(async (_argv: string[], _env: Record<string, string>): Promise<string> => { throw new Error('模拟：应用运行环境无法启动') })
     expect(zcodeLaunchPrefix(app.entry)).toEqual([app.electron, '--require', hook, app.entry])
     expect(await probeZCodeAppRuntime(app.entry, capture)).toEqual({ ok: false })
-    expect(capture).toHaveBeenCalledWith([app.electron, '--require', hook, app.entry, '--version'], { ...temporaryEnvironment(), ELECTRON_RUN_AS_NODE: '1', [ZCODE_APP_RESOURCES_ENVIRONMENT]: app.resources })
+    expect(capture).toHaveBeenCalledTimes(1)
+    const [probeArgv, probeEnv] = capture.mock.calls[0]!
+    expect(probeArgv).toEqual([app.electron, '--require', hook, app.entry, '--version'])
+    expect(withoutTemporary(probeEnv)).toEqual({
+      ELECTRON_RUN_AS_NODE: '1',
+      [ZCODE_APP_RESOURCES_ENVIRONMENT]: app.resources,
+    })
     expect(zcodeLaunchPrefix(app.entry)).toEqual([process.execPath, app.entry])
-    expect(zcodeLaunchEnvironment(app.entry)).toEqual(temporaryEnvironment())
+    expect(withoutTemporary(zcodeLaunchEnvironment(app.entry))).toEqual({})
     expect(zcodeRuntimeNotice(app.entry)).toBe(ZCODE_APP_RUNTIME_FALLBACK_NOTICE)
     await probeZCodeAppRuntime(app.entry, capture)
     expect(capture).toHaveBeenCalledTimes(1)
