@@ -3,3 +3,6 @@
 /runtime-host/** -text
 /host-extensions/** -text
 /tests/fixtures/official-installers/** -text
+# Unified-diff patches keep single-space blank context lines; they are not whitespace errors.
+/host-extensions/**/*.patch -whitespace
+/runtime-host/*.patch -whitespace
