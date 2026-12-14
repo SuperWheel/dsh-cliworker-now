@@ -365,7 +365,9 @@ describe('extended worker boundaries (simulated protocol)', () => {
         expect(temporary && existsSync(temporary)).toBe(true)
         // ZCode 0.16.9 creates this exact-length broker socket basename.
         // macOS sockaddr_un must also fit its terminating NUL (104 bytes).
-        expect(Buffer.byteLength(join(temporary!, 'znr-00000000-0000-4000-8000-000000000000.sock'))).toBeLessThan(104)
+        expect(
+          Buffer.byteLength(join(temporary!, 'znr-00000000-0000-4000-8000-000000000000.sock')),
+        ).toBeLessThan(104)
         expect(statSync(temporary!).mode & 0o777).toBe(0o700)
         expect(launch.env.TMP).toBe(temporary)
         expect(launch.env.TEMP).toBe(temporary)
@@ -442,7 +444,9 @@ describe('extended worker boundaries (simulated protocol)', () => {
           native = join(dirname(env!.OPENCODE_CONFIG_DIR!), 'still-owned')
           writeFileSync(native, 'synthetic')
           chmodSync(native, 0o644)
-          throw new ProcessCleanupUnconfirmedError({ cause: new Error('SIMULATED unconfirmed process range') })
+          throw new ProcessCleanupUnconfirmedError({
+            cause: new Error('SIMULATED unconfirmed process range'),
+          })
         }
         await expect(
           extendedCatalog('opencode', '/synthetic/opencode', capture, root, DEFAULT_CONFIG),

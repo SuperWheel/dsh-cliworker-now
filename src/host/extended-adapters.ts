@@ -1,4 +1,8 @@
-import { removeTemporaryTree, markTemporaryTreeActive, prepareOmpNativesDirectory } from './temporary-tree.mjs'
+import {
+  removeTemporaryTree,
+  markTemporaryTreeActive,
+  prepareOmpNativesDirectory,
+} from './temporary-tree.mjs'
 import { sweepTemporaryTreesThrottled } from './temporary-sweep.ts'
 import { ProcessCleanupUnconfirmedError } from './process.ts'
 import { fileURLToPath } from 'node:url'
@@ -35,7 +39,7 @@ export const isExtendedCli = (cli: string): cli is (typeof EXTENDED_CLIS)[number
   (EXTENDED_CLIS as readonly string[]).includes(cli)
 // ZCode app-server appends `znr-${uuid}.sock` to TMPDIR. macOS's default
 // /var/folders directory plus our private child can exceed sockaddr_un.
-const nativeTemporaryRoot = () => process.platform === 'darwin' ? '/tmp' : tmpdir()
+const nativeTemporaryRoot = () => (process.platform === 'darwin' ? '/tmp' : tmpdir())
 const privateArgv = (argv: string[]) => [
   process.execPath,
   fileURLToPath(new URL('./private-launch.mjs', import.meta.url)),
@@ -205,14 +209,25 @@ export async function extendedLaunch(
     if (nativeTransport && cli !== 'pi' && cli !== 'omp')
       launch = await prepareNativeWorker(
         prepared,
-        { cli, project, preference, mode, prompt, conversationId, stateDirectory: state,
+        {
+          cli,
+          project,
+          preference,
+          mode,
+          prompt,
+          conversationId,
+          stateDirectory: state,
           ...(config.access ? { access: config.access } : {}),
           ...(config.attachments?.length ? { attachments: config.attachments } : {}),
-          ...(config.harnessTools ? { harnessTools: config.harnessTools } : {}) },
+          ...(config.harnessTools ? { harnessTools: config.harnessTools } : {}),
+        },
         config,
       )
     temporary = cli === 'zcode' ? mkdtempSync(join(nativeTemporaryRoot(), 'cwn-')) : undefined
-    if (temporary) { chmodSync(temporary, 0o700); markTemporaryTreeActive(temporary) }
+    if (temporary) {
+      chmodSync(temporary, 0o700)
+      markTemporaryTreeActive(temporary)
+    }
     const env = {
       ...launch.env,
       ...(temporary ? { TMPDIR: temporary, TMP: temporary, TEMP: temporary } : {}),
@@ -226,7 +241,9 @@ export async function extendedLaunch(
       ...('activate' in launch && launch.activate ? { activate: launch.activate } : {}),
       ...('steer' in launch && launch.steer ? { steer: launch.steer } : {}),
       ...('stop' in launch && launch.stop ? { stop: launch.stop } : {}),
-      ...('answerApproval' in launch && launch.answerApproval ? { answerApproval: launch.answerApproval } : {}),
+      ...('answerApproval' in launch && launch.answerApproval
+        ? { answerApproval: launch.answerApproval }
+        : {}),
       cleanup: async () => {
         try {
           await cleanupLaunch()
@@ -263,11 +280,16 @@ export async function extendedCatalog(
   let cleanupConfirmed = true
   const run = async (argv: string[], env?: Record<string, string>) => {
     const temporary = cli === 'zcode' ? mkdtempSync(join(nativeTemporaryRoot(), 'cwn-')) : undefined
-    if (temporary) { chmodSync(temporary, 0o700); markTemporaryTreeActive(temporary) }
+    if (temporary) {
+      chmodSync(temporary, 0o700)
+      markTemporaryTreeActive(temporary)
+    }
     try {
       return await capture(privateArgv(argv), {
         ...env,
-        ...(cli === 'omp' ? { PI_NATIVES_DIR: await prepareOmpNativesDirectory(config.stateDirectory ?? stateDirectory) } : {}),
+        ...(cli === 'omp'
+          ? { PI_NATIVES_DIR: await prepareOmpNativesDirectory(config.stateDirectory ?? stateDirectory) }
+          : {}),
         ...(temporary ? { TMPDIR: temporary, TMP: temporary, TEMP: temporary } : {}),
         ELECTRON_RUN_AS_NODE: '1',
       })
@@ -323,7 +345,11 @@ export async function extendedCatalog(
   } finally {
     if (cleanupConfirmed) {
       // Native files can have permissive modes; seal leftovers even if deletion is locked.
-      try { sealPrivateTree(state) } catch { /* Never mask the probe result with disk cleanup. */ }
+      try {
+        sealPrivateTree(state)
+      } catch {
+        /* Never mask the probe result with disk cleanup. */
+      }
       await removeTemporaryTree(state)
     }
   }
