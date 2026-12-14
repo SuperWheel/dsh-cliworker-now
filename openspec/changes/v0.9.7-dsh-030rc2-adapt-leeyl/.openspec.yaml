@@ -1,0 +1,8 @@
+pm:
+  title: 适配 DSH 0.3.0-rc.2 并修复主对话浮层被插件面板遮挡
+  version: 0.9.7
+  creator: leeyl
+  creator_name: Leeyl
+  previous_names: []
+schema: pmspec
+created: 2026-12-14
