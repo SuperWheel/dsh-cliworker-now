@@ -15,9 +15,14 @@
 
 ## 3. 主对话浮层被 Worker 面板遮挡 〔前端｜4h〕
 
-- [ ] 3.1 查明「环境 / 子智能体」浮层「工作目录」提示被停靠 Worker 面板盖住的根因。
-  - worktree `/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/worktrees/2026-12-14-header-tooltip-overlay`，分支 `fix-header-tooltip-overlay`；验收目录 `/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-12-14-header-tooltip-overlay`（含用户截图 `user-report.webp`）。
-- [ ] 3.2 修复并补回归测试：越界才处理，关闭浮层、隐藏面板、停用插件后还原，不影响「后台任务」菜单原修复。
+- [x] 3.1 查明「环境 / 子智能体」浮层「工作目录」提示被停靠 Worker 面板盖住的根因。
+  - worktree `/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/worktrees/2026-12-14-header-tooltip-overlay`，分支 `fix-header-tooltip-overlay`；验收目录 `/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-12-14-header-tooltip-overlay`（含用户截图 `user-report.webp`、`notes.md`）。Codex gpt-6.3-astra high 实施。
+  - 属 DSH 0.3.0-rc.2 原生层叠问题：`ProjectRow.tsx` 的 Tooltip 未开 portal（`Tooltip.tsx` 默认 `portal=false`，fixed、z-index 100），被困在 `data-chat-aside` 的 sticky 层叠上下文（z-index 9）里；右栏停靠层 DockKit 为 10、分隔条 11，因此盖住提示。无插件隔离 Web 中原生「工作区文件」侧栏同样遮挡（`native-no-plugin.png`）。插件 `.cwn` 的 `overflow:hidden` 在旁支，不是原因。
+- [x] 3.2 修复并补回归测试：越界才处理，关闭浮层、隐藏面板、停用插件后还原，不影响「后台任务」菜单原修复。
+  - 提交 `e1d6f921`（合并 `3fa2d280`）：复用 `native-job-overlay.ts` 的观察、逐帧协调与还原机制，仅在主对话环境浮层工作目录提示与可见 Worker 停靠格相交时把 `data-chat-aside` 临时提到 z-index 12，保留 sticky 与滚动容器，不改 React 节点与宿主内联样式。
+  - 新增 2 条用例修复前失败；相关 4 文件 217 通过、`stat-popover` 1 通过；lint 0 error / 332 warning（不变），格式检查通过，`build:preview` 通过。
+  - 隔离 Web 0.3.0-rc.2（模拟会话，未调用模型）1280×820 复现：修复前只露约 43 px（`before.png`），修复后完整显示（`after.png`，主会话已核对截图）；`lifecycle.jsonl` 8 次生命周期检查：重叠时 12，移开、关闭、收起右栏、切到文件页、宽屏向左显示时恢复 9。卸载清理与后台任务、Worker 菜单仅由自动化测试覆盖。
+  - 只在 Worker 面板停靠时处理；原生「工作区文件」等其他右栏仍按 DSH 原生行为遮挡，属宿主问题，不在插件范围内。
 
 ## 4. 集成与验收 〔测试｜6h｜前置 1,2,3〕
 
