@@ -2,16 +2,23 @@
 
 ## 1. SDK 来源、差异与依赖升级 〔后端｜6h〕
 
-- [ ] 1.1 建立独立 worktree 与验收目录，固定 0.3.0-rc.2 官方 tag、npm 发布时间和本机 Desktop 版本。
-  - 实施 worktree `/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/worktrees/2026-12-14-dsh-030rc2-adapt`，分支 `dsh-030rc2-adapt`，基于 main `9e1ab7b4`；验收目录 `/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-12-14-dsh-030rc2-adapt`（0700）。
-  - npm 0.3.0-rc.2 发布于 `2026-12-14T08:54:51.188Z`；Desktop Info.plist 为 0.3.0-rc.2。
-- [ ] 1.2 逐包比较 rc.1 与 rc.2 的 npm 产物、源码与升级指南，判定插件需适配项。
-- [ ] 1.3 记录升级前基线，DSH 开发依赖锁定 0.3.0-rc.2，同步锁文件与发布期限例外，按差异结论改插件源码。
+- [x] 1.1 建立独立 worktree 与验收目录，固定 0.3.0-rc.2 官方 tag、npm 发布时间和本机 Desktop 版本。
+  - 实施 worktree `/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/worktrees/2026-12-14-dsh-030rc2-adapt`，分支 `dsh-030rc2-adapt`，基于 main `9e1ab7b4`；验收目录 `/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-12-14-dsh-030rc2-adapt`（0700，`notes.md`、`logs/`）。Codex gpt-6.3-astra high 实施。
+  - npm 0.3.0-rc.2 发布于 `2026-12-14T08:54:51.188Z`；`dsh-v0.3.0-rc.2` 为 `3c8592f5417a5cb74e52832ac656260f3a3b58ee`（主会话 `git ls-remote` 复核），是 rc.1 `bb6cdc38…` 的后代；Desktop Info.plist 为 0.3.0-rc.2。
+- [x] 1.2 逐包比较 rc.1 与 rc.2 的 npm 产物、源码与升级指南，判定插件需适配项。
+  - 报告 `sdk-compare/report.md`（SHA-256 `85320c15…ccdc68f9`），98 个 tarball 校验一致。结论见 design.md：接口无破坏性变化，仅需升级依赖、重建四包；新增两篇升级指南均涉及 CUA，与插件无关。
+- [x] 1.3 记录升级前基线，DSH 开发依赖锁定 0.3.0-rc.2，同步锁文件与发布期限例外，按差异结论改插件源码。
+  - 基线（`9e1ab7b4`，Node 24.24.0，`--maxWorkers=2`）：378 文件通过、4 跳过；9,380 通过、17 跳过、0 失败。lint 0 error / 332 warning。
+  - 提交 `e624fe41`：48 个 `@deepseek-ai/dsh*` 精确锁 0.3.0-rc.2，移除退役间接包 `dsh-cua-bundle`；锁文件 1,100 → 1,099 项（非 DSH 716 项不变），发布期限例外 391 → 390；冻结安装与 `pnpm peers check` 通过。无需改插件业务源码。
+  - 过程中 `umask 077` 致 5 个 ZCode 权限夹具失败、误用 Python 3.9.6 致 1 个 Hermes 时间解析用例失败，恢复环境后全部通过，未改代码。
 
 ## 2. 随包四包与构建目标 〔前端｜4h｜前置 1〕
 
-- [ ] 2.1 在 0.3.0-rc.2 源码上迁移四包补丁，官方 typecheck、构建与包内测试通过。
-- [ ] 2.2 新增 0.3.0-rc.2 构建目标并设为 `vendorDefault`，新增 `host-extensions/dsh-0.3.0-rc.2/`，更新 `runtime-host/` 与 manifest。
+- [x] 2.1 在 0.3.0-rc.2 源码上迁移四包补丁，官方 typecheck、构建与包内测试通过。
+  - rc.1 补丁 52 文件直接应用、0 冲突（+2,718 / −96），仅三份 slots 文档索引摘要变化；最终 `source.patch` SHA-256 `e8f3ba4f3674981824fa1add74b6358279829fe095e808b28adc8187f65b54a2`。
+  - 官方 typecheck 5/5、build:check 2/2、Host 构建通过；四包 Vitest 原版 131 文件 2,248 项、补丁后 137 文件 2,391 项全过，原用例无丢失。
+- [x] 2.2 新增 0.3.0-rc.2 构建目标并设为 `vendorDefault`，新增 `host-extensions/dsh-0.3.0-rc.2/`，更新 `runtime-host/` 与 manifest。
+  - 提交 `c596e7c1`：`build-host-extension --target 0.3.0-rc.2 --verify` 686 项、vendor 256 项校验通过，246 个继承文件与官方 tarball 逐字节一致；`check:browser --primitives` 95 引用 0 缺失；构建相关 2 文件 30/30。提交 `35b47c66` 同步中英文 README、`doc/design.md` 与原生会话宿主扩展协议。合并为 `8ccede50`。
 
 ## 3. 主对话浮层被 Worker 面板遮挡 〔前端｜4h〕
 
