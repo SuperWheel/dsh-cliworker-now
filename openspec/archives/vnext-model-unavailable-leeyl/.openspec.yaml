@@ -1,0 +1,9 @@
+pm:
+  title: 模型目录变化后支持重新选型和原会话续聊
+  version: next
+  creator: leeyl
+  creator_name: Leeyl
+  previous_names: []
+  archived: 2026-12-14
+schema: pmspec
+created: 2026-12-14

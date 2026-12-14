@@ -29,12 +29,18 @@ export function groupAgyModels(raw: ModelChoice[]): ModelChoice[] {
   return [...groups.values()].map((m) => ({ ...m, efforts: EFFORTS.filter((e) => m.efforts!.includes(e)) }))
 }
 
+/** Only this failure indicates that an otherwise readable catalog lacks the choice. */
+export class ModelUnavailableError extends Error {
+  constructor() {
+    super('模型或思考强度已不可用，请重新选择')
+  }
+}
+
 /** Accept old raw IDs and new grouped choices; return the exact executable preference. */
 export function resolveModel(preference: Preference, models: ModelChoice[]): Preference {
   const model = models.find(
     (m) => m.id === preference.model || Object.values(m.variants ?? {}).includes(preference.model),
   )
-  if (!model || !model.efforts?.includes(preference.effort))
-    throw new Error('模型或思考强度已不可用，请重新选择')
+  if (!model || !model.efforts?.includes(preference.effort)) throw new ModelUnavailableError()
   return { ...preference, model: model.variants?.[preference.effort] ?? model.id }
 }
