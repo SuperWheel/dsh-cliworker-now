@@ -33,9 +33,19 @@
 
 ## 4. 集成与验收 〔测试｜6h｜前置 1,2,3〕
 
-- [ ] 4.1 合并两条分支，Node 24 下 typecheck、lint、格式检查、全量 Vitest 零新增失败，`pnpm build:preview` 通过。
+- [x] 4.1 合并两条分支，Node 24 下 typecheck、lint、格式检查、全量 Vitest 零新增失败，`pnpm build:preview` 通过。
+  - main `8ccede50`（两路合并后）：冻结安装通过；`build:preview` 通过；正式 `typecheck` 通过（Host/Client against DSH 0.3.0-rc.2）；lint 0 error / 332 warning（与基线同）。
+  - 全量 Vitest（Node 24.24.0，隔离 HOME，`KIMI_CODE_NO_AUTO_UPDATE=1`，`--maxWorkers=2`）：378 文件通过、4 跳过；9,382 通过、17 跳过、0 失败（基线 9,380 + 新增 2），日志 `logs/vitest-main-merged-node24.log`。
+  - 版本号改 0.9.7（提交 `c6fbef54`，含 5 处 CLI 协议握手 `clientInfo.version`）后重跑相关 13 文件：278 通过、1 跳过。
 - [ ] 4.2 隔离 `DSH_HOME` 启动 0.3.0-rc.2 Web 宿主，核对四包唯一来源、主界面、CLI Worker 面板与设置。
-- [ ] 4.3 正式构建更新 Desktop 链接（确认无活动任务），Mac Desktop 0.3.0-rc.2 核对浮层提示完整显示，真实派遣、续聊与停止。
+- [x] 4.3 正式构建更新 Desktop 链接（确认无活动任务），Mac Desktop 0.3.0-rc.2 核对浮层提示完整显示，真实派遣、续聊与停止。
+  - 确认 Desktop Host 无子进程后 `pnpm build`（main `c6fbef54`），Desktop profile 以 `link:` 指向仓库；重启 Desktop，用内置浏览器连 Desktop Host Web UI（1280×820）。证据 `/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-12-14-dsh-030rc2-adapt/desktop-mac/`。
+  - 遮挡：在用户截图所示会话「用两个 Worker 创建 rc030 测试文件」右侧停靠 CLI Worker，悬停「环境」工作区行，工作目录提示完整显示（`tooltip-visible.jpg`），`data-chat-aside` 层级 12、有插件标记；移开鼠标后恢复 9、标记 0。
+  - 派遣：新会话由主 Agent（DeepSeek-V4.1-Flash）`cliworker_start · zcode`，沿用已保存设定 `new-provider/workbuddy/hy4flash-free` · 默认；授权卡片「允许一次」两次后完成。`rc032/zcode.txt` 为 `rc032-zcode-ok\n`（15 字节），worker.json `completed`，observedModel 与所选一致。
+  - 续聊：按名续聊 zcode-1 追加一行，`conversationId` 仍为 `sess_97ba15ef…`、新 runId，文件两行 39 字节，状态 `completed`。
+  - 停止：续聊让 zcode-1 执行 `sleep 300`，确认 `sleep`（PID 17347）与 zcode-cli 进程树在运行后点 Worker 输入栏停止；2 秒内全部退出，事件末尾 `TOOL_CANCELLED` → `result ERROR` → `status interrupted「已停止」`，主 Agent 只做只读核对、未自行续聊或重派（`stop-interrupted.jpg`）。
+  - 附带发现（未处理，不属本变更）：主列宽约 424 px 时，授权卡片出现后对话根容器（`overflow:hidden`，scrollWidth 582 > clientWidth 424）被横向滚动 121 px，主列内容整体左移被裁（`main-column-shift.jpg`），之后自行恢复为 0；根因与是否插件引起未查。
+  - 验收后退出 Desktop 并以 `open -a` 正常启动。
 
 ## 5. 收尾 〔后端｜2h｜前置 4〕
 
