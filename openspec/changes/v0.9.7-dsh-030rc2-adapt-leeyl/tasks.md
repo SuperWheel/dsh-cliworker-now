@@ -54,5 +54,6 @@
 
 ## 5. 收尾 〔后端｜2h｜前置 4〕
 
-- [ ] 5.1 同步 README、设计与协议文档，版本号改为 0.9.7，补规格增量与设计说明。
+- [x] 5.1 同步 README、设计与协议文档，版本号改为 0.9.7，补规格增量与设计说明。
+  - 中英文 README、`doc/design.md`、原生会话宿主扩展协议的当前适配版本为 0.3.0-rc.2（`35b47c66`）；`package.json` 与协议握手版本 0.9.7（`c6fbef54`）；规格增量 `package-distribution`（MODIFIED）、`worker-management`（ADDED）与 design.md 已补，`pnpm spec validate --strict` 通过。README 备用安装包链接与 AGENTS.md「最新发布版本」在正式发布时再改为 v0.9.7。
 - [ ] 5.2 本地提交；推送、标签、GitHub Release 与 npm 发布须用户当轮批准，记录未验证项后归档。
