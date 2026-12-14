@@ -28,7 +28,7 @@ export function traecnEnvironment(env: NodeJS.ProcessEnv = process.env, platform
 
 /** Metadata only. Both streams are bounded, and timeout never bypasses process-range cleanup. */
 export async function captureTraecnMetadata(backend: ProcessBackend, config: RuntimeConfig, argv: string[], cwd: string,
-  signal: AbortSignal, timeoutMs: number): Promise<{ output: string; exitCode: number | null }> {
+  signal: AbortSignal, timeoutMs: number): Promise<{ output: string; stdout: string; exitCode: number | null }> {
   const control = AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)])
   control.throwIfAborted()
   const child = await spawnProbe(backend, { argv, cwd, env: traecnEnvironment(), signal: control, graceMs: config.graceMs,
@@ -51,7 +51,12 @@ export async function captureTraecnMetadata(backend: ProcessBackend, config: Run
     const outcome = await child.done
     finished = true
     control.throwIfAborted()
-    return { output: stripVTControlCharacters([stdout, stderr].filter(Boolean).join('\n')), exitCode: outcome.exitCode }
+    const clean = stripVTControlCharacters(stdout)
+    return {
+      output: [clean, stripVTControlCharacters(stderr)].filter(Boolean).join('\n'),
+      stdout: clean,
+      exitCode: outcome.exitCode,
+    }
   } finally {
     let exited = false
     try {
@@ -93,17 +98,44 @@ export function traecnAccountArguments(action: string, provider?: string): strin
 export async function discoverTraecnModels(backend: ProcessBackend, config: RuntimeConfig, executable: string, project: string, signal: AbortSignal): Promise<ModelChoice[]> {
   const account = await readTraecnAccount(backend, config, executable, project, signal)
   if (account.state !== 'authenticated') throw new Error(account.summary)
-  const { output, exitCode } = await captureTraecnMetadata(backend, config, [executable, 'models', '--json'], project, signal, 20_000)
+  const { output, stdout, exitCode } = await captureTraecnMetadata(
+    backend,
+    config,
+    [executable, 'models', '--json'],
+    project,
+    signal,
+    20_000,
+  )
   const unsupported = parseTraecnAccount(output)
   if (unsupported.state === 'unavailable') throw new Error(unsupported.summary)
   if (exitCode !== 0) throw new Error('TRAE CN 模型查询失败，请检查原生 CLI')
+  // Only diagnostics can precede the document. Parse through EOF, never extract a nested array.
+  const text = stdout.trim() || output.trim()
+  const start = text.search(/^[ \t\uFEFF]*(?:\{|\[(?!(?:info|warn|warning|debug|error)\]))/im)
+  if (start < 0) throw new Error('TRAE CN 模型目录格式无效')
   let rows: unknown
-  try { rows = JSON.parse(output) } catch { throw new Error('TRAE CN 模型目录格式无效') }
-  if (!Array.isArray(rows) || rows.some(row => !row || typeof row.config_name !== 'string' || !row.config_name.trim()))
+  try {
+    rows = JSON.parse(text.slice(start).trimStart())
+  } catch {
     throw new Error('TRAE CN 模型目录格式无效')
+  }
+  if (!Array.isArray(rows)) throw new Error('TRAE CN 模型目录格式无效')
   if (!rows.length) throw new Error('TRAE CN 当前账号暂无可确认模型，请刷新或检查套餐')
-  // TRAE publishes no effort source: the only choice is the native default (same as Kimi OAuth / Claude own route).
-  return rows.map(row => ({ id: row.config_name, label: typeof row.name === 'string' ? row.name : row.config_name, efforts: ['default'] }))
+
+  const models: ModelChoice[] = []
+  for (const row of rows) {
+    // traecli 0.215.0 can omit config_name. Neither name nor backend_model proves an ACP option ID.
+    if (row && row.config_name === undefined && typeof row.name === 'string' && row.name.trim()) continue
+    if (!row || typeof row.config_name !== 'string' || !row.config_name.trim())
+      throw new Error('TRAE CN 模型目录格式无效')
+    models.push({
+      id: row.config_name,
+      label: typeof row.name === 'string' ? row.name : row.config_name,
+      efforts: ['default'],
+    })
+  }
+  if (!models.length) throw new Error('TRAE CN 模型目录格式无效')
+  return models
 }
 
 /**
