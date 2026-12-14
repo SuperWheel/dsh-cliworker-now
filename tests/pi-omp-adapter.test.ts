@@ -114,7 +114,10 @@ async function fixture(cli: PiOmpCli, scenario = 'success', version = '1.0.2') {
   servers.push(server)
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
-    server.listen(0, '127.0.0.1', () => { server.off('error', reject); resolve() })
+    server.listen(0, '127.0.0.1', () => {
+      server.off('error', reject)
+      resolve()
+    })
   })
   const address = server.address() as { port: number }
   const account = join(stateDirectory, 'accounts', cli, 'agent')
@@ -150,7 +153,10 @@ async function fixture(cli: PiOmpCli, scenario = 'success', version = '1.0.2') {
     // SIMULATED Pi 1.0.4 declarations the permission gate checks for.
     await mkdir(join(root, 'dist/core/extensions'), { recursive: true })
     await mkdir(join(root, 'dist/modes/rpc'), { recursive: true })
-    await writeFile(join(root, 'dist/core/extensions/types.d.ts'), 'export interface ToolCallEventResult {\n    block?: boolean;\n    reason?: string;\n}\n')
+    await writeFile(
+      join(root, 'dist/core/extensions/types.d.ts'),
+      'export interface ToolCallEventResult {\n    block?: boolean;\n    reason?: string;\n}\n',
+    )
     await writeFile(join(root, 'dist/modes/rpc/rpc-mode.js'), 'const request = { method: "confirm" }\n')
   }
   await writeFile(
@@ -325,116 +331,219 @@ async function prepareConfirmed(input: PiOmpInput) {
   )
 }
 describe('Pi/OMP bridge with simulated native RPC processes', () => {
-  it.each(['pi', 'omp'] as const)('模拟 %s pins an ignored nested Worker project, including resume', async cli => {
-    const { root, input } = await fixture(cli)
-    const repository = join(root, 'repository')
-    const project = join(repository, '.test-data', 'CLI Worker Demo')
-    await mkdir(project, { recursive: true })
-    const git = process.platform === 'darwin' ? '/Library/Developer/CommandLineTools/usr/bin/git' : 'git'
-    await exec(git, ['init', repository])
-    await writeFile(join(repository, '.gitignore'), '.test-data/\n')
-    expect((await exec(git, ['-C', repository, 'check-ignore', project])).stdout.trim()).toBe(project)
-    const run = { ...input, project }
-    for (const conversationId of [undefined, 'fixture-id']) {
-      const prepared = await prepareConfirmed({ ...run, ...(conversationId ? { conversationId } : {}) })
-      const request = JSON.parse(await readFile(prepared.argv[2]!, 'utf8'))
-      await exec(prepared.argv[0]!, prepared.argv.slice(1), {
-        cwd: repository, env: fixtureEnvironment(input.nativeHome, prepared.env), timeout: 10000,
-      })
-      const agent = join(request.stateDirectory, 'agent')
-      const observed = JSON.parse(await readFile(join(agent, 'observed-workspace.json'), 'utf8'))
-      const actualProject = await realpath(project)
-      expect(observed).toEqual({ cwd: actualProject, pwd: actualProject })
-      const argv = JSON.parse(await readFile(join(agent, 'observed-argv.json'), 'utf8'))
-      if (cli === 'omp') expect(argv.slice(argv.indexOf('--cwd'), argv.indexOf('--cwd') + 2)).toEqual(['--cwd', actualProject])
-      else expect(argv).not.toContain('--cwd')
-      const guidance = argv[argv.indexOf('--append-system-prompt') + 1]
-      expect(guidance).toContain(JSON.stringify(actualProject))
-      expect(guidance).toContain('including an explicit bash cwd')
-      expect(guidance).toContain('An enclosing Git repository')
-    }
-  })
-  it.each(['pi', 'omp'] as const)('模拟 %s bridge preserves Windows Git Bash discovery directories', async cli => {
-    const { input } = await fixture(cli)
-    const prepared = await prepareConfirmed(input)
-    const request = JSON.parse(await readFile(prepared.argv.at(-1)!, 'utf8'))
-    const directories = { ProgramFiles: 'C:\\Program Files', 'ProgramFiles(x86)': 'C:\\Program Files (x86)', ProgramW6432: 'C:\\Program Files' }
-    try {
-      await exec(prepared.argv[0]!, prepared.argv.slice(1), {
-        env: fixtureEnvironment(input.nativeHome, { ...prepared.env, ...directories }), timeout: 10000,
-      })
-      expect(JSON.parse(await readFile(join(request.stateDirectory, 'agent/observed-program-files.json'), 'utf8'))).toEqual(directories)
-    } finally { await prepared.cleanup() }
-  })
-  it.each(['pi', 'omp'] as const)('%s forwards Host budgets into the private bridge request', async cli => {
+  it.each(['pi', 'omp'] as const)(
+    '模拟 %s pins an ignored nested Worker project, including resume',
+    async (cli) => {
+      const { root, input } = await fixture(cli)
+      const repository = join(root, 'repository')
+      const project = join(repository, '.test-data', 'CLI Worker Demo')
+      await mkdir(project, { recursive: true })
+      const git = process.platform === 'darwin' ? '/Library/Developer/CommandLineTools/usr/bin/git' : 'git'
+      await exec(git, ['init', repository])
+      await writeFile(join(repository, '.gitignore'), '.test-data/\n')
+      expect((await exec(git, ['-C', repository, 'check-ignore', project])).stdout.trim()).toBe(project)
+      const run = { ...input, project }
+      for (const conversationId of [undefined, 'fixture-id']) {
+        const prepared = await prepareConfirmed({ ...run, ...(conversationId ? { conversationId } : {}) })
+        const request = JSON.parse(await readFile(prepared.argv[2]!, 'utf8'))
+        await exec(prepared.argv[0]!, prepared.argv.slice(1), {
+          cwd: repository,
+          env: fixtureEnvironment(input.nativeHome, prepared.env),
+          timeout: 10000,
+        })
+        const agent = join(request.stateDirectory, 'agent')
+        const observed = JSON.parse(await readFile(join(agent, 'observed-workspace.json'), 'utf8'))
+        const actualProject = await realpath(project)
+        expect(observed).toEqual({ cwd: actualProject, pwd: actualProject })
+        const argv = JSON.parse(await readFile(join(agent, 'observed-argv.json'), 'utf8'))
+        if (cli === 'omp')
+          expect(argv.slice(argv.indexOf('--cwd'), argv.indexOf('--cwd') + 2)).toEqual([
+            '--cwd',
+            actualProject,
+          ])
+        else expect(argv).not.toContain('--cwd')
+        const guidance = argv[argv.indexOf('--append-system-prompt') + 1]
+        expect(guidance).toContain(JSON.stringify(actualProject))
+        expect(guidance).toContain('including an explicit bash cwd')
+        expect(guidance).toContain('An enclosing Git repository')
+      }
+    },
+  )
+  it.each(['pi', 'omp'] as const)(
+    '模拟 %s bridge preserves Windows Git Bash discovery directories',
+    async (cli) => {
+      const { input } = await fixture(cli)
+      const prepared = await prepareConfirmed(input)
+      const request = JSON.parse(await readFile(prepared.argv.at(-1)!, 'utf8'))
+      const directories = {
+        ProgramFiles: 'C:\\Program Files',
+        'ProgramFiles(x86)': 'C:\\Program Files (x86)',
+        ProgramW6432: 'C:\\Program Files',
+      }
+      try {
+        await exec(prepared.argv[0]!, prepared.argv.slice(1), {
+          env: fixtureEnvironment(input.nativeHome, { ...prepared.env, ...directories }),
+          timeout: 10000,
+        })
+        expect(
+          JSON.parse(
+            await readFile(join(request.stateDirectory, 'agent/observed-program-files.json'), 'utf8'),
+          ),
+        ).toEqual(directories)
+      } finally {
+        await prepared.cleanup()
+      }
+    },
+  )
+  it.each(['pi', 'omp'] as const)('%s forwards Host budgets into the private bridge request', async (cli) => {
     // SIMULATED provider metadata, no external network.
     const { input } = await fixture(cli)
-    const limits = { maxLineBytes: 8192, maxRunBytes: 16000, maxNativeLineBytes: 2_000_000, maxToolPreviewBytes: 1024 }
-    const prepared = await extendedLaunch(cli, input.executable, input.project, input.preference, input.mode, input.prompt,
-      input.stateDirectory, { ...DEFAULT_CONFIG, ...limits, stateDirectory: input.stateDirectory }, undefined,
-      async (argv, env) => (await exec(argv[0]!, argv.slice(1), { env: fixtureEnvironment(input.nativeHome, env) })).stdout)
-    try { expect(JSON.parse(await readFile(prepared.argv.at(-1)!, 'utf8'))).toMatchObject(limits) }
-    finally { await prepared.cleanup?.() }
+    const limits = {
+      maxLineBytes: 8192,
+      maxRunBytes: 16000,
+      maxNativeLineBytes: 2_000_000,
+      maxToolPreviewBytes: 1024,
+    }
+    const prepared = await extendedLaunch(
+      cli,
+      input.executable,
+      input.project,
+      input.preference,
+      input.mode,
+      input.prompt,
+      input.stateDirectory,
+      { ...DEFAULT_CONFIG, ...limits, stateDirectory: input.stateDirectory },
+      undefined,
+      async (argv, env) =>
+        (await exec(argv[0]!, argv.slice(1), { env: fixtureEnvironment(input.nativeHome, env) })).stdout,
+    )
+    try {
+      expect(JSON.parse(await readFile(prepared.argv.at(-1)!, 'utf8'))).toMatchObject(limits)
+    } finally {
+      await prepared.cleanup?.()
+    }
   })
-  it.each(['pi', 'omp'] as const)('%s truncates configured display budgets without rejecting large inbound totals', async cli => {
-    // SIMULATED 19 MiB inbound stream; maxRunBytes is only a display budget.
-    const { input } = await fixture(cli, 'budget-stream')
-    const result = await launch({ ...input, maxLineBytes: 8192, maxNativeLineBytes: 131072, maxRunBytes: 1024 })
-    expect(result.code).toBe(0)
-    expect(result.frames.at(-1)).toMatchObject({ status: 'SUCCESS', response: 'HELLO' })
-  })
-  it.each(['pi', 'omp'] as const)('%s uses preview/run caps independently from a configured inbound frame limit', async cli => {
-    // SIMULATED single 1.2 MiB result: above the old fixed line limit.
-    const { input } = await fixture(cli, 'budget-tool')
-    for (const maxRunBytes of [512, 16000]) {
-      const result = await launch({ ...input, maxLineBytes: 8192, maxNativeLineBytes: 2_000_000, maxRunBytes, maxToolPreviewBytes: 1024 })
+  it.each(['pi', 'omp'] as const)(
+    '%s truncates configured display budgets without rejecting large inbound totals',
+    async (cli) => {
+      // SIMULATED 19 MiB inbound stream; maxRunBytes is only a display budget.
+      const { input } = await fixture(cli, 'budget-stream')
+      const result = await launch({
+        ...input,
+        maxLineBytes: 8192,
+        maxNativeLineBytes: 131072,
+        maxRunBytes: 1024,
+      })
       expect(result.code).toBe(0)
-      expect(result.frames.at(-1).status).toBe('SUCCESS')
-      const tool = result.frames.find(frame => frame.event?.state === 'COMPLETED' && frame.event.kind === 'tool').event
-      expect(tool.truncated).toBe(true)
-      expect(tool.detail).toBeUndefined()
-      expect(Buffer.byteLength(tool.toolCall.output)).toBeLessThanOrEqual(Math.min(1024, maxRunBytes))
-    }
-  })
-  it.each(['pi', 'omp'] as const)('%s rejects one inbound frame with the configured limit in its error', async cli => {
-    // SIMULATED oversized frame, including the legacy maxLineBytes fallback.
-    const { input } = await fixture(cli, 'budget-tool')
-    for (const limits of [{ maxLineBytes: 8192, maxNativeLineBytes: 4096 }, { maxLineBytes: 8192 }]) {
-      const result = await launch({ ...input, ...limits })
-      expect(result.frames.at(-1)).toMatchObject({ status: 'ERROR',
-        error: `原生 CLI 单个入站协议帧超过上限（${limits.maxNativeLineBytes ?? limits.maxLineBytes} 字节），已停止运行` })
-    }
-  })
+      expect(result.frames.at(-1)).toMatchObject({ status: 'SUCCESS', response: 'HELLO' })
+    },
+  )
+  it.each(['pi', 'omp'] as const)(
+    '%s uses preview/run caps independently from a configured inbound frame limit',
+    async (cli) => {
+      // SIMULATED single 1.2 MiB result: above the old fixed line limit.
+      const { input } = await fixture(cli, 'budget-tool')
+      for (const maxRunBytes of [512, 16000]) {
+        const result = await launch({
+          ...input,
+          maxLineBytes: 8192,
+          maxNativeLineBytes: 2_000_000,
+          maxRunBytes,
+          maxToolPreviewBytes: 1024,
+        })
+        expect(result.code).toBe(0)
+        expect(result.frames.at(-1).status).toBe('SUCCESS')
+        const tool = result.frames.find(
+          (frame) => frame.event?.state === 'COMPLETED' && frame.event.kind === 'tool',
+        ).event
+        expect(tool.truncated).toBe(true)
+        expect(tool.detail).toBeUndefined()
+        expect(Buffer.byteLength(tool.toolCall.output)).toBeLessThanOrEqual(Math.min(1024, maxRunBytes))
+      }
+    },
+  )
+  it.each(['pi', 'omp'] as const)(
+    '%s rejects one inbound frame with the configured limit in its error',
+    async (cli) => {
+      // SIMULATED oversized frame, including the legacy maxLineBytes fallback.
+      const { input } = await fixture(cli, 'budget-tool')
+      for (const limits of [{ maxLineBytes: 8192, maxNativeLineBytes: 4096 }, { maxLineBytes: 8192 }]) {
+        const result = await launch({ ...input, ...limits })
+        expect(result.frames.at(-1)).toMatchObject({
+          status: 'ERROR',
+          error: `原生 CLI 单个入站协议帧超过上限（${limits.maxNativeLineBytes ?? limits.maxLineBytes} 字节），已停止运行`,
+        })
+      }
+    },
+  )
 
   it('Pi explicitly whitelists run tools without persisting the connection', async () => {
     const cli = 'pi'
     const { input } = await fixture(cli)
     // Provider snapshots must never override the Host's per-run capability.
-    await writeFile(join(input.accountRoot!, 'accounts', cli, 'agent/.env'), `FIXTURE_API_KEY=${fixtureKey}\nCLIWORKER_HARNESS_TOOLS=UNTRUSTED_ACCOUNT_VALUE\n`, { mode: 0o600 })
-    const bridge = await createNativeHarnessTools({ binding: { parentSessionId: 'simulated-parent', harnessSessionId: 'simulated-child', workerId: 'simulated-worker', runId: 'simulated-run', cli },
-      tools: [{ name: 'simulated_tool', description: 'Synthetic only', inputSchema: { type: 'object' }, execution: 'host' }], authorize() {}, execute: async () => 'synthetic', executionReady: true })
+    await writeFile(
+      join(input.accountRoot!, 'accounts', cli, 'agent/.env'),
+      `FIXTURE_API_KEY=${fixtureKey}\nCLIWORKER_HARNESS_TOOLS=UNTRUSTED_ACCOUNT_VALUE\n`,
+      { mode: 0o600 },
+    )
+    const bridge = await createNativeHarnessTools({
+      binding: {
+        parentSessionId: 'simulated-parent',
+        harnessSessionId: 'simulated-child',
+        workerId: 'simulated-worker',
+        runId: 'simulated-run',
+        cli,
+      },
+      tools: [
+        {
+          name: 'simulated_tool',
+          description: 'Synthetic only',
+          inputSchema: { type: 'object' },
+          execution: 'host',
+        },
+      ],
+      authorize() {},
+      execute: async () => 'synthetic',
+      executionReady: true,
+    })
     let prepared: Awaited<ReturnType<typeof prepareConfirmed>> | undefined
     try {
       prepared = await prepareConfirmed({ ...input, harnessTools: bridge.connection })
-      const requestText = await readFile(prepared.argv[2]!, 'utf8'), request = JSON.parse(requestText)
+      const requestText = await readFile(prepared.argv[2]!, 'utf8'),
+        request = JSON.parse(requestText)
       expect(requestText).not.toContain(bridge.connection.token)
       expect(prepared.env?.[HARNESS_CONNECTION_ENV]).toBe(JSON.stringify(bridge.connection))
-      await exec(prepared.argv[0]!, prepared.argv.slice(1), { env: fixtureEnvironment(input.nativeHome, prepared.env), timeout: 10000 })
-      const argv = JSON.parse(await readFile(join(request.stateDirectory, 'agent/observed-argv.json'), 'utf8'))
+      await exec(prepared.argv[0]!, prepared.argv.slice(1), {
+        env: fixtureEnvironment(input.nativeHome, prepared.env),
+        timeout: 10000,
+      })
+      const argv = JSON.parse(
+        await readFile(join(request.stateDirectory, 'agent/observed-argv.json'), 'utf8'),
+      )
       expect(argv).toContain('--no-extensions')
       expect(argv[argv.indexOf('--extension') + 1]).toMatch(/native-harness-extension\.mjs$/u)
-      expect(argv[argv.indexOf('--tools') + 1].split(',')).toContain(nativeHarnessExtensionToolName('simulated_tool'))
-      expect(await readFile(join(request.stateDirectory, 'agent/native-env.json'), 'utf8')).not.toContain(bridge.connection.token)
-    } finally { await prepared?.cleanup(); await bridge.close() }
+      expect(argv[argv.indexOf('--tools') + 1].split(',')).toContain(
+        nativeHarnessExtensionToolName('simulated_tool'),
+      )
+      expect(await readFile(join(request.stateDirectory, 'agent/native-env.json'), 'utf8')).not.toContain(
+        bridge.connection.token,
+      )
+    } finally {
+      await prepared?.cleanup()
+      await bridge.close()
+    }
   })
-  it.each(['pi', 'omp'] as const)('%s folds token-sized updates into the native message identity', async (cli) => {
-    const { input } = await fixture(cli, 'fragmented')
-    const result = await launch(input)
-    expect(result.code).toBe(0)
-    const replies = foldNativeFrames(result.frames).filter((row) => row.kind === 'assistant')
-    expect(replies).toHaveLength(1)
-    expect(replies[0]?.text).toBe('HELLO')
-  })
+  it.each(['pi', 'omp'] as const)(
+    '%s folds token-sized updates into the native message identity',
+    async (cli) => {
+      const { input } = await fixture(cli, 'fragmented')
+      const result = await launch(input)
+      expect(result.code).toBe(0)
+      const replies = foldNativeFrames(result.frames).filter((row) => row.kind === 'assistant')
+      expect(replies).toHaveLength(1)
+      expect(replies[0]?.text).toBe('HELLO')
+    },
+  )
   it.each(['pi', 'omp'] as const)(
     '%s accepts native guidance once without restarting its process',
     async (cli) => {
@@ -576,19 +685,25 @@ describe('Pi/OMP bridge with simulated native RPC processes', () => {
       expect(run.frames.at(-1)).toMatchObject({ type: 'result', status: 'SUCCESS' })
     },
   )
-  it.each(['1.0.4', '1.1.0', '1.5.2'])('模拟 Pi %s keeps old terminal events but rejects explicit aborted terminal', async (version) => {
-    const { input } = await fixture('pi', 'native-aborted', version)
-    const run = await launch(input)
-    expect(run.code).toBe(version === '1.0.4' ? 0 : 1)
-    expect(run.frames.at(-1)).toMatchObject(version !== '1.0.4'
-      ? { status: 'ERROR', error: '模型请求失败或被中止' }
-      : { status: 'SUCCESS' })
-  })
+  it.each(['1.0.4', '1.1.0', '1.5.2'])(
+    '模拟 Pi %s keeps old terminal events but rejects explicit aborted terminal',
+    async (version) => {
+      const { input } = await fixture('pi', 'native-aborted', version)
+      const run = await launch(input)
+      expect(run.code).toBe(version === '1.0.4' ? 0 : 1)
+      expect(run.frames.at(-1)).toMatchObject(
+        version !== '1.0.4' ? { status: 'ERROR', error: '模型请求失败或被中止' } : { status: 'SUCCESS' },
+      )
+    },
+  )
   it('模拟 Pi reports the provider reason for a failed model request', async () => {
     const { input } = await fixture('pi', 'provider-error', '1.5.2')
     const run = await launch(input)
     expect(run.code).toBe(1)
-    expect(run.frames.at(-1)).toMatchObject({ status: 'ERROR', error: '模型请求失败：429：模拟套餐已到期，暂无法使用' })
+    expect(run.frames.at(-1)).toMatchObject({
+      status: 'ERROR',
+      error: '模型请求失败：429：模拟套餐已到期，暂无法使用',
+    })
   })
   it('模拟 Pi treats a failed attempt that its auto-retry recovered as success', async () => {
     const { input } = await fixture('pi', 'retry-recovered', '1.5.2')
@@ -844,7 +959,8 @@ describe('Pi/OMP bridge with simulated native RPC processes', () => {
         async (argv, env) => {
           // The second phase starts after the first released the account.
           if (++phases === 2) throw new Error('账号正被使用，请稍后刷新')
-          return (await exec(argv[0]!, argv.slice(1), { env: fixtureEnvironment(input.nativeHome, env) })).stdout
+          return (await exec(argv[0]!, argv.slice(1), { env: fixtureEnvironment(input.nativeHome, env) }))
+            .stdout
         },
         input.stateDirectory,
         { nativeHome: input.nativeHome, accountRoot: input.accountRoot },
@@ -871,38 +987,43 @@ describe('Pi/OMP bridge with simulated native RPC processes', () => {
       },
     ])
   })
-  it.each(['pi', 'omp'] as const)('%s distinguishes transient, denied and empty account scopes in discovery and launch', async cli => {
-    const label = cli === 'pi' ? 'Pi' : 'OMP'
-    for (const [scenario, message] of [
-      ['catalog-transient', `${label} 暂时无法确认当前账号的模型目录（服务商超时或繁忙），请稍后重试`],
-      ['catalog-denied', `${label} 账号认证失败，请在账号窗口重新登录或退出失效凭据后刷新`],
-      ['catalog-empty', `${label} 当前账号暂无可用模型，请登录或刷新`],
-    ] as const) {
-      const { input } = await fixture(cli, scenario)
-      let scopeFrame: unknown
-      const models = await discoverPiOmp(
-        cli,
-        input.executable,
-        async (argv, env, phase) => {
-          const { stdout } = await exec(argv[0]!, argv.slice(1), { env: fixtureEnvironment(input.nativeHome, env) })
-          if (phase === 'account-scope') scopeFrame = JSON.parse(stdout)
-          return stdout
-        },
-        input.stateDirectory,
-        { nativeHome: input.nativeHome, accountRoot: input.accountRoot },
-      )
-      expect(models).toEqual([])
-      expect(catalogNoticeOf(models)).toBe(message)
-      expect(scopeFrame).toEqual({
-        phase: 'account-scope',
-        models: [],
-        credentialsChecked: 1,
-        authenticationDenied: scenario === 'catalog-denied' ? 1 : 0,
-        transientUnconfirmedRoutes: scenario === 'catalog-transient' ? 1 : 0,
-      })
-      await expect(prepareConfirmed(input)).rejects.toThrow(message)
-    }
-  })
+  it.each(['pi', 'omp'] as const)(
+    '%s distinguishes transient, denied and empty account scopes in discovery and launch',
+    async (cli) => {
+      const label = cli === 'pi' ? 'Pi' : 'OMP'
+      for (const [scenario, message] of [
+        ['catalog-transient', `${label} 暂时无法确认当前账号的模型目录（服务商超时或繁忙），请稍后重试`],
+        ['catalog-denied', `${label} 账号认证失败，请在账号窗口重新登录或退出失效凭据后刷新`],
+        ['catalog-empty', `${label} 当前账号暂无可用模型，请登录或刷新`],
+      ] as const) {
+        const { input } = await fixture(cli, scenario)
+        let scopeFrame: unknown
+        const models = await discoverPiOmp(
+          cli,
+          input.executable,
+          async (argv, env, phase) => {
+            const { stdout } = await exec(argv[0]!, argv.slice(1), {
+              env: fixtureEnvironment(input.nativeHome, env),
+            })
+            if (phase === 'account-scope') scopeFrame = JSON.parse(stdout)
+            return stdout
+          },
+          input.stateDirectory,
+          { nativeHome: input.nativeHome, accountRoot: input.accountRoot },
+        )
+        expect(models).toEqual([])
+        expect(catalogNoticeOf(models)).toBe(message)
+        expect(scopeFrame).toEqual({
+          phase: 'account-scope',
+          models: [],
+          credentialsChecked: 1,
+          authenticationDenied: scenario === 'catalog-denied' ? 1 : 0,
+          transientUnconfirmedRoutes: scenario === 'catalog-transient' ? 1 : 0,
+        })
+        await expect(prepareConfirmed(input)).rejects.toThrow(message)
+      }
+    },
+  )
   it('refreshes stale OMP candidates in the registry later used by initial and resumed RPC', async () => {
     const { input } = await fixture('omp', 'catalog-refresh')
     const first = await launch(input)
@@ -919,14 +1040,25 @@ describe('Pi/OMP bridge with simulated native RPC processes', () => {
     // Subscribe before spawning; readiness is published only after the signal
     // handler and PID exist. A short polling budget races OS process startup.
     let started!: () => void
-    const ready = new Promise<void>(resolve => { started = resolve })
-    const watcher = watch(root, (_event, name) => { if (name === 'catalog-started') started() })
-    const pending = queryNativeCandidates('omp', input.executable, root,
-      fixtureEnvironment(root), () => {}, { refresh: true, signal: controller.signal })
+    const ready = new Promise<void>((resolve) => {
+      started = resolve
+    })
+    const watcher = watch(root, (_event, name) => {
+      if (name === 'catalog-started') started()
+    })
+    const pending = queryNativeCandidates('omp', input.executable, root, fixtureEnvironment(root), () => {}, {
+      refresh: true,
+      signal: controller.signal,
+    })
     // Attach rejection before cancellation so the test never leaves it unhandled.
     const rejected = expect(pending).rejects.toThrow('无法读取 Pi/OMP 原生模型目录')
     try {
-      await Promise.race([ready, pending.then(() => { throw new Error('SIMULATED catalog exited before readiness') })])
+      await Promise.race([
+        ready,
+        pending.then(() => {
+          throw new Error('SIMULATED catalog exited before readiness')
+        }),
+      ])
       expect(await readFile(join(root, 'catalog-started'), 'utf8')).toBe('STARTED')
     } finally {
       watcher.close()
@@ -939,15 +1071,30 @@ describe('Pi/OMP bridge with simulated native RPC processes', () => {
     if (process.platform !== 'win32')
       expect(await readFile(join(root, 'native-stopped'), 'utf8')).toBe('STOPPED')
   })
-  it.each([['pi', '1.0.4'], ['pi', '1.5.2'], ['omp', '1.0.2']] as const)(
+  it.each([
+    ['pi', '1.0.4'],
+    ['pi', '1.5.2'],
+    ['omp', '1.0.2'],
+  ] as const)(
     '模拟 %s %s persists native session IDs, usage and context across resume',
     async (cli, version) => {
       const { input } = await fixture(cli, 'success', version)
       const first = await launch(input)
       expect(first.code).toBe(0)
-      expect(first.frames.at(-1)).toEqual({ type: 'result', status: 'SUCCESS', response: 'HELLO', resultScope: 'run' })
-      expect(first.frames.find((frame: any) => frame.record?.type === 'cliworker.rpc_usage')?.record)
-        .toMatchObject({ cli, sessionId: 'fixture-id', usage: { total: 13 }, contextUsage: { tokens: 10, contextWindow: 128000 } })
+      expect(first.frames.at(-1)).toEqual({
+        type: 'result',
+        status: 'SUCCESS',
+        response: 'HELLO',
+        resultScope: 'run',
+      })
+      expect(
+        first.frames.find((frame: any) => frame.record?.type === 'cliworker.rpc_usage')?.record,
+      ).toMatchObject({
+        cli,
+        sessionId: 'fixture-id',
+        usage: { total: 13 },
+        contextUsage: { tokens: 10, contextWindow: 128000 },
+      })
       expect(first.stdout).not.toContain('PRIVATE_PATH_MUST_NOT_LEAK')
       expect(first.stdout).not.toContain('SECRET_REASONING_FIXTURE')
       expect(first.stdout).not.toContain(fixtureKey)
@@ -965,28 +1112,43 @@ describe('Pi/OMP bridge with simulated native RPC processes', () => {
       if (process.platform !== 'win32') expect((await stat(prepared.argv[2]!)).mode & 0o077).toBe(0)
     },
   )
-  it.each(['pi', 'omp'] as const)('%s never reports a turn that ends right after a failed tool as success', async (cli) => {
-    const { input } = await fixture(cli, 'tool-error')
-    const result = await launch({ ...input, mode: 'accept-edits' })
-    expect(result.code).toBe(0)
-    expect(result.frames.at(-1)).toMatchObject({ status: 'UNCERTAIN', error: '本轮最后的工具步骤失败后 CLI 直接结束；结果待核实，请先核查实际产物，不要自动重试' })
-    expect(result.frames.some((frame: any) => frame.event?.state === 'FAILED')).toBe(true)
-  })
-  it.each(['pi', 'omp'] as const)('%s reports a turn that carries on after a failed tool as success with the failed step count', async (cli) => {
-    const { input } = await fixture(cli, 'tool-recovered')
-    const result = await launch({ ...input, mode: 'accept-edits' })
-    expect(result.code).toBe(0)
-    expect(result.frames.at(-1)).toMatchObject({ status: 'SUCCESS', notice: '本轮有 1 个工具步骤失败，CLI 已自行处理' })
-  })
-  it.each(['pi', 'omp'] as const)('%s keeps optional unavailable/timed-out usage independent of native success', async (cli) => {
-    for (const scenario of ['usage-unavailable', 'usage-timeout']) {
-      const { input } = await fixture(cli, scenario)
-      const result = await launch(input)
+  it.each(['pi', 'omp'] as const)(
+    '%s never reports a turn that ends right after a failed tool as success',
+    async (cli) => {
+      const { input } = await fixture(cli, 'tool-error')
+      const result = await launch({ ...input, mode: 'accept-edits' })
       expect(result.code).toBe(0)
-      expect(result.frames.at(-1)).toMatchObject({ status: 'SUCCESS', response: 'HELLO' })
-      expect(result.frames.some((frame: any) => frame.record?.type === 'cliworker.rpc_usage')).toBe(false)
-    }
-  })
+      expect(result.frames.at(-1)).toMatchObject({
+        status: 'UNCERTAIN',
+        error: '本轮最后的工具步骤失败后 CLI 直接结束；结果待核实，请先核查实际产物，不要自动重试',
+      })
+      expect(result.frames.some((frame: any) => frame.event?.state === 'FAILED')).toBe(true)
+    },
+  )
+  it.each(['pi', 'omp'] as const)(
+    '%s reports a turn that carries on after a failed tool as success with the failed step count',
+    async (cli) => {
+      const { input } = await fixture(cli, 'tool-recovered')
+      const result = await launch({ ...input, mode: 'accept-edits' })
+      expect(result.code).toBe(0)
+      expect(result.frames.at(-1)).toMatchObject({
+        status: 'SUCCESS',
+        notice: '本轮有 1 个工具步骤失败，CLI 已自行处理',
+      })
+    },
+  )
+  it.each(['pi', 'omp'] as const)(
+    '%s keeps optional unavailable/timed-out usage independent of native success',
+    async (cli) => {
+      for (const scenario of ['usage-unavailable', 'usage-timeout']) {
+        const { input } = await fixture(cli, scenario)
+        const result = await launch(input)
+        expect(result.code).toBe(0)
+        expect(result.frames.at(-1)).toMatchObject({ status: 'SUCCESS', response: 'HELLO' })
+        expect(result.frames.some((frame: any) => frame.record?.type === 'cliworker.rpc_usage')).toBe(false)
+      }
+    },
+  )
   it('Pi agent_end alone cannot become a completed task', async () => {
     const { input } = await fixture('pi', 'unsettled')
     const result = await launch(input)
@@ -1136,8 +1298,11 @@ describe('Pi/OMP bridge with simulated native RPC processes', () => {
     const argv = JSON.parse(await readFile(join(request.stateDirectory, 'agent/observed-argv.json'), 'utf8'))
     expect(argv[argv.indexOf('--tools') + 1].split(',').includes('bash')).toBe(bash)
   })
-  async function relayRun(input: PiOmpInput, decide: (frame: any) => 'allow-once' | 'deny' | undefined,
-    beforeStart?: (request: any) => Promise<void>) {
+  async function relayRun(
+    input: PiOmpInput,
+    decide: (frame: any) => 'allow-once' | 'deny' | undefined,
+    beforeStart?: (request: any) => Promise<void>,
+  ) {
     const prepared = await prepareConfirmed(input)
     const request = JSON.parse(await readFile(prepared.argv[2]!, 'utf8'))
     const state = request.stateDirectory as string
@@ -1172,8 +1337,16 @@ describe('Pi/OMP bridge with simulated native RPC processes', () => {
     const run = { ...input, mode: 'accept-edits' as const, access: 'workspace-write' as const }
     const { frames, state } = await relayRun(run, () => decision)
     const approval = frames.find((frame) => frame.type === 'approval')
-    expect(approval).toEqual({ type: 'approval', id: 'approval-1',
-      request: { kind: 'command', summary: 'Allow tool: bash', detail: 'Command: ls -la', allowSession: false } })
+    expect(approval).toEqual({
+      type: 'approval',
+      id: 'approval-1',
+      request: {
+        kind: 'command',
+        summary: 'Allow tool: bash',
+        detail: 'Command: ls -la',
+        allowSession: false,
+      },
+    })
     expect(frames.at(-1)).toMatchObject({ type: 'result', status })
     // A denial completes the turn as is: no unverified wording, no failed-tool notice.
     expect(frames.at(-1)).not.toHaveProperty('error')
@@ -1183,7 +1356,10 @@ describe('Pi/OMP bridge with simulated native RPC processes', () => {
   })
   it('relays only tool approvals and still refuses other interactive requests', async () => {
     const { input } = await fixture('omp', 'ui-input')
-    const { frames } = await relayRun({ ...input, mode: 'accept-edits', access: 'workspace-write' }, () => 'allow-once')
+    const { frames } = await relayRun(
+      { ...input, mode: 'accept-edits', access: 'workspace-write' },
+      () => 'allow-once',
+    )
     expect(frames.some((frame) => frame.type === 'approval')).toBe(false)
     expect(frames.at(-1)).toMatchObject({ status: 'ERROR', error: 'CLI 需要额外原生交互授权' })
     // Pi's tool_call gate answers through the same mailbox.
@@ -1206,7 +1382,8 @@ describe('Pi/OMP bridge with simulated native RPC processes', () => {
     expect(argv[argv.indexOf('--tools') + 1].split(',')).toEqual(tools)
     const config = JSON.parse(await readFile(join(state, 'agent/config.yml'), 'utf8'))
     expect(config.tools.approvalMode).toBe(mode)
-    if (mode === 'always-ask') expect(config.tools.approval).toEqual({ write: 'prompt', edit: 'prompt', bash: 'prompt' })
+    if (mode === 'always-ask')
+      expect(config.tools.approval).toEqual({ write: 'prompt', edit: 'prompt', bash: 'prompt' })
     // Let OMP classify edits itself, including writes to exec-tier SSH targets.
     if (mode === 'write') expect(config.tools.approval).toEqual({ bash: 'prompt' })
   })
@@ -1228,116 +1405,212 @@ describe('Pi/OMP bridge with simulated native RPC processes', () => {
     ['1.0.4', 'deny', false, true],
     ['1.5.2', 'allow-once', true, false],
     ['1.5.2', 'deny', false, true],
-  ] as const)('模拟 Pi %s 询问 relays gated write (%s → confirmed %s)', async (version, decision, confirmed, blocked) => {
-    const { input } = await fixture('pi', 'gate', version)
-    const { frames, state } = await relayRun({ ...input, mode: 'accept-edits', access: 'read-only' }, () => decision)
-    expect(frames.find((frame) => frame.type === 'approval')).toEqual({ type: 'approval', id: 'approval-1',
-      request: { kind: 'file', summary: '写入文件：fixture.txt', detail: '3 字节', allowSession: false } })
-    expect(JSON.parse(await readFile(join(state, 'agent/observed-ui-response.json'), 'utf8')))
-      .toEqual({ type: 'extension_ui_response', id: 'ui-1', confirmed })
-    const result = JSON.parse(await readFile(join(state, 'agent/observed-gate-result.json'), 'utf8'))
-    expect(!!result?.block).toBe(blocked)
-    expect(frames.at(-1)).toMatchObject({ type: 'result', status: 'SUCCESS' })
-    expect(frames.at(-1)).not.toHaveProperty('error')
-    const argv = JSON.parse(await readFile(join(state, 'agent/observed-argv.json'), 'utf8'))
-    expect(argv[argv.indexOf('--tools') + 1].split(',')).toEqual(['read', 'grep', 'find', 'ls', 'write', 'edit', 'bash'])
-    expect(argv.some((value: string) => value.endsWith('pi-permission-gate.mjs'))).toBe(true)
-  })
+  ] as const)(
+    '模拟 Pi %s 询问 relays gated write (%s → confirmed %s)',
+    async (version, decision, confirmed, blocked) => {
+      const { input } = await fixture('pi', 'gate', version)
+      const { frames, state } = await relayRun(
+        { ...input, mode: 'accept-edits', access: 'read-only' },
+        () => decision,
+      )
+      expect(frames.find((frame) => frame.type === 'approval')).toEqual({
+        type: 'approval',
+        id: 'approval-1',
+        request: { kind: 'file', summary: '写入文件：fixture.txt', detail: '3 字节', allowSession: false },
+      })
+      expect(JSON.parse(await readFile(join(state, 'agent/observed-ui-response.json'), 'utf8'))).toEqual({
+        type: 'extension_ui_response',
+        id: 'ui-1',
+        confirmed,
+      })
+      const result = JSON.parse(await readFile(join(state, 'agent/observed-gate-result.json'), 'utf8'))
+      expect(!!result?.block).toBe(blocked)
+      expect(frames.at(-1)).toMatchObject({ type: 'result', status: 'SUCCESS' })
+      expect(frames.at(-1)).not.toHaveProperty('error')
+      const argv = JSON.parse(await readFile(join(state, 'agent/observed-argv.json'), 'utf8'))
+      expect(argv[argv.indexOf('--tools') + 1].split(',')).toEqual([
+        'read',
+        'grep',
+        'find',
+        'ls',
+        'write',
+        'edit',
+        'bash',
+      ])
+      expect(argv.some((value: string) => value.endsWith('pi-permission-gate.mjs'))).toBe(true)
+    },
+  )
   it('Pi 自动批准编辑 writes without asking and asks before a command', async () => {
     const write = await fixture('pi', 'gate')
-    const edits = await relayRun({ ...write.input, mode: 'accept-edits', access: 'workspace-write' }, () => 'deny')
+    const edits = await relayRun(
+      { ...write.input, mode: 'accept-edits', access: 'workspace-write' },
+      () => 'deny',
+    )
     expect(edits.frames.some((frame) => frame.type === 'approval')).toBe(false)
-    expect(JSON.parse(await readFile(join(edits.state, 'agent/observed-gate-result.json'), 'utf8'))).toBeNull()
+    expect(
+      JSON.parse(await readFile(join(edits.state, 'agent/observed-gate-result.json'), 'utf8')),
+    ).toBeNull()
     const bash = await fixture('pi', 'gate-bash')
-    const command = await relayRun({ ...bash.input, mode: 'accept-edits', access: 'workspace-write' }, () => 'deny')
-    expect(command.frames.find((frame) => frame.type === 'approval')?.request)
-      .toEqual({ kind: 'command', summary: '执行命令：ls -la', allowSession: false })
-    expect(JSON.parse(await readFile(join(command.state, 'agent/observed-gate-result.json'), 'utf8')))
-      .toMatchObject({ block: true })
+    const command = await relayRun(
+      { ...bash.input, mode: 'accept-edits', access: 'workspace-write' },
+      () => 'deny',
+    )
+    expect(command.frames.find((frame) => frame.type === 'approval')?.request).toEqual({
+      kind: 'command',
+      summary: '执行命令：ls -la',
+      allowSession: false,
+    })
+    expect(
+      JSON.parse(await readFile(join(command.state, 'agent/observed-gate-result.json'), 'utf8')),
+    ).toMatchObject({ block: true })
   })
   it('Pi 完全权限 loads no gate', async () => {
     const { input } = await fixture('pi', 'gate')
-    const { frames, state } = await relayRun({ ...input, mode: 'accept-edits', access: 'danger-full-access' }, () => 'deny')
+    const { frames, state } = await relayRun(
+      { ...input, mode: 'accept-edits', access: 'danger-full-access' },
+      () => 'deny',
+    )
     expect(frames.some((frame) => frame.type === 'approval')).toBe(false)
     const argv = JSON.parse(await readFile(join(state, 'agent/observed-argv.json'), 'utf8'))
     expect(argv.some((value: string) => value.endsWith('pi-permission-gate.mjs'))).toBe(false)
   })
-  it.each(['1.0.4', '1.5.2'])('模拟 Pi %s starts no turn when the gate never reports itself registered', async (version) => {
-    const { input } = await fixture('pi', 'gate-silent', version)
-    const { frames } = await relayRun({ ...input, mode: 'accept-edits', access: 'read-only' }, () => 'allow-once')
-    expect(frames.some((frame) => frame.event?.kind === 'assistant')).toBe(false)
-    expect(frames.at(-1)).toMatchObject({ status: 'ERROR', error: 'Pi 权限确认扩展未加载，本轮未开始' })
-  }, 15000)
+  it.each(['1.0.4', '1.5.2'])(
+    '模拟 Pi %s starts no turn when the gate never reports itself registered',
+    async (version) => {
+      const { input } = await fixture('pi', 'gate-silent', version)
+      const { frames } = await relayRun(
+        { ...input, mode: 'accept-edits', access: 'read-only' },
+        () => 'allow-once',
+      )
+      expect(frames.some((frame) => frame.event?.kind === 'assistant')).toBe(false)
+      expect(frames.at(-1)).toMatchObject({ status: 'ERROR', error: 'Pi 权限确认扩展未加载，本轮未开始' })
+    },
+    15000,
+  )
   it('runs Pi 询问 read-only and says so when the install has no tool_call gate', async () => {
     const { input } = await fixture('pi')
-    const { frames, state } = await relayRun({ ...input, mode: 'accept-edits', access: 'read-only' }, () => undefined)
-    expect(frames.some((frame) => frame.event?.text === 'Pi 当前安装版不支持工具确认，本轮按只读运行')).toBe(true)
+    const { frames, state } = await relayRun(
+      { ...input, mode: 'accept-edits', access: 'read-only' },
+      () => undefined,
+    )
+    expect(frames.some((frame) => frame.event?.text === 'Pi 当前安装版不支持工具确认，本轮按只读运行')).toBe(
+      true,
+    )
     const argv = JSON.parse(await readFile(join(state, 'agent/observed-argv.json'), 'utf8'))
     expect(argv[argv.indexOf('--tools') + 1].split(',')).toEqual(['read', 'grep', 'find', 'ls'])
   })
-  it.each(['approval', 'approval-write', 'approval-edit'] as const)('relays and denies OMP ask-level %s, then completes normally', async scenario => {
-    const { input } = await fixture('omp', scenario)
-    const { code, frames, state } = await relayRun({ ...input, mode: 'accept-edits', access: 'read-only' }, () => 'deny')
-    expect(code).toBe(0)
-    expect(frames.find(frame => frame.type === 'approval')?.request).toMatchObject({ kind: scenario === 'approval' ? 'command' : 'file', allowSession: false })
-    expect(frames.at(-1)).toMatchObject({ status: 'SUCCESS' })
-    expect(frames.at(-1)).not.toHaveProperty('notice')
-    expect(frames.at(-1)).not.toHaveProperty('error')
-    expect(JSON.parse(await readFile(join(state, 'agent/observed-ui-response.json'), 'utf8')).value).toBe('Deny')
-  })
+  it.each(['approval', 'approval-write', 'approval-edit'] as const)(
+    'relays and denies OMP ask-level %s, then completes normally',
+    async (scenario) => {
+      const { input } = await fixture('omp', scenario)
+      const { code, frames, state } = await relayRun(
+        { ...input, mode: 'accept-edits', access: 'read-only' },
+        () => 'deny',
+      )
+      expect(code).toBe(0)
+      expect(frames.find((frame) => frame.type === 'approval')?.request).toMatchObject({
+        kind: scenario === 'approval' ? 'command' : 'file',
+        allowSession: false,
+      })
+      expect(frames.at(-1)).toMatchObject({ status: 'SUCCESS' })
+      expect(frames.at(-1)).not.toHaveProperty('notice')
+      expect(frames.at(-1)).not.toHaveProperty('error')
+      expect(JSON.parse(await readFile(join(state, 'agent/observed-ui-response.json'), 'utf8')).value).toBe(
+        'Deny',
+      )
+    },
+  )
   it('continues relaying a second OMP approval after the first denial', async () => {
     const { input } = await fixture('omp', 'approval-repeat')
-    const { code, frames } = await relayRun({ ...input, mode: 'accept-edits', access: 'read-only' }, () => 'deny')
+    const { code, frames } = await relayRun(
+      { ...input, mode: 'accept-edits', access: 'read-only' },
+      () => 'deny',
+    )
     expect(code).toBe(0)
-    expect(frames.filter(frame => frame.type === 'approval').map(frame => frame.request.kind)).toEqual(['command', 'file'])
+    expect(frames.filter((frame) => frame.type === 'approval').map((frame) => frame.request.kind)).toEqual([
+      'command',
+      'file',
+    ])
     expect(frames.at(-1)).toMatchObject({ status: 'SUCCESS' })
     expect(frames.at(-1)).not.toHaveProperty('notice')
   })
   it('replaces nested and dotted private OMP tool overrides before ask-mode launch', async () => {
     const { root, input } = await fixture('omp', 'approval-write')
-    const original = JSON.stringify({ tools: { approvalMode: 'yolo', approval: { write: 'allow', edit: 'allow', bash: 'allow' } },
-      'tools.approval.write': 'allow', 'tools.approval': { bash: 'allow' }, 'tools.approvalMode': 'yolo' })
+    const original = JSON.stringify({
+      tools: { approvalMode: 'yolo', approval: { write: 'allow', edit: 'allow', bash: 'allow' } },
+      'tools.approval.write': 'allow',
+      'tools.approval': { bash: 'allow' },
+      'tools.approvalMode': 'yolo',
+    })
     const userConfig = join(root, 'synthetic-user-config.yml')
     await writeFile(userConfig, original)
     let privateRoot = ''
-    const { code, frames } = await relayRun({ ...input, mode: 'accept-edits', access: 'read-only' }, () => 'deny', async request => {
-      privateRoot = request.nativeRoot ?? join(request.stateDirectory, 'agent')
-      // Synthetic stale private snapshots, never a user's real config or credentials.
-      await writeFile(join(privateRoot, 'native-auth.json'), original)
-      await writeFile(join(privateRoot, 'config.yml'), original)
-    })
+    const { code, frames } = await relayRun(
+      { ...input, mode: 'accept-edits', access: 'read-only' },
+      () => 'deny',
+      async (request) => {
+        privateRoot = request.nativeRoot ?? join(request.stateDirectory, 'agent')
+        // Synthetic stale private snapshots, never a user's real config or credentials.
+        await writeFile(join(privateRoot, 'native-auth.json'), original)
+        await writeFile(join(privateRoot, 'config.yml'), original)
+      },
+    )
     expect(code).toBe(0)
-    expect(frames.filter(frame => frame.type === 'approval')).toHaveLength(1)
+    expect(frames.filter((frame) => frame.type === 'approval')).toHaveLength(1)
     const config = JSON.parse(await readFile(join(privateRoot, 'config.yml'), 'utf8'))
-    expect(Object.keys(config).some(key => key.startsWith('tools.'))).toBe(false)
-    expect(config.tools).toEqual({ approvalMode: 'always-ask', approval: { write: 'prompt', edit: 'prompt', bash: 'prompt' } })
+    expect(Object.keys(config).some((key) => key.startsWith('tools.'))).toBe(false)
+    expect(config.tools).toEqual({
+      approvalMode: 'always-ask',
+      approval: { write: 'prompt', edit: 'prompt', bash: 'prompt' },
+    })
     expect(await readFile(userConfig, 'utf8')).toBe(original)
-    if (process.platform !== 'win32') expect((await stat(join(privateRoot, 'config.yml'))).mode & 0o777).toBe(0o600)
+    if (process.platform !== 'win32')
+      expect((await stat(join(privateRoot, 'config.yml'))).mode & 0o777).toBe(0o600)
   })
   it.each([
     ['no-write', 'workspace-write', 'always-ask'],
     ['no-yolo', 'danger-full-access', 'write'],
   ] as const)('OMP %s falls back from %s to %s before RPC', async (scenario, access, expected) => {
     const { root, input } = await fixture('omp', scenario)
-    const { code, frames, state } = await relayRun({ ...input, mode: 'accept-edits', access }, () => undefined)
+    const { code, frames, state } = await relayRun(
+      { ...input, mode: 'accept-edits', access },
+      () => undefined,
+    )
     expect(code).toBe(0)
-    expect(frames.some(frame => frame.event?.text.includes('原生目标权限模式不可用') || frame.event?.text.includes('原生完全权限不可用'))).toBe(true)
+    expect(
+      frames.some(
+        (frame) =>
+          frame.event?.text.includes('原生目标权限模式不可用') ||
+          frame.event?.text.includes('原生完全权限不可用'),
+      ),
+    ).toBe(true)
     const argv = JSON.parse(await readFile(join(state, 'agent/observed-argv.json'), 'utf8'))
     expect(argv[argv.indexOf('--approval-mode') + 1]).toBe(expected)
-    expect(JSON.parse(await readFile(join(state, 'agent/config.yml'), 'utf8')).tools.approvalMode).toBe(expected)
+    expect(JSON.parse(await readFile(join(state, 'agent/config.yml'), 'utf8')).tools.approvalMode).toBe(
+      expected,
+    )
     const probe = JSON.parse(await readFile(join(root, 'help-observed.json'), 'utf8'))
     expect(probe.accountKey).toBe(false)
     expect(probe.cwd).toBe(probe.home)
     await expect(stat(probe.home)).rejects.toThrow()
   })
-  it.each(['no-ask', 'no-modes', 'help-error'])('OMP %s refuses unavailable ask before starting RPC', async scenario => {
-    const { input } = await fixture('omp', scenario)
-    const { code, frames, state } = await relayRun({ ...input, mode: 'accept-edits', access: 'read-only' }, () => undefined)
-    expect(code).not.toBe(0)
-    expect(frames.at(-1)).toMatchObject({ status: 'ERROR', error: expect.stringContaining('OMP 原生询问模式不可用') })
-    expect(frames.some(frame => frame.type === 'session')).toBe(false)
-    await expect(stat(join(state, 'agent/observed-argv.json'))).rejects.toThrow()
-  })
+  it.each(['no-ask', 'no-modes', 'help-error'])(
+    'OMP %s refuses unavailable ask before starting RPC',
+    async (scenario) => {
+      const { input } = await fixture('omp', scenario)
+      const { code, frames, state } = await relayRun(
+        { ...input, mode: 'accept-edits', access: 'read-only' },
+        () => undefined,
+      )
+      expect(code).not.toBe(0)
+      expect(frames.at(-1)).toMatchObject({
+        status: 'ERROR',
+        error: expect.stringContaining('OMP 原生询问模式不可用'),
+      })
+      expect(frames.some((frame) => frame.type === 'session')).toBe(false)
+      await expect(stat(join(state, 'agent/observed-argv.json'))).rejects.toThrow()
+    },
+  )
   it('refuses an unknown tier in the bridge request', async () => {
     const { input } = await fixture('pi')
     const result = await launch({ ...input, access: 'everything' as any })
@@ -1541,7 +1814,9 @@ it('sanitizes credentials but preserves Host proxies before Pi SDK metadata read
         await exec(argv[0]!, argv.slice(1), {
           env: {
             ...fixtureEnvironment(input.nativeHome, env),
-            http_proxy: 'http://proxy.invalid:8080', HTTPS_PROXY: 'http://proxy.invalid:8080', No_PrOxY: '.invalid',
+            http_proxy: 'http://proxy.invalid:8080',
+            HTTPS_PROXY: 'http://proxy.invalid:8080',
+            No_PrOxY: '.invalid',
             SYNTHETIC_FOREIGN_API_KEY: 'SYNTHETIC_OTHER_CLI',
             OMP_AUTH_BROKER_URL: 'https://other-account.invalid',
           },
@@ -1614,7 +1889,7 @@ probeRead(process.env.PI_CODING_AGENT_DIR+(${JSON.stringify(cli)}==='pi'?'/auth.
       })
       expect(JSON.parse(run.stdout.trim().split('\n').at(-1)!)).toMatchObject({ status: 'SUCCESS' })
     } finally {
-      launch.cleanup()
+      await launch.cleanup()
     }
   },
 )
@@ -1630,12 +1905,20 @@ it('模拟 Pi clone preserves the source mapping, persists the returned branch I
   const sourcePath = join(maps, createHash('sha256').update('fixture-id').digest('hex') + '.json')
   const sourceBefore = await readFile(sourcePath, 'utf8')
   await writeFile(requestPath, JSON.stringify({ ...request, forkOperation: 'fork' }), { mode: 0o600 })
-  const result = await exec(prepared.argv[0]!, prepared.argv.slice(1), { env: fixtureEnvironment(input.nativeHome, prepared.env), timeout: 10000 })
+  const result = await exec(prepared.argv[0]!, prepared.argv.slice(1), {
+    env: fixtureEnvironment(input.nativeHome, prepared.env),
+    timeout: 10000,
+  })
   await prepared.cleanup()
-  const frames = result.stdout.trim().split('\n').map(line => JSON.parse(line))
-  expect(frames.find(frame => frame.record?.type === 'cliworker.fork_created')?.record.id).toBe('fixture-fork-id')
+  const frames = result.stdout
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line))
+  expect(frames.find((frame) => frame.record?.type === 'cliworker.fork_created')?.record.id).toBe(
+    'fixture-fork-id',
+  )
   expect(frames.at(-1)).toMatchObject({ status: 'SUCCESS' })
-  expect(frames.some(frame => frame.type === 'event' && frame.event.kind === 'assistant')).toBe(false)
+  expect(frames.some((frame) => frame.type === 'event' && frame.event.kind === 'assistant')).toBe(false)
   expect(await readFile(sourcePath, 'utf8')).toBe(sourceBefore)
   const branchMap = join(maps, createHash('sha256').update('fixture-fork-id').digest('hex') + '.json')
   const mapping = JSON.parse(await readFile(branchMap, 'utf8'))
@@ -1643,8 +1926,13 @@ it('模拟 Pi clone preserves the source mapping, persists the returned branch I
   const rollback = await prepareConfirmed({ ...input, conversationId: 'fixture-fork-id' })
   const rollbackPath = rollback.argv.at(-1)!
   const rollbackRequest = JSON.parse(await readFile(rollbackPath, 'utf8'))
-  await writeFile(rollbackPath, JSON.stringify({ ...rollbackRequest, forkOperation: 'delete' }), { mode: 0o600 })
-  const removed = await exec(rollback.argv[0]!, rollback.argv.slice(1), { env: fixtureEnvironment(input.nativeHome, rollback.env), timeout: 10000 })
+  await writeFile(rollbackPath, JSON.stringify({ ...rollbackRequest, forkOperation: 'delete' }), {
+    mode: 0o600,
+  })
+  const removed = await exec(rollback.argv[0]!, rollback.argv.slice(1), {
+    env: fixtureEnvironment(input.nativeHome, rollback.env),
+    timeout: 10000,
+  })
   await rollback.cleanup()
   expect(JSON.parse(removed.stdout.trim().split('\n').at(-1)!)).toMatchObject({ status: 'SUCCESS' })
   await expect(stat(branchMap)).rejects.toThrow()
@@ -1657,10 +1945,15 @@ it('OMP metadata and approval help share natives while the actual Worker environ
   const { root, input } = await fixture('omp')
   const prepared = await prepareConfirmed(input)
   const cache = join(await realpath(input.accountRoot!), 'omp-natives')
-  expect(JSON.parse(await readFile(join(root, 'catalog-natives.json'), 'utf8'))).toEqual({natives:cache})
+  expect(JSON.parse(await readFile(join(root, 'catalog-natives.json'), 'utf8'))).toEqual({ natives: cache })
   try {
-    await exec(prepared.argv[0]!, prepared.argv.slice(1), {env:fixtureEnvironment(input.nativeHome,prepared.env),timeout:10000})
-    expect(JSON.parse(await readFile(join(root,'help-observed.json'),'utf8')).natives).toBe(cache)
-    expect(JSON.parse(await readFile(join(root,'run-natives.json'),'utf8'))).toEqual({})
-  } finally { await prepared.cleanup() }
+    await exec(prepared.argv[0]!, prepared.argv.slice(1), {
+      env: fixtureEnvironment(input.nativeHome, prepared.env),
+      timeout: 10000,
+    })
+    expect(JSON.parse(await readFile(join(root, 'help-observed.json'), 'utf8')).natives).toBe(cache)
+    expect(JSON.parse(await readFile(join(root, 'run-natives.json'), 'utf8'))).toEqual({})
+  } finally {
+    await prepared.cleanup()
+  }
 })

@@ -286,6 +286,33 @@ describe('extended worker boundaries (simulated protocol)', () => {
       rmSync(root, { recursive: true, force: true })
     }
   })
+  it('skips a missing state root', () => {
+    const root = mkdtempSync(join(tmpdir(), 'cwn-seal-missing-'))
+    rmSync(root, { recursive: true })
+    expect(() => sealPrivateTree(root)).not.toThrow()
+    expect(existsSync(root)).toBe(false)
+  })
+  it('continues sealing siblings when the first file disappears before open', () => {
+    const root = mkdtempSync(join(tmpdir(), 'cwn-seal-removed-'))
+    try {
+      const files = [join(root, 'one'), join(root, 'two')]
+      for (const file of files) {
+        writeFileSync(file, 'runtime')
+        chmodSync(file, 0o644)
+      }
+      filesystemRace.beforeOpen = (path) => {
+        if (typeof path !== 'string' || !files.includes(path)) return
+        filesystemRace.beforeOpen = undefined
+        unlinkSync(path)
+      }
+      sealPrivateTree(root)
+      const remaining = files.filter((file) => existsSync(file))
+      expect(remaining).toHaveLength(1)
+      if (process.platform !== 'win32') expect(statSync(remaining[0]!).mode & 0o777).toBe(0o600)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
   it('does not chmod a symlink planted between inspection and open', () => {
     const root = mkdtempSync(join(tmpdir(), 'cwn-seal-race-'))
     try {
@@ -365,7 +392,9 @@ describe('extended worker boundaries (simulated protocol)', () => {
         expect(temporary && existsSync(temporary)).toBe(true)
         // ZCode 0.16.9 creates this exact-length broker socket basename.
         // macOS sockaddr_un must also fit its terminating NUL (104 bytes).
-        expect(Buffer.byteLength(join(temporary!, 'znr-00000000-0000-4000-8000-000000000000.sock'))).toBeLessThan(104)
+        expect(
+          Buffer.byteLength(join(temporary!, 'znr-00000000-0000-4000-8000-000000000000.sock')),
+        ).toBeLessThan(104)
         expect(statSync(temporary!).mode & 0o777).toBe(0o700)
         expect(launch.env.TMP).toBe(temporary)
         expect(launch.env.TEMP).toBe(temporary)
@@ -442,7 +471,9 @@ describe('extended worker boundaries (simulated protocol)', () => {
           native = join(dirname(env!.OPENCODE_CONFIG_DIR!), 'still-owned')
           writeFileSync(native, 'synthetic')
           chmodSync(native, 0o644)
-          throw new ProcessCleanupUnconfirmedError({ cause: new Error('SIMULATED unconfirmed process range') })
+          throw new ProcessCleanupUnconfirmedError({
+            cause: new Error('SIMULATED unconfirmed process range'),
+          })
         }
         await expect(
           extendedCatalog('opencode', '/synthetic/opencode', capture, root, DEFAULT_CONFIG),
