@@ -49,7 +49,10 @@
   - 派遣：新会话由主 Agent（DeepSeek-V4.1-Flash）`cliworker_start · zcode`，沿用已保存设定 `new-provider/workbuddy/hy4flash-free` · 默认；授权卡片「允许一次」两次后完成。`rc032/zcode.txt` 为 `rc032-zcode-ok\n`（15 字节），worker.json `completed`，observedModel 与所选一致。
   - 续聊：按名续聊 zcode-1 追加一行，`conversationId` 仍为 `sess_97ba15ef…`、新 runId，文件两行 39 字节，状态 `completed`。
   - 停止：续聊让 zcode-1 执行 `sleep 300`，确认 `sleep`（PID 17347）与 zcode-cli 进程树在运行后点 Worker 输入栏停止；2 秒内全部退出，事件末尾 `TOOL_CANCELLED` → `result ERROR` → `status interrupted「已停止」`，主 Agent 只做只读核对、未自行续聊或重派（`stop-interrupted.jpg`）。
-  - 附带发现（未处理，不属本变更）：主列宽约 424 px 时，授权卡片出现后对话根容器（`overflow:hidden`，scrollWidth 582 > clientWidth 424）被横向滚动 121 px，主列内容整体左移被裁（`main-column-shift.jpg`），之后自行恢复为 0；根因与是否插件引起未查。
+  - 附带发现：主列宽约 424 px 时，授权卡片出现后对话根容器（`overflow:hidden`，scrollWidth 582 > clientWidth 424）被横向滚动 121 px，主列内容整体左移被裁（`main-column-shift.jpg`），之后恢复为 0。排查（Codex gpt-6.3-astra high，验收目录 `/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-12-14-main-column-shift/`，`notes.md`、`matrix.json`）：
+    - 已证实：多出的 158 px 来自 DSH 0.3.0-rc.2 原生右侧调宽手柄。窄列时手柄宽 0，但透明 `::after`（left 4、width 2）越出根边界：424/2 + 680/2 + 24 + 4 + 2 = 582（`ui-conversation` `ConversationRoot.module.css:352–389,444–446,547–556`）。隔离 Web 1280×820 有插件与无插件各 6 组（宽列、窄列 × 无工具行、超长工具标题、28 行工具标题）结果一致；只隐藏该伪元素即降为 424。插件四包补丁未改这些组件，审批转交（`service-permissions.ts:160–174` 走原生 `userQuestions.ask`）与提问卡片没有横移主列的代码；卡片出现时未捕获 `scrollIntoView`、`focus` 或 `scrollLeft` 写入。
+    - 触发（推测，数值吻合）：验收时用内置浏览器按元素引用点击，点击前会把目标滚到中心。选型卡「提交」按钮未偏移时约在 x=613，主列 280–704 的中心为 492，613 − 492 = 121，此后各次引用点击都落在 x≈492；点输入框后回到 0。鼠标直接点击不会触发；键盘把焦点移到右手柄时原生会偏移 153 px（Codex 主动实验）。
+    - 结论：不是插件问题，插件不改。DSH 应在手柄无可用宽度时不生成该装饰，可向官方反馈。
   - 验收后退出 Desktop 并以 `open -a` 正常启动。
 
 ## 5. 收尾 〔后端｜2h｜前置 4〕
