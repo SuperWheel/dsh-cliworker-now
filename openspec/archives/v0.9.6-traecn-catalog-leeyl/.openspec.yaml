@@ -1,4 +1,5 @@
 pm:
+  requirement: REQ-0144
   title: 兼容 TRAE CN 模型目录中缺少执行 ID 的条目
   version: 0.9.6
   creator: leeyl

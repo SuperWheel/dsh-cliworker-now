@@ -118,6 +118,7 @@
 ## 5. 收尾 〔后端｜2h｜前置 4〕
 
 - [x] 5.1 版本号改为 0.9.6（用户 2026-12-14 确认）：package.json、README 备用安装包链接与 5 处协议客户端版本；本变更与同版三个归档由 `vnext-` 改名 `v0.9.6-`。
+  - 提交 `12c900d6`（chore(release): 0.9.6）；`pnpm spec change rename` 完成本变更改名，三个同版归档以 `git mv` 改名并在 `.openspec.yaml` 记录 `previous_names`。
 - [x] 5.2 发布验收：Mac typecheck、全量 Vitest、`spec:check`、`git diff --check origin/main...HEAD`、lint、格式检查；Windows 远程隔离检查；正式构建、公开包与内容扫描、官方 dsh 隔离 profile 安装；Mac 与 Windows Desktop 原生安装器装入发布包后的只读核对。
   - 首轮（`12c900d6`）：全量 Vitest 1 例失败（下载两小时预算测试）并有 1 个未处理拒绝（Pi 清理时目录已删）；`git diff --check` 报两份随包 `source.patch` 的空白上下文行（统一 diff 格式所需、字节受 SHA-256 约束），`4a75a982` 在 `.gitattributes` 对其关闭空白检查。两个偶发问题交 gpt-6.3-astra high 在 `…/worktrees/2026-12-14-release-flakes` 复现修复：下载测试为假时钟随真实写盘轮询漂移（仅测试）；Pi/OMP 测试未等待清理，产品侧 `sealPrivateTree` 遇并发消失的条目抛 ENOENT（改为跳过该条、继续封存其余），修复后 7 个相关测试各 30 轮、全量 3 轮均 0 失败，归档 `v0.9.6-release-flakes-leeyl`，并入 main（`74449568`）。证据 `cliworker-now-test/test/2026-12-14-release-flakes/`。
   - Windows 测试机原生 Node 24.15.0 低于要求，用户批准后以官方 MSI 升级到 24.24.0（SHA-256 与 nodejs.org SHASUMS256 一致，安装包备份 `cliworker-now-test/backup/2026-12-14-windows-node-24.24.0/`）。随后 Windows 远程 run `6a1694a3`（`4a75a982`）1 例失败：在 Windows 主机上模拟 macOS 的 ZCode 短临时目录测试——Windows 报告目录权限恒为 666，0700 复用检查不成立、每次新建目录（生产代码仅 macOS 走此路径），`55c22f67` 改为在 Windows 主机按路径形状匹配。
@@ -127,4 +128,11 @@
   - 官方 dsh 0.3.0-rc.1（Desktop 自带 CLI 与 pnpm 11.28.5）在全新隔离 HOME/DSH_HOME 的 web profile 安装：退出 0，版本 0.9.6，1,457 个文件与包内逐字节一致，`lib` 与 `runtime-host` 1,451 个文件与正式构建一致；临时 profile 已删除，日志 `cliworker-now-test/test/2026-12-14-v0.9.6-release/isolated-install/`。
   - macOS Desktop 0.3.0-rc.1（正式构建链接，经内置浏览器连 Host Web UI 只读核对）：插件 v0.9.6 已启用、6/6 组件运行中；CLI Worker 设置 18 个 CLI 均显示账号状态（Claude Code 官方账号未登录、Grok 未登录、Kimi 需续期、Qoder CN 当前账号模型全部停用、WorkBuddy 未安装；CodeBuddy 提示原默认模型已不在目录、请重新选择，即模型目录变化处理生效）。核对后退出并用 `open -a` 正常重开。
   - Windows Desktop 0.3.0-rc.1（原生安装器装入发布包，原 profile 备份在远端 `%LOCALAPPDATA%\cliworker-now-remote\v0.9.6-release-20261214\profile-before\`）：1,457 个文件逐个核对 SHA-256 一致，Host 哈希 `1d4523ee…4b5f` 与 macOS 正式构建相同；插件 v0.9.6 已启用、6/6 组件运行中，18 个 CLI 均显示账号状态（Grok 未登录、Hermes 登录失效、Qoder 两版原生账号未认证，均为该机账号状态）。Desktop 经「应用→退出」UIA 菜单正常退出后重开。证据 `cliworker-now-test/test/2026-12-14-v0.9.6-release/windows/`。
-- [ ] 5.3 推送 main 与标签 `v0.9.6`、GitHub Release、npm 发布与回读（须用户当轮批准），记录未验证项后归档。
+- [x] 5.3 推送 main 与标签 `v0.9.6`、GitHub Release 与回读、GitHub CI（用户 2026-12-14 批准推送与 Release）。
+  - main `95300145..3ff6edda` 已推送；附注标签 `v0.9.6`（标签对象 `37c04d21`）指向 `3ff6edda`。
+  - Release「dsh-cliworker-now v0.9.6」附 `dsh-cliworker-now-0.9.6.tgz` 与 `SHA256SUMS.txt`：从 Release 重新下载后 SHA-256 `9625ecca…1b06` 与本地包一致，`shasum -c` 通过；正文已补 CI 结果。
+  - 标签提交 `3ff6edda` 的 Windows native runtime CI（run 49305130336）1 例失败：`zcode-app-runtime.test.ts` 在 Windows 主机模拟 macOS 临时目录，GitHub 运行器工作盘没有 `\tmp`，产品不加临时变量，测试却要求 `\tmp\cwn-`。`d9f56652` 只改该测试（Windows 主机接受无临时变量或新建的 `cwn-` 目录）：Mac 54/54；Windows 远程 run `c015fb36` 全部通过（1,067 项，1,059 通过、8 跳过、0 失败）；用户批准后推送 `3ff6edda..d9f56652`，Windows CI run 49308030328 通过（31 文件，1,035 通过、8 跳过）。
+  - Linux checks（run 49305130338、49308030341）各 53 例失败，均在 v0.9.5 已知失败的文件（WorkBuddy 注册、CLI 管理安装/接管/本地产物等未固定模拟平台的用例；v0.9.5 run 47137590080 为 58 例），无新增文件或用例；Linux 不是插件支持的运行平台。
+- [x] 5.4 npm 发布（用户在终端完成登录与 2FA 确认）。
+  - `npm publish dsh-cliworker-now-0.9.6.tgz --access public` 退出 0，输出 `+ dsh-cliworker-now@0.9.6`，上传前 shasum `bae2df85fb85d2a81480f07443d4c96d4137d638`、1,457 个文件、标签 `latest`，日志 `cliworker-now-test/test/2026-12-14-v0.9.6-release/npm-publish.log`。
+  - 回读未确认：发布后约 12 分钟，registry（含绕过缓存的直接请求）仍未列出 0.9.6，`latest` 仍为 0.9.5；npm 提示包在处理中。用户决定不再等待，面板按已完成处理；npm 元数据、shasum 与 `latest` 指向留到下次检查补核。

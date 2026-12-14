@@ -1,4 +1,5 @@
 pm:
+  requirement: REQ-0144
   title: 模型目录变化后支持重新选型和原会话续聊
   version: 0.9.6
   creator: leeyl
