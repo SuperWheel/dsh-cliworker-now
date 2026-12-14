@@ -167,10 +167,14 @@ export function insideTarget(path: string, target: string): string | undefined {
   if (resolved === '..' || resolved.startsWith('../') || posix.isAbsolute(resolved)) return undefined
   return resolved
 }
+
+// MiMo also reads project configuration and skills here. Exclude only its runtime lock.
+const isMimoLock = (path: string) => /(?:^|\/)\.mimocode\/\.cron-lock(?:\/|$)/.test(path)
+
 /** Pre-order walk that never follows links and never enters excluded names. */
 async function scanTree(
   root: string,
-  options: { signal?: AbortSignal; maxEntries: number; maxBytes?: number },
+  options: { signal?: AbortSignal; maxEntries: number; maxBytes?: number; baseline?: Manifest['entries'] },
 ): Promise<Map<string, Scanned>> {
   const entries = new Map<string, Scanned>()
   let count = 0,
@@ -184,6 +188,12 @@ async function scanTree(
     for (const name of names) {
       if (EXCLUDED_NAMES.has(name)) continue
       const path = directory ? `${directory}/${name}` : name
+      if (isMimoLock(path)) {
+        // A lock created in the copy alone must not leave an empty directory in the project.
+        if (names.length === 1 && options.baseline && !Object.hasOwn(options.baseline, directory))
+          entries.delete(directory)
+        continue
+      }
       const status = await lstat(join(root, ...path.split('/')), { bigint: true })
       const common = {
         size: Number(status.size),
@@ -196,7 +206,8 @@ async function scanTree(
         children.push(path)
         continue
       }
-      if (status.isSymbolicLink()) entries.set(path, { kind: 'link', ...common, target: await readlink(join(root, ...path.split('/'))) })
+      if (status.isSymbolicLink())
+        entries.set(path, { kind: 'link', ...common, target: await readlink(join(root, ...path.split('/'))) })
       else if (status.isFile()) {
         entries.set(path, { kind: 'file', ...common })
         bytes += common.size
@@ -205,7 +216,9 @@ async function scanTree(
       if (count > options.maxEntries)
         throw new IsolationUnavailableError(`项目文件数超过隔离副本上限（${options.maxEntries} 个）`)
       if (options.maxBytes !== undefined && bytes > options.maxBytes)
-        throw new IsolationUnavailableError(`项目文件总大小超过隔离副本上限（${Math.round(options.maxBytes / 1024 ** 2)} MiB）`)
+        throw new IsolationUnavailableError(
+          `项目文件总大小超过隔离副本上限（${Math.round(options.maxBytes / 1024 ** 2)} MiB）`,
+        )
     }
     // Reverse so the stack visits children in sorted order; parents stay before descendants.
     pending.push(...children.reverse())
@@ -213,7 +226,11 @@ async function scanTree(
   return entries
 }
 
-async function digest(path: string, size: number, inspectText: boolean): Promise<{ hash: string; text: boolean }> {
+async function digest(
+  path: string,
+  size: number,
+  inspectText: boolean,
+): Promise<{ hash: string; text: boolean }> {
   if (size <= 8 * 1024 ** 2) {
     const data = await readFile(path)
     return {
@@ -382,7 +399,8 @@ type Main = Side | { type: 'unsafe' }
 function same(left: Side | Main | undefined, right: Side | Main | undefined): boolean {
   if (!left || !right) return !left && !right
   if (left.type !== right.type) return false
-  if (left.type === 'file' && right.type === 'file') return left.hash === right.hash && left.exec === right.exec
+  if (left.type === 'file' && right.type === 'file')
+    return left.hash === right.hash && left.exec === right.exec
   if (left.type === 'link' && right.type === 'link') return left.target === right.target
   return left.type === 'dir'
 }
@@ -416,7 +434,13 @@ class MainView {
   constructor(private project: string) {}
   private async names(directory: string) {
     if (!this.listings.has(directory))
-      this.listings.set(directory, await readdir(nativePath(this.project, directory)).then((names) => new Set(names), () => undefined))
+      this.listings.set(
+        directory,
+        await readdir(nativePath(this.project, directory)).then(
+          (names) => new Set(names),
+          () => undefined,
+        ),
+      )
     return this.listings.get(directory)
   }
   /** Every existing parent must be a real directory named with the exact case. */
@@ -438,13 +462,22 @@ class MainView {
     const full = nativePath(this.project, path)
     const status = await lstat(full).catch(() => undefined)
     if (!status) return undefined
-    if (!(await this.names(posix.dirname(path) === '.' ? '' : posix.dirname(path)))?.has(posix.basename(path)))
+    if (
+      !(await this.names(posix.dirname(path) === '.' ? '' : posix.dirname(path)))?.has(posix.basename(path))
+    )
       return { type: 'unsafe' }
     if (status.isSymbolicLink()) return { type: 'link', target: await readlink(full) }
     if (status.isDirectory()) return { type: 'dir' }
     if (!status.isFile()) return { type: 'special' }
     const mode = status.mode & 0o7777
-    return { type: 'file', ...(await digest(full, status.size, false)), exec: executable(mode), mode, size: status.size, path: full }
+    return {
+      type: 'file',
+      ...(await digest(full, status.size, false)),
+      exec: executable(mode),
+      mode,
+      size: status.size,
+      path: full,
+    }
   }
 }
 
@@ -454,7 +487,11 @@ async function readText(path: string, size: number): Promise<string | undefined>
   // latin1 maps every byte to one code unit, so line merge is byte exact for any encoding.
   return data.includes(0) ? undefined : data.toString('latin1')
 }
-function finalMode(main: Main | undefined, copy: { mode: number; exec: boolean }, baseExec?: boolean): number {
+function finalMode(
+  main: Main | undefined,
+  copy: { mode: number; exec: boolean },
+  baseExec?: boolean,
+): number {
   if (main?.type !== 'file') return copy.mode & 0o777
   const exec = baseExec !== undefined && copy.exec !== baseExec ? copy.exec : main.exec
   if (exec === main.exec) return main.mode
@@ -479,22 +516,29 @@ export async function mergeIsolatedWorkspace(input: {
   const manifest = await readManifest(paths)
   if (manifest.project !== input.project || manifest.copy !== copy || manifest.workerId !== input.workerId)
     throw new Error('隔离副本元数据与当前任务不一致')
-  const scanned = await scanTree(copy, { signal: input.signal, maxEntries: ISOLATION_LIMITS.maxScanEntries }).catch(
-    (error) => {
-      if (error instanceof IsolationUnavailableError) throw new Error('副本中的文件过多，无法合并')
-      throw error
-    },
-  )
+  const scanned = await scanTree(copy, {
+    signal: input.signal,
+    maxEntries: ISOLATION_LIMITS.maxScanEntries,
+    baseline: manifest.entries,
+  }).catch((error) => {
+    if (error instanceof IsolationUnavailableError) throw new Error('副本中的文件过多，无法合并')
+    throw error
+  })
   // Changes made in the copy, relative to the recorded baseline.
   const changed: { path: string; base?: Entry; copy?: Side }[] = []
   for (const path of new Set([...Object.keys(manifest.entries), ...scanned.keys()])) {
     input.signal?.throwIfAborted()
+    // Older manifests can still list locks. Their absence from the scan is not a deletion.
+    if (isMimoLock(path)) continue
     const base = manifest.entries[path]
     const current = scanned.get(path)
     let side: Side | undefined
     if (current?.kind === 'file') {
       const unchanged =
-        base?.type === 'file' && base.size === current.size && base.mtime === current.mtime && base.ctime === current.ctime
+        base?.type === 'file' &&
+        base.size === current.size &&
+        base.mtime === current.mtime &&
+        base.ctime === current.ctime
       const full = nativePath(copy, path)
       side = {
         type: 'file',
@@ -507,7 +551,9 @@ export async function mergeIsolatedWorkspace(input: {
     } else if (current?.kind === 'link') side = { type: 'link', target: current.target! }
     else if (current) side = { type: current.kind }
     const baseSide: Side | undefined =
-      base?.type === 'file' ? { type: 'file', hash: base.hash, exec: base.exec, mode: base.mode, size: base.size, path: '' } : base
+      base?.type === 'file'
+        ? { type: 'file', hash: base.hash, exec: base.exec, mode: base.mode, size: base.size, path: '' }
+        : base
     if (!same(baseSide, side)) changed.push({ path, base, copy: side })
   }
   const conflicts: MergeConflict[] = []
@@ -526,13 +572,18 @@ export async function mergeIsolatedWorkspace(input: {
       conflicts.push({
         path,
         reason,
-        choices: ['project', ...(settle.take ? (['copy'] as const) : []), ...(settle.write ? (['content'] as const) : [])],
+        choices: [
+          'project',
+          ...(settle.take ? (['copy'] as const) : []),
+          ...(settle.write ? (['content'] as const) : []),
+        ],
         versions: settle.versions,
       })
   }
   // Case-only renames would delete the new name on case-insensitive filesystems.
   const byCase = new Map<string, string[]>()
-  for (const { path } of changed) byCase.set(path.toLowerCase(), [...(byCase.get(path.toLowerCase()) ?? []), path])
+  for (const { path } of changed)
+    byCase.set(path.toLowerCase(), [...(byCase.get(path.toLowerCase()) ?? []), path])
   const caseRenames = new Set([...byCase.values()].filter((group) => group.length > 1).flat())
   const main = new MainView(input.project)
   const actions: Action[] = []
@@ -549,7 +600,9 @@ export async function mergeIsolatedWorkspace(input: {
       continue
     }
     const baseSide: Side | undefined =
-      base?.type === 'file' ? { type: 'file', hash: base.hash, exec: base.exec, mode: base.mode, size: base.size, path: '' } : base
+      base?.type === 'file'
+        ? { type: 'file', hash: base.hash, exec: base.exec, mode: base.mode, size: base.size, path: '' }
+        : base
     if (same(current, side)) continue
     if (side?.type === 'special') {
       conflict(path, '副本中出现了特殊文件')
@@ -564,9 +617,13 @@ export async function mergeIsolatedWorkspace(input: {
       continue
     }
     const takeCopy = () => {
-      if (!side) actions.push(current?.type === 'dir' ? { kind: 'rmdir', path } : { kind: 'delete', path, expected: current! })
+      if (!side)
+        actions.push(
+          current?.type === 'dir' ? { kind: 'rmdir', path } : { kind: 'delete', path, expected: current! },
+        )
       else if (side.type === 'dir') actions.push({ kind: 'mkdir', path })
-      else if (side.type === 'link') actions.push({ kind: 'link', path, target: side.target, expected: current })
+      else if (side.type === 'link')
+        actions.push({ kind: 'link', path, target: side.target, expected: current })
       else if (side.type === 'file')
         actions.push({
           kind: 'write',
@@ -606,14 +663,13 @@ export async function mergeIsolatedWorkspace(input: {
       },
     }
     if (base?.type === 'file' && side?.type === 'file' && current?.type === 'file') {
-      const texts =
-        base.base
-          ? await Promise.all([
-              readText(nativePath(paths.base, path), base.size),
-              readText(current.path, current.size),
-              readText(side.path, side.size),
-            ])
-          : []
+      const texts = base.base
+        ? await Promise.all([
+            readText(nativePath(paths.base, path), base.size),
+            readText(current.path, current.size),
+            readText(side.path, side.size),
+          ])
+        : []
       if (texts.length && texts.every((text) => text !== undefined)) {
         const merged = diff3Merge(texts[0]!, texts[1]!, texts[2]!)
         if (merged.clean) {
@@ -626,7 +682,11 @@ export async function mergeIsolatedWorkspace(input: {
           })
           continue
         }
-        conflict(path, merged.reason === 'too-large' ? '改动过大，无法逐行合并' : '两边改动了相同或相邻的行', settle)
+        conflict(
+          path,
+          merged.reason === 'too-large' ? '改动过大，无法逐行合并' : '两边改动了相同或相邻的行',
+          settle,
+        )
         continue
       }
       conflict(path, '二进制或超大文件两边都有改动', settle)
@@ -637,12 +697,19 @@ export async function mergeIsolatedWorkspace(input: {
     else if (!current) conflict(path, '主目录已删除副本中修改过的内容', settle)
     else conflict(path, '两边的文件类型或内容不一致', settle)
   }
-  if (conflicts.length) return { status: 'conflict', conflicts: conflicts.sort((a, b) => (a.path < b.path ? -1 : 1)), copy }
+  if (conflicts.length)
+    return { status: 'conflict', conflicts: conflicts.sort((a, b) => (a.path < b.path ? -1 : 1)), copy }
   await applyActions(input.project, actions, input.signal)
   return {
     status: 'merged',
-    written: actions.filter((action) => action.kind === 'write' || action.kind === 'link').map((action) => action.path).sort(),
-    deleted: actions.filter((action) => action.kind === 'delete').map((action) => action.path).sort(),
+    written: actions
+      .filter((action) => action.kind === 'write' || action.kind === 'link')
+      .map((action) => action.path)
+      .sort(),
+    deleted: actions
+      .filter((action) => action.kind === 'delete')
+      .map((action) => action.path)
+      .sort(),
     kept: kept.sort(),
   }
 }
@@ -667,7 +734,8 @@ async function applyActions(project: string, actions: Action[], signal?: AbortSi
   }
   // A fresh view per check: earlier steps may have created parent directories.
   const unchanged = async (path: string, expected: Main | undefined) => {
-    if (!same(await new MainView(project).entry(path), expected)) throw new Error(`合并期间主目录中的 ${path} 发生变化，请重新合并`)
+    if (!same(await new MainView(project).entry(path), expected))
+      throw new Error(`合并期间主目录中的 ${path} 发生变化，请重新合并`)
   }
   try {
     for (const action of actions) {
@@ -717,8 +785,11 @@ async function applyActions(project: string, actions: Action[], signal?: AbortSi
       await rmdir(nativePath(project, action.path)).catch(() => undefined)
   } catch (error) {
     await Promise.all(staged.map(({ temporary }) => rm(temporary, { force: true })))
-    throw new Error(`合并写回中途失败，主目录可能已部分更新，可再次合并：${error instanceof Error ? error.message : String(error)}`, {
-      cause: error,
-    })
+    throw new Error(
+      `合并写回中途失败，主目录可能已部分更新，可再次合并：${error instanceof Error ? error.message : String(error)}`,
+      {
+        cause: error,
+      },
+    )
   }
 }
