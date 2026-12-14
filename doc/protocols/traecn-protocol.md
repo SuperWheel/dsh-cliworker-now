@@ -60,7 +60,7 @@ ACP 为 stdio JSON-RPC。下列为定稿记录中的字段摘记，不是完整�
 | `model` | `session/new` 的选项为 18 个模型；模型 ID 等于 `traecli models --json` 的 `config_name`，原生默认 `Doubao-Seed-Code`。`session/set_config_option` 切换产生 `config_option_update` 并回执，确认后才发送 prompt |
 | 强度 | ACP 未返回强度配置项；模型 `_meta.trae` 只有 `supportsMaxMode`；`-c model_reasoning_effort` 无可见效果。插件不提供强度选择，非 `default` 强度在发送前拒绝 |
 
-模型目录查询先确认登录，再读取 `models --json`，显示名为 `name`、执行 ID 为 `config_name`。未登录的空数组不是成功目录；已登录空数组报「当前账号暂无可确认模型」。所选模型不在当次 ACP 目录时拒绝发送，要求重新选择，不改用原生默认模型。
+模型目录查询先确认登录，再读取 `models --json`，显示名为 `name`、执行 ID 为 `config_name`。0.215.0 实采目录中有具名条目缺少 `config_name`，仅跳过此类条目，不用 `name` 或 `backend_model` 代替。非空目录若无有效 ID，仍报格式无效。未登录的空数组不是成功目录；已登录空数组报「当前账号暂无可确认模型」。所选模型不在当次 ACP 目录时拒绝发送，要求重新选择，不改用原生默认模型。
 
 权限映射：
 
