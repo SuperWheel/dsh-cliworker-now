@@ -6,6 +6,11 @@
  */
 const OVERFLOW = 'data-cwn-job-overlay-overflow'
 const LAYER = 'data-cwn-job-overlay-layer'
+const PROJECT_LAYER = 'data-cwn-project-tooltip-layer'
+const PROJECT_TOOLTIP =
+  '[data-conversation-variant="main"] [data-chat-aside] ' +
+  '[data-session-panel="overlay"]:not([data-session-panel-motion="exit"]) ' +
+  '[data-session-panel-project] [data-row-part="content"] > [role="tooltip"]:not([data-portal])'
 const MENU =
   '[data-slot="conversation.session.header.actions"] ul[aria-label="后台任务"], ' +
   '[data-slot="conversation.session.header.actions"] ul[aria-label="Background jobs"]'
@@ -13,10 +18,28 @@ const MENU =
 const overlayStyles = `
 [${OVERFLOW}]{overflow:visible!important}
 [${LAYER}]{position:relative!important;z-index:101!important}
+[${PROJECT_LAYER}=""]{z-index:12!important}
 `
 
 type Bounds = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>
 type Clip = Pick<CSSStyleDeclaration, 'overflowX' | 'overflowY'>
+
+// In 0.3.0-rc.2 the fixed bubble escapes overflow, but its sticky ChatAside
+// (9) paints below DockKit (10) and its divider (11). Preserve sticky layout
+// and panel scrolling. The dock includes the tab strip above the Worker.
+function overlapsWorkerDock(tooltip: Bounds, worker: HTMLElement): boolean {
+  const dock = worker.closest(
+    '[data-sidebar-right-panel][data-sidebar-right-open] [data-dockkit-host="dock"]',
+  )
+  if (!dock) return false
+  const box = dock.getBoundingClientRect()
+  return (
+    tooltip.right > box.left &&
+    tooltip.left < box.right &&
+    tooltip.bottom > box.top &&
+    tooltip.top < box.bottom
+  )
+}
 
 /** A clipping ancestor needs release only when the native menu crosses it. */
 export function clipsNativeJobMenu(menu: Bounds, ancestor: Bounds, clip: Clip): boolean {
@@ -35,7 +58,7 @@ type Mark = {
 }
 
 /**
- * Install one plugin-owned compatibility lifetime. Closing Jobs, hiding the
+ * Install one plugin-owned compatibility lifetime. Closing an overlay, hiding the
  * Worker pane or disposing the plugin restores attributes and native CSS.
  * No React-owned node or host inline style is moved or rewritten.
  */
@@ -75,10 +98,16 @@ export function installNativeJobOverlay(doc: Document): () => void {
       attributes.add(attribute)
       desired.set(element, attributes)
     }
-    const workerVisible = [...doc.querySelectorAll<HTMLElement>('[data-sidebar-right-session] .cwn')].some(
+    const workers = [...doc.querySelectorAll<HTMLElement>('[data-sidebar-right-session] .cwn')].filter(
       visible,
     )
-    if (workerVisible) {
+    if (workers.length) {
+      for (const tooltip of doc.querySelectorAll<HTMLElement>(PROJECT_TOOLTIP)) {
+        if (!visible(tooltip)) continue
+        const aside = tooltip.closest<HTMLElement>('[data-chat-aside]')
+        const box = tooltip.getBoundingClientRect()
+        if (aside && workers.some((worker) => overlapsWorkerDock(box, worker))) add(aside, PROJECT_LAYER)
+      }
       for (const menu of doc.querySelectorAll<HTMLElement>(MENU)) {
         if (!visible(menu) || !menu.parentElement?.querySelector(':scope > button[aria-expanded="true"]'))
           continue
@@ -100,13 +129,17 @@ export function installNativeJobOverlay(doc: Document): () => void {
         }
       }
     }
-    for (const mark of marks)
-      if (!desired.get(mark.element)?.has(mark.attribute)) restore(mark)
+    for (const mark of marks) if (!desired.get(mark.element)?.has(mark.attribute)) restore(mark)
     const retained = marks.filter((mark) => desired.get(mark.element)?.has(mark.attribute))
     for (const [element, attributes] of desired) {
       for (const attribute of attributes) {
         if (retained.some((mark) => mark.element === element && mark.attribute === attribute)) continue
-        retained.push({ element, attribute, previous: element.getAttribute(attribute), clip: clips.get(element) })
+        retained.push({
+          element,
+          attribute,
+          previous: element.getAttribute(attribute),
+          clip: clips.get(element),
+        })
         element.setAttribute(attribute, '')
       }
     }
@@ -120,7 +153,16 @@ export function installNativeJobOverlay(doc: Document): () => void {
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ['hidden', 'aria-hidden', 'aria-expanded', 'data-sidebar-right-open', 'class', 'style'],
+    attributeFilter: [
+      'hidden',
+      'aria-hidden',
+      'aria-expanded',
+      'data-sidebar-right-open',
+      'data-session-panel',
+      'data-session-panel-motion',
+      'class',
+      'style',
+    ],
   })
   view.addEventListener('resize', schedule)
   reconcile()

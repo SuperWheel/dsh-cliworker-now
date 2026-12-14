@@ -16,6 +16,8 @@ function fixture() {
   let menuOpen = true
   let workerVisible = true
   let workerMounted = true
+  let projectOpen = false
+  let docked = true
   const frames = new Map<number, FrameRequestCallback>()
   const listeners = new Map<string, () => void>()
   let frameId = 0
@@ -43,11 +45,14 @@ function fixture() {
       return this.box
     }
     closest(selector: string): Element | null {
-      if (selector.startsWith('[data-slot')) return this.title ? this : this.parentElement?.closest(selector) ?? null
+      if (selector === '[data-chat-aside]') return this === tooltip ? aside : null
+      if (selector.includes('[data-dockkit-host="dock"]')) return docked && this === worker ? dock : null
+      if (selector.startsWith('[data-slot'))
+        return this.title ? this : (this.parentElement?.closest(selector) ?? null)
       if (selector === '[hidden], [aria-hidden="true"]')
         return this.attributes.has('hidden') || this.attributes.get('aria-hidden') === 'true'
           ? this
-          : this.parentElement?.closest(selector) ?? null
+          : (this.parentElement?.closest(selector) ?? null)
       return null
     }
     querySelector() {
@@ -61,14 +66,23 @@ function fixture() {
   const title = new Element(bounds(300, 776, 10, 40), true)
   const jobRoot = new Element(bounds(480, 631, 11, 39))
   const menu = new Element(bounds(480, 980, 44, 128))
-  const worker = new Element(bounds(804, 1461))
+  const dock = new Element(bounds(804, 1461))
+  const worker = new Element(bounds(805, 1461, 38))
+  const aside = new Element(bounds(280, 797, 76, 76))
+  const panel = new Element(bounds(509, 789, 88, 162))
+  const tooltip = new Element(bounds(761, 1311, 113, 159))
+  aside.parentElement = root
+  panel.parentElement = aside
+  panel.css.overflowY = 'auto'
+  tooltip.parentElement = panel
   frame.parentElement = body
   center.parentElement = frame
   root.parentElement = center
   title.parentElement = root
   jobRoot.parentElement = title
   menu.parentElement = jobRoot
-  worker.parentElement = frame
+  worker.parentElement = dock
+  dock.parentElement = frame
   for (const element of [frame, center, root])
     element.css = { ...element.css, overflowX: 'hidden', overflowY: 'hidden' }
   const view = {
@@ -103,6 +117,7 @@ function fixture() {
       return style
     },
     querySelectorAll: (selector: string) => {
+      if (selector.includes('[data-session-panel-project]')) return projectOpen ? [tooltip] : []
       if (selector.includes('.cwn')) {
         worker.css.display = workerVisible ? 'block' : 'none'
         return workerMounted ? [worker] : []
@@ -123,6 +138,19 @@ function fixture() {
     title,
     frame,
     menu,
+    aside,
+    panel,
+    tooltip,
+    projectOpen: (value: boolean) => {
+      projectOpen = value
+      mutation()
+      flush()
+    },
+    docked: (value: boolean) => {
+      docked = value
+      mutation()
+      flush()
+    },
     styles,
     frames,
     listeners,
@@ -149,6 +177,58 @@ function fixture() {
     mutate: () => mutation(),
   }
 }
+
+const projectLayer = 'data-cwn-project-tooltip-layer'
+
+it('raises only the native chat aside while the fixed project tooltip overlaps a visible dock', () => {
+  const f = fixture()
+  const dispose = installNativeJobOverlay(f.doc)
+  f.menuOpen(false)
+  f.tooltip.box = bounds(300, 804, 113, 159)
+  f.projectOpen(true)
+  expect(f.aside.getAttribute(projectLayer)).toBeNull()
+  f.tooltip.box = bounds(761, 1311, 113, 159)
+  f.resize()
+  expect(f.aside.getAttribute(projectLayer)).toBe('')
+  for (const element of [f.panel, f.root, f.center]) {
+    expect(element.getAttribute('data-cwn-job-overlay-overflow')).toBeNull()
+  }
+  expect(f.title.getAttribute('data-cwn-job-overlay-layer')).toBeNull()
+  expect(f.tooltip.parentElement).toBe(f.panel)
+  f.tooltip.box = bounds(300, 803, 113, 159)
+  f.resize()
+  expect(f.aside.getAttribute(projectLayer)).toBeNull()
+  f.projectOpen(false)
+  dispose()
+})
+
+it('restores the aside on dismissal, hidden or floating Worker, and disposal, independently of Jobs', () => {
+  const f = fixture()
+  const dispose = installNativeJobOverlay(f.doc)
+  f.aside.setAttribute(projectLayer, 'original')
+  f.projectOpen(true)
+  expect(f.aside.getAttribute(projectLayer)).toBe('')
+  f.projectOpen(false)
+  expect(f.aside.getAttribute(projectLayer)).toBe('original')
+  expect(f.title.getAttribute('data-cwn-job-overlay-layer')).toBe('')
+  f.projectOpen(true)
+  f.menuOpen(false)
+  expect(f.aside.getAttribute(projectLayer)).toBe('')
+  f.workerVisible(false)
+  expect(f.aside.getAttribute(projectLayer)).toBe('original')
+  f.workerVisible(true)
+  expect(f.aside.getAttribute(projectLayer)).toBe('')
+  f.docked(false)
+  expect(f.aside.getAttribute(projectLayer)).toBe('original')
+  f.docked(true)
+  expect(f.aside.getAttribute(projectLayer)).toBe('')
+  f.mutate()
+  dispose()
+  expect(f.aside.getAttribute(projectLayer)).toBe('original')
+  expect(f.styles).toHaveLength(0)
+  expect(f.frames.size).toBe(0)
+  expect(f.disconnect).toHaveBeenCalledOnce()
+})
 
 it('releases only crossed clipping boundaries, keeping the viewport and nonclipping ancestors', () => {
   const f = fixture()
