@@ -92,17 +92,11 @@ it('模拟：持续有真实字节仍受两小时总预算约束', async () => {
   vi.useFakeTimers()
   const root = temp(),
     progress = vi.fn()
-  let controller!: ReadableStreamDefaultController<Uint8Array>
-  const fetcher = vi.fn(
-    async () =>
-      new Response(
-        new ReadableStream<Uint8Array>({
-          start(c) {
-            controller = c
-          },
-        }),
-      ),
-  )
+  const cancel = vi.fn()
+  const fetcher = vi.fn()
+  const started = new Promise<ReadableStreamDefaultController<Uint8Array>>((start) => {
+    fetcher.mockImplementation(async () => new Response(new ReadableStream<Uint8Array>({ start, cancel })))
+  })
   const pending = downloadCliArtifact({
     root,
     url: 'https://模拟.invalid/file',
@@ -111,14 +105,20 @@ it('模拟：持续有真实字节仍受两小时总预算约束', async () => {
     progress,
     fetcher,
   }).catch((error) => error)
-  await vi.waitFor(() => expect(fetcher).toHaveBeenCalledOnce(), { interval: 1 })
-  // Every four seconds an actual byte arrives; await its disk write before advancing.
+  const controller = await started
+  expect(DOWNLOAD_TIMEOUT_MS).toBe(2 * 60 * 60_000)
+  // vi.waitFor advances fake time on each poll. Keep it frozen during real disk I/O.
   for (let n = 1; n < DOWNLOAD_TIMEOUT_MS / 4000; n++) {
     await vi.advanceTimersByTimeAsync(4000)
+    const written = new Promise<number>((resolve) => {
+      progress.mockImplementationOnce(({ downloadedBytes }) => resolve(downloadedBytes))
+    })
     controller.enqueue(Buffer.from('x'))
-    await vi.waitFor(() => expect(progress.mock.calls.at(-1)![0].downloadedBytes).toBe(n), { interval: 1 })
+    expect(await written).toBe(n)
   }
-  await vi.advanceTimersByTimeAsync(4001)
+  await vi.advanceTimersByTimeAsync(3999)
+  expect(cancel).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1)
   expect((await pending).code).toBe('DOWNLOAD_TIMEOUT')
   expect(fetcher).toHaveBeenCalledTimes(1)
 }, 15000)
