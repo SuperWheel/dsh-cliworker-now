@@ -1,0 +1,9 @@
+pm:
+  title: 明确豆包模型回读边界并排除 MiMo 隔离副本运行锁
+  version: next
+  creator: leeyl
+  creator_name: Leeyl
+  previous_names: []
+  archived: 2026-12-14
+schema: pmspec
+created: 2026-12-14

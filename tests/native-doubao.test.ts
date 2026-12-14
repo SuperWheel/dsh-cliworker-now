@@ -194,6 +194,25 @@ async function simulate(
   }
 }
 
+it('keeps the selected model out of observed telemetry when the native stream only confirms the session', async () => {
+  const { args, frames } = await simulate([init, success])
+  expect(args).toContain('--model')
+  expect(args[args.indexOf('--model') + 1]).toBe(pref.model)
+  const observed: string[] = []
+  const protocol = new BridgeProtocol(
+    (event) => {
+      if (event.observedModel !== undefined) observed.push(event.observedModel)
+    },
+    () => {},
+    config.maxLineBytes,
+  )
+  for (const frame of frames) protocol.feed(JSON.stringify(frame) + '\n')
+  protocol.end()
+  expect(protocol.conversationId).toBe(init.session_id)
+  expect(protocol.result?.response).toBe(success.result.content)
+  expect(observed).toEqual([])
+})
+
 it.each([
   ['read-only', ['--permission-mode', process.platform === 'win32' ? 'ask_risky' : 'ask_always']],
   ['workspace-write', ['--permission-mode', 'always_allow']],

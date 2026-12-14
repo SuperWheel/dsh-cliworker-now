@@ -108,7 +108,9 @@ describe('isolated workspace copy', () => {
     const context = fixture()
     const controller = new AbortController()
     controller.abort(new Error('synthetic stop'))
-    await expect(createIsolatedWorkspace({ ...context, signal: controller.signal })).rejects.toThrow('synthetic stop')
+    await expect(createIsolatedWorkspace({ ...context, signal: controller.signal })).rejects.toThrow(
+      'synthetic stop',
+    )
     expect(existsSync(join(context.root, context.workerId))).toBe(false)
   })
 
@@ -136,6 +138,88 @@ describe('isolated workspace copy', () => {
 })
 
 describe('three-way merge back into the project', () => {
+  it('merges the requested file without creating a MiMo runtime directory for its lock', async () => {
+    const context = fixture()
+    const { copy } = await create(context)
+    mkdirSync(join(copy, '.mimocode'))
+    writeFileSync(join(copy, '.mimocode', '.cron-lock'), 'worker')
+    mkdirSync(join(copy, 'rc030'))
+    writeFileSync(join(copy, 'rc030', 'result.txt'), 'done')
+    expect(await mergeIsolatedWorkspace(context)).toEqual({
+      status: 'merged',
+      written: ['rc030/result.txt'],
+      deleted: [],
+      kept: [],
+    })
+    expect(readFileSync(join(context.project, 'rc030', 'result.txt'), 'utf8')).toBe('done')
+    expect(existsSync(join(context.project, '.mimocode'))).toBe(false)
+  })
+
+  it('preserves a pre-existing project lock when only the copy refreshes it', async () => {
+    const context = fixture()
+    const lock = '.mimocode/.cron-lock'
+    mkdirSync(join(context.project, '.mimocode'))
+    writeFileSync(join(context.project, lock), 'original')
+    const { copy } = await create(context)
+    writeFileSync(join(copy, lock), 'worker')
+    writeFileSync(join(copy, 'src', 'result.txt'), 'done')
+    expect(await mergeIsolatedWorkspace(context)).toMatchObject({
+      status: 'merged',
+      written: ['src/result.txt'],
+      deleted: [],
+    })
+    expect(readFileSync(join(context.project, lock), 'utf8')).toBe('original')
+  })
+
+  it('isolates MiMo locks at any depth while keeping project settings, skills and unrelated names', async () => {
+    const context = fixture()
+    const dir = 'src/.mimocode'
+    const lock = join(dir, '.cron-lock')
+    const config = join(dir, 'mimocode.jsonc')
+    const skill = join(dir, 'skills', 'example', 'SKILL.md')
+    mkdirSync(join(context.project, dir, 'skills', 'example'), { recursive: true })
+    writeFileSync(join(context.project, lock), 'original')
+    writeFileSync(join(context.project, config), '{}')
+    writeFileSync(join(context.project, skill), 'project skill')
+    writeFileSync(join(context.project, 'src', '.cron-lock'), 'ordinary')
+    const { copy } = await create(context)
+    expect(existsSync(join(copy, lock))).toBe(false)
+    expect(readFileSync(join(copy, config), 'utf8')).toBe('{}')
+    expect(readFileSync(join(copy, skill), 'utf8')).toBe('project skill')
+    expect(readFileSync(join(copy, 'src', '.cron-lock'), 'utf8')).toBe('ordinary')
+    writeFileSync(join(copy, lock), 'worker')
+    writeFileSync(join(context.project, lock), 'active')
+    writeFileSync(join(copy, config), '// updated\n{}')
+    writeFileSync(join(copy, 'src', '.cron-lock'), 'updated')
+    expect(await mergeIsolatedWorkspace(context)).toMatchObject({
+      status: 'merged',
+      written: ['src/.cron-lock', 'src/.mimocode/mimocode.jsonc'],
+    })
+    expect(readFileSync(join(context.project, lock), 'utf8')).toBe('active')
+    expect(readFileSync(join(context.project, config), 'utf8')).toBe('// updated\n{}')
+  })
+
+  it('never deletes a project lock present in an older isolated workspace baseline', async () => {
+    const context = fixture()
+    const lock = '.mimocode/.cron-lock'
+    mkdirSync(join(context.project, '.mimocode'))
+    // Model a pre-upgrade manifest by moving a normal file entry to the old lock path.
+    writeFileSync(join(context.project, 'old-lock'), 'original')
+    const { copy } = await create(context)
+    const { manifest } = workspacePaths(context.root, context.workerId, context.project)
+    const baseline = JSON.parse(readFileSync(manifest, 'utf8'))
+    baseline.entries[lock] = baseline.entries['old-lock']
+    writeFileSync(manifest, JSON.stringify(baseline))
+    writeFileSync(join(context.project, lock), 'original')
+    writeFileSync(join(copy, 'README.md'), 'updated')
+    expect(await mergeIsolatedWorkspace(context)).toMatchObject({
+      status: 'merged',
+      written: ['README.md'],
+      deleted: [],
+    })
+    expect(readFileSync(join(context.project, lock), 'utf8')).toBe('original')
+  })
+
   it('writes one-sided additions, edits and deletions as plain working-tree changes', async () => {
     const context = fixture()
     const { copy } = await create(context)
@@ -190,7 +274,12 @@ describe('three-way merge back into the project', () => {
     expect(result.status).toBe('conflict')
     if (result.status !== 'conflict') return
     expect(result.copy).toBe(copy)
-    expect(result.conflicts.map((item) => item.path)).toEqual(['README.md', 'both-new.txt', 'image.bin', 'src/a.ts'])
+    expect(result.conflicts.map((item) => item.path)).toEqual([
+      'README.md',
+      'both-new.txt',
+      'image.bin',
+      'src/a.ts',
+    ])
     // Main is unchanged and has no conflict markers or staged files.
     expect(existsSync(join(context.project, 'clean.txt'))).toBe(false)
     expect(readFileSync(join(context.project, 'src', 'a.ts'), 'utf8')).toBe('one\nMAIN\nthree\nfour\nfive\n')
@@ -210,7 +299,9 @@ describe('three-way merge back into the project', () => {
     expect(readFileSync(versions.project!, 'utf8')).toBe('one\nMAIN\nthree\nfour\nfive\n')
     expect(readFileSync(versions.copy!, 'utf8')).toBe('one\nCOPY\nthree\nfour\nfive\n')
     const merged = 'one\nMAIN and COPY\nthree\nfour\nfive\n'
-    expect(await mergeIsolatedWorkspace({ ...context, resolutions: { 'src/a.ts': { content: merged } } })).toEqual({
+    expect(
+      await mergeIsolatedWorkspace({ ...context, resolutions: { 'src/a.ts': { content: merged } } }),
+    ).toEqual({
       status: 'merged',
       written: ['src/a.ts'],
       deleted: [],
@@ -240,8 +331,16 @@ describe('three-way merge back into the project', () => {
     expect(partial).toMatchObject({ status: 'conflict', conflicts: [{ path: 'README.md' }] })
     expect(existsSync(join(context.project, 'clean.txt'))).toBe(false)
     expect(readFileSync(join(context.project, 'src', 'a.ts'), 'utf8')).toBe('one\nMAIN\nthree\nfour\nfive\n')
-    const result = await mergeIsolatedWorkspace({ ...context, resolutions: { 'src/a.ts': 'copy', 'README.md': 'project' } })
-    expect(result).toEqual({ status: 'merged', written: ['clean.txt', 'src/a.ts'], deleted: [], kept: ['README.md'] })
+    const result = await mergeIsolatedWorkspace({
+      ...context,
+      resolutions: { 'src/a.ts': 'copy', 'README.md': 'project' },
+    })
+    expect(result).toEqual({
+      status: 'merged',
+      written: ['clean.txt', 'src/a.ts'],
+      deleted: [],
+      kept: ['README.md'],
+    })
     expect(readFileSync(join(context.project, 'src', 'a.ts'), 'utf8')).toBe('one\nCOPY\nthree\nfour\nfive\n')
     expect(readFileSync(join(context.project, 'README.md'), 'utf8')).toBe('# changed in main\n')
   })
@@ -288,7 +387,12 @@ describe('three-way merge back into the project', () => {
     writeFileSync(join(context.project, 'src', 'a.ts'), 'same\n')
     writeFileSync(join(copy, 'README.md'), '# merged\n')
     expect(await mergeIsolatedWorkspace(context)).toMatchObject({ status: 'merged', written: ['README.md'] })
-    expect(await mergeIsolatedWorkspace(context)).toEqual({ status: 'merged', written: [], deleted: [], kept: [] })
+    expect(await mergeIsolatedWorkspace(context)).toEqual({
+      status: 'merged',
+      written: [],
+      deleted: [],
+      kept: [],
+    })
   })
 
   it('treats a case-only rename as a conflict', async () => {

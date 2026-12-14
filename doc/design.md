@@ -1104,6 +1104,7 @@ OpenSpec 变更 `add-isolated-parallel-writes`，设计细节见该变更的 `de
 - 「CLI Worker 设置」→「任务调度」新增「同目录写任务并行」开关，默认关闭；关闭时调度与此前完全一致。
 - 打开后，`drain()` 判定新写任务与主目录中运行中或排在前面的任务冲突，且该 Worker 尚无原生会话时，在 `<状态目录>/isolated/<Worker ID>/copy/<项目名>` 建副本并立即放行；不冲突的任务、只读任务和已在主目录建立会话的续聊照旧。
 - 副本不含 `.git` 与依赖/缓存目录；符号链接不跟随，只复制相对且留在项目内的链接；先扫描后复制，超过 20 000 个文件或 1 GiB 时回退排队并在任务卡写明原因。APFS 等支持时用 `COPYFILE_FICLONE` 写时复制。清单记录每个文件的哈希，可合并文本（≤2 MiB、无 NUL）另存基线。
+- 创建副本和合并时均按项目相对路径跳过任意层级的 `.mimocode/.cron-lock`，以免把另一个进程的锁带进工作目录。合并时对旧清单也应用同一规则，避免将略过的锁视为删除。保留同目录的项目配置、技能和其他项目文件。
 - `projectDirectory()` 不放宽；副本路径另用 `assertIsolatedCopy()` 只接受调度器为该 Worker 生成的确切真实目录。
 - CLI 的 cwd、原生目录参数、账号核验与遥测读取使用副本路径；Worker 的项目身份、偏好、父会话与权限模式不变。本轮提示说明副本与原项目路径；隔离运行不接 DSH 工具桥；隔离对话暂不支持分支。
 - 合并只由主 Agent 调用 `cliworker_merge`（2026-10-25 起任务卡不再显示副本状态与合并/丢弃按钮；完成通知提示主 Agent 改动待合并、不要在原目录重做）。逐文件三方合并：只有副本改动的直接写回，两边都改的文本 diff3；仍需整合的文件不称冲突，返回 `needs_integration` 与基线、项目、副本三个版本，由主 Agent 按任务目标整合后带 `resolutions`（content / copy / project）再调用，目标矛盾时主 Agent 用 `ask_user_question` 问用户；结构性改动只能保留项目版本；决定齐全前主目录一个文件都不写，副本保留。写回为未提交改动，绝不提交。丢弃（`cliworker_discard` 原生询问）只在副本目录确认删除后报告成功。
@@ -1767,6 +1768,7 @@ agy 的 `run_command` 带必填参数 `WaitMsBeforeAsync`，命令超过该时�
 - 采用官方 `@bytedance/doubao-cli` 2.37.2 及以上版本，以 `-p --output-format stream-json` 接入，持久标记为 `doubao-stream-v1`。2026-11-22 在 macOS 验证个人账号可用，并取得真实会话 ID 与结构化事件。程序发现归一到原安装主程序，模型和强度使用原生动态目录。
 - 通道评估排除了 Fullstop000/doubao-cli 的私有接口、dsh-doubao-painter 的桌面 CDP 通道和 ai4j 的火山方舟 API。官方远程派发服务也超出 Worker 的进程生命周期。
 - 第一档「询问」由 Host 按平台映射：macOS/Linux 用 `ask_always`，Windows 用 `ask_risky`。工作区内的改动和命令可直接执行，Windows 也不拦截工作区外写入。本轮正常退出后一次询问被拒操作，允许后在同一会话以 `always_allow` 重做，整轮自动放行。其余两档对应 `always_allow` 和原生绕过参数。不支持规划模式，云端工具过程在事件流中不可见。
+- 豆包 stream-json 已核验样本的 `system/init` 只给出会话 ID，整轮没有模型和强度回读。保留选型，`observedModel` 留空。
 - runner 每轮在提示词中明确项目工作目录，避免豆包把工作区理解为原生会话目录。收到 `tool_use` 时结束尚未完成的正文块。后续增量与完整消息对齐时忽略前导空白，仍不匹配时记诊断，最终答复取成功终态的 `result.content`。见 [豆包 CLI 原生协议](protocols/doubao-protocol.md)与[变更设计](../openspec/archives/v0.9.4-doubao-cli-leeyl/design.md)。
 - 豆包探测和 Worker 启动经过 Host 内同一个进程门控。探测串行，Worker 仅在启动阶段独占。下一次调用等待的集合只收录已退出调用的服务。探测的门控等待有独立上限，服务超时留诊断后继续。受理时取得的目录仅供同一次续聊短时复用，启动前仍回读账号标记并核对程序入口。
 
