@@ -112,7 +112,7 @@ Per-CLI support for plan, fork and more details are in [feature details and veri
 
 ## Install and update
 
-**Requirements** — macOS or Windows with DeepSeek Harness 0.3.0-rc.1 (current target). The plugin and this Harness release both require Node.js `^24.22.3 || >=26.13.1`.
+**Requirements** — macOS or Windows with DeepSeek Harness 0.3.0-rc.2 (current target). The plugin and this Harness release both require Node.js `^24.22.3 || >=26.13.1`.
 
 Finish active tasks and **quit Harness completely**, then run:
 

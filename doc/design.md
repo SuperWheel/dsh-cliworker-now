@@ -1780,7 +1780,7 @@ agy 的 `run_command` 带必填参数 `WaitMsBeforeAsync`，命令超过该时�
 
 ## 2026-12-14 随包原生界面升级到 Harness 0.3.0-rc.1
 
-开发 SDK、默认 vendor 目标和随包的 `ui-session`、`ui-conversation`、`ui-subagent`、`ui-chat` 均对齐 0.3.0-rc.1。四包基于官方 tag `dsh-v0.3.0-rc.1`（`bb6cdc38265d7e445b9ae6e18ff025cc918a9b87`）和[迁移后的补丁](../host-extensions/dsh-0.3.0-rc.1/README.md)重建，继承同版本官方 npm 包的 Host、声明和资源。版本与摘要见[随包清单](../runtime-host/manifest.json)。
+当时的开发 SDK、默认 vendor 目标和随包四个界面包均对齐 0.3.0-rc.1。四包基于官方 tag `dsh-v0.3.0-rc.1`（`bb6cdc38265d7e445b9ae6e18ff025cc918a9b87`）和[迁移后的补丁](../host-extensions/dsh-0.3.0-rc.1/README.md)重建，继承同版本官方 npm 包的 Host、声明和资源。
 
 该版 Harness 要求 Node.js `^24.22.3 || >=26.13.1`。开发与验收使用 Node.js 24.22.3 或更高的 24.x 版本，搭配 React 19.3.1 和 Cordis 4.2.0。插件 `engines.node` 同步改为 `^24.22.3 || >=26.13.1`，CI 改用 Node 24；Node 22 不再受支持（2026-12-14 用户决定）。
 
@@ -1795,3 +1795,9 @@ Client 提高插件弹窗与控件选择器的优先级，即使宿主最后加�
 `src/client/root-recovery.ts` 在客户端激活时记下 ui-session 的修订号。热停用时，Cordis 会在释放 uiSession 前先销毁依赖它的客户端。若同步中的清单已移除或替换该修订，且能确认唯一的宿主 web mount，插件通过公开的 `Fiber.effect` 和 `restart` 让宿主先卸载页面。Cordis 4.2 并发执行同级清理并等待全部结束，新增的清理只让应用挂载等待同步结束且 uiSession 再次活跃，不阻塞 Loader 移除和导入模块。等待上限为 60 秒，宿主关闭时提前结束并释放订阅和定时器。
 
 无法识别切换或挂载时保留已有的白屏恢复流程。热启用时新客户端可能尚未加载，不能提前协调官方根卸载。隔离 Web 仍可观察到启用方向的异常和随后原地恢复。Desktop 不自动刷新。
+
+## 2026-12-14 随包原生界面升级到 Harness 0.3.0-rc.2
+
+当前开发 SDK、默认 vendor 目标和随包的 `ui-session`、`ui-conversation`、`ui-subagent`、`ui-chat` 均对齐 0.3.0-rc.2。四包基于官方 tag `dsh-v0.3.0-rc.2`（`3c8592f5417a5cb74e52832ac656260f3a3b58ee`）和[源码补丁](../host-extensions/dsh-0.3.0-rc.2/source.patch)重建。构建输入见[扩展说明](../host-extensions/dsh-0.3.0-rc.2/README.md)，逐文件摘要见[随包清单](../runtime-host/manifest.json)。
+
+rc.2 将自动电脑操作移入内置插件配置，移除了 `@deepseek-ai/dsh-cua-bundle`。已有 profile 的迁移由 Harness 负责。插件仍按 profile、主目录、命令行 overlay 的顺序检查补丁。工具注册、子 Agent 创建、冷会话写租约和 Gateway 接口保持原有接入方式。会话面板折叠行为由宿主的 `ui-session-panel` 提供，随包四包继续保留 Worker 页头、会话投影、推理正文和用量展示扩展。
