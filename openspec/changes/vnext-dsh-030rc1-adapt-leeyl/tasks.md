@@ -96,6 +96,20 @@
   - 工作树 `test/worktrees/2026-12-14-dsh-030rc1-disable-slot`。隔离 HOME 为 `/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-12-13-dsh-030rc1-adapt/home-fix3-disable-slot`，DSH_HOME 分别为其下的 `.dsh`（基线）、`web-after`、`web-second` 与 `web-final`。最终预览包安装后 client.js 与构建输出 SHA-256 同为 `ced10401…ea03b`。本机 dsh 0.3.0-rc.1 Web、无头 Chrome 的插件开关、控制台、pageerror、DOM 和调试断点见 HOME 下 `final-results.json`。冷启动无异常，停用两次均无异常且开关为关，根节点约 285、92 毫秒后恢复，释放适配器时根节点已为空。热启用仍有一次 session-maybe 异常后恢复，释放时旧根仍有内容，插件客户端随后才创建。浏览器与各隔离宿主均已退出。未操作 Desktop、真实账号、模型或 Windows，4.2 仍待实机验收。
   - `corepack pnpm build:preview`、`build`、`typecheck` 通过，lint 0 error / 332 warning，`format:check` 通过，`spec:check` 严格校验 37/37。
 
+- [ ] 4.5 Mac 与 Windows Desktop 0.3.0-rc.1 全部 CLI 真实派遣，Windows 续聊、停止、改名与热开关。
+  - 2026-12-14 用户要求「其他的 cli 也都测一下」，范围扩大到全部 18 个 CLI（不限于自上次真实验收以来有改动的）。只用便宜或免费模型；CLI 授权卡片经用户授权逐张阅读后放行（仅列目录、读文件、写 `rc030*/<cli>.txt`）。
+  - Mac（main `172a1b99`，工作区 `.test-data/CLI Worker Demo`，目标 `rc030/<cli>.txt`，逐字节核对）：Pi、Codex（gpt-6-luna low）、MiMo（mimo-v2.6-flash）、OMP、CodeBuddy（hy4free）、豆包（seed-lite-7b low）第一轮通过；第二轮 Antigravity（Gemini 4 Neon Low）、ZCode（deepseek-v4.1-flash Low）、Hermes（solar-mini-4-5:free Low）、OpenCode（hy4flash-free）、WorkBuddy CN（hy4flash-free）通过，工作区快照对比无目标外改动。证据 `cliworker-now-test/test/2026-12-14-dsh-030rc1-cli-mac/`（含 `round2/results.md` 与截图）。
+  - Windows（192.168.1.148，插件包 `dsh-cliworker-now-0.9.5.tgz` 由 `172a1b99` 打包，SHA-256 `537eced3…1618`，安装后 1454/1454 文件一致）：Antigravity、Codex、Claude Code、MiMo、OpenCode、Pi、ZCode、OMP、WorkBuddy CN、CodeBuddy、豆包、WorkBuddy（国际版）12 个通过，SSH 逐个读取内容精确、worker.json 均 completed。OMP 首次 bash 授权卡排在主 Agent 提问卡之后、到 30 分钟总时长停止，主 Agent 改用写入工具重派后通过。装包前 profile 已不含本插件（此前被停用），插件页启用后正常。证据 `cliworker-now-test/test/2026-12-14-dsh-030rc1-windows/results.md`。
+  - Windows 续聊：豆包窗口回答正确（12）；WorkBuddy（国际版）窗口两次续聊（20:35、20:49）均立即失败「模型或思考强度已不可用，请重新选择」，同一 fast-model · low 派遣正常、缓存目录含该档位——可稳定复现的插件缺陷，修复见 4.6。
+  - Windows 停止：CodeBuddy 运行中停止 → interrupted、stoppedBy user，无进程残留，文件不变，主 Agent 不续派；豆包按既定规则记「停止未经豆包确认」（Windows SIGINT 等同终止），无 doubao.exe 残留，主 Agent 未自动重试。
+  - Windows 改名：弹窗 420×260，codebuddy-1 → cb-acc，`nameAliases: [codebuddy-1]`，主 Agent 按新名续派回答正确。热开关：停用 0 次错误、无白屏；启用 1 次 `session-maybe` 错误（已知限制）；面板与 cb-acc 窗口历史完整。
+  - 账号阻塞（未登录或需续期，未代为登录）：Claude Code（Mac）、Kimi（两端需 /usage 续期）、Grok（两端无法确认账号）、Hermes（Windows 登录失效）、Qoder 与 Qoder CN（两端原生账号未认证）。TRAE CN 两端「模型目录格式无效」，修复见 4.6，待复测。
+- [ ] 4.6 修复真实验收发现的问题并复测。
+  - TRAE CN：traecli 0.215.0 `models --json` 首条 `Kuka-T` 缺 `config_name`，旧解析整表拒绝。修复跳过缺执行 ID 的条目（不猜 ID），Mac 实机目录 23 个模型；`dcf7aa1d` 并入 main（`41e31e95`），归档 `vnext-traecn-catalog-leeyl`。Windows 原始输出未采集。
+  - MiMo：隔离副本合并把 `.mimocode/.cron-lock` 写回项目；修复在复制、合并扫描与旧清单中排除该锁，`7af837c2` 并入 main（`59db6b60`），归档 `vnext-doubao-mimo-writeback-leeyl`。豆包 worker.json 无 `observedModel` 属 CLI 原生流不回报，规格与 README 已注明。
+  - main `59db6b60` Node 24 全量 Vitest：377 文件通过、1 失败、4 跳过；9,373 通过、1 失败、17 跳过。失败为 `cli-management-download.test.ts`「持续有真实字节仍受两小时总预算约束」（假定时器，与本次改动无关），单独重跑 3 次均 18/18 通过。日志 `sdk-logs/vitest-main-59db6b60-node24.log`。
+  - 「模型或思考强度已不可用」（Windows WorkBuddy 国际版续聊、Mac ZCode 选 hy4flash-free 一次）：根因调查中，待修复、合并与复测。
+
 ## 5. 收尾 〔后端｜2h｜前置 4〕
 
 - [ ] 5.1 lint、格式检查、`pnpm spec:check`，记录未执行的真实账号、模型与 Windows 验证后归档。
