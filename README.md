@@ -112,7 +112,7 @@ dsh-cliworker-now 是 DeepSeek Harness 的**多 CLI 智能体插件**，安装�
 
 ## 安装与更新
 
-**运行环境**为 macOS 或 Windows，当前适配 DeepSeek Harness 0.3.0-rc.1。插件与该版 Harness 均要求 Node.js `^24.22.3 || >=26.13.1`。
+**运行环境**为 macOS 或 Windows，当前适配 DeepSeek Harness 0.3.0-rc.2。插件与该版 Harness 均要求 Node.js `^24.22.3 || >=26.13.1`。
 
 先结束活动任务并**完全退出 Harness**，再执行：
 

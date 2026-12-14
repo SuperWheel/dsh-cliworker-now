@@ -1,5 +1,5 @@
 diff --git a/docs/subsystems/slots.i18n.yaml b/docs/subsystems/slots.i18n.yaml
-index c2d1c852bbef013c0adfeb802d82b4b96932a3c8..ea669e8d509f097a9a9b82b8a39ac63752b36454 100644
+index 7617fe9b5de7b6b38dcbda4d2eba18a8c80dd44e..59cb2ca1ab84c72e805a9a4e1c486e72ba5488bb 100644
 --- a/docs/subsystems/slots.i18n.yaml
 +++ b/docs/subsystems/slots.i18n.yaml
 @@ -24,8 +24,8 @@
@@ -14,7 +14,7 @@ index c2d1c852bbef013c0adfeb802d82b4b96932a3c8..ea669e8d509f097a9a9b82b8a39ac637
    en: 3481dfa6cd3097da
    zh: acbd6f06a7da1752
 diff --git a/docs/subsystems/slots.md b/docs/subsystems/slots.md
-index 41cc960c675d50ac23f3b47c08bdc8ffb879d90f..95d284bc29c8cdba7c1ed779300a2b1982b6f33d 100644
+index feaaffc75701fbee842123986a29066a3d23964e..c0f7aeb5185fc53e0b81508e53cb895b49b026f0 100644
 --- a/docs/subsystems/slots.md
 +++ b/docs/subsystems/slots.md
 @@ -177,6 +177,10 @@ The renderer also creates `useStore` from a declared store and `t` from a declar
@@ -29,7 +29,7 @@ index 41cc960c675d50ac23f3b47c08bdc8ffb879d90f..95d284bc29c8cdba7c1ed779300a2b19
  
  The `inject` option on a registration is the ordinary feature-owned injection point. Its factory runs in the plugin's `apply` world, may close over injected Cordis services, and returns only the data and callbacks that the component needs. For a `session` slot it receives `sessionId`; for `session-maybe` it receives `sessionId | undefined`; when a store is declared it also receives the store's bound actions.
 diff --git a/docs/subsystems/slots.zh.md b/docs/subsystems/slots.zh.md
-index d954a3516989e3887f21979fba68d2b9bfbc6bfa..3caa73920f8986956fc5e579c8629a94ac9e77ad 100644
+index acece2cf73d2bc668761702fa293106b7748136b..2715f29ab5c7850478a7be85991636b35ba77b76 100644
 --- a/docs/subsystems/slots.zh.md
 +++ b/docs/subsystems/slots.zh.md
 @@ -177,6 +177,10 @@ Renderer 还会根据声明的 store 创建 `useStore`，并根据声明的 loca

@@ -1,6 +1,6 @@
 # 原生子对话与主对话体验的宿主接口缺口
 
-当前适配版本为 **0.3.0-rc.1**。随包的 `ui-session`、`ui-conversation`、`ui-subagent` 和 `ui-chat` 基于官方 tag `dsh-v0.3.0-rc.1`（`bb6cdc38265d7e445b9ae6e18ff025cc918a9b87`）及[源码补丁](../../host-extensions/dsh-0.3.0-rc.1/source.patch)重建。启用插件后，原生 bundle 从 [runtime-host](../../runtime-host/manifest.json) 加载这四个包，每个包只有一个活跃来源。页头仍通过 `cliworkerHeaderNames` 读取显示名。构建输入见[扩展说明](../../host-extensions/dsh-0.3.0-rc.1/README.md)，平台验证见[任务清单](../../openspec/changes/v0.9.6-dsh-030rc1-adapt-leeyl/tasks.md)。
+当前适配版本为 **0.3.0-rc.2**。随包的 `ui-session`、`ui-conversation`、`ui-subagent` 和 `ui-chat` 基于官方 tag `dsh-v0.3.0-rc.2`（`3c8592f5417a5cb74e52832ac656260f3a3b58ee`）及[源码补丁](../../host-extensions/dsh-0.3.0-rc.2/source.patch)重建。启用插件后，原生 bundle 从 [runtime-host](../../runtime-host/manifest.json) 加载这四个包，每个包只有一个活跃来源。页头仍通过 `cliworkerHeaderNames` 读取显示名。构建输入见[扩展说明](../../host-extensions/dsh-0.3.0-rc.2/README.md)。rc.1 的[平台验证记录](../../openspec/changes/v0.9.6-dsh-030rc1-adapt-leeyl/tasks.md)仅适用于当时的版本。
 
 2026-11-19 从官方 tag `dsh-v0.2.2-rc.5`（`9c2670d3bce5275e0d1610272958121af87787bb`）重建四个原生 UI。rc.3 的 48 文件补丁逐字节保留，Gateway、会话控制与四包导出契约沿用原接入方式。构建输入见[扩展说明](../../host-extensions/dsh-0.2.2-rc.5/README.md)，平台验证见[任务清单](../../openspec/archives/v0.9.2-dsh-rc5-adapt-leeyl/tasks.md)。
 
