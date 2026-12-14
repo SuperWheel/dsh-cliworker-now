@@ -1,9 +1,10 @@
 pm:
   title: 稳定下载总预算测试并处理权限清理时目录消失
-  version: next
+  version: 0.9.6
   creator: leeyl
   creator_name: Leeyl
-  previous_names: []
+  previous_names:
+    - vnext-release-flakes-leeyl
   archived: 2026-12-14
 schema: pmspec
 created: 2026-12-14
