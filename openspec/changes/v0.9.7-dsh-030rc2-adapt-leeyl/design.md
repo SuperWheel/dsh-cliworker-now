@@ -4,8 +4,8 @@
 
 沿用 0.3.0-rc.1 适配（`openspec/archives/v0.9.6-dsh-030rc1-adapt-leeyl/`）的构建目标、随包四包与 vendor 流程。
 
-| 官方版本 | npm 发布时间（UTC） | 官方 tag | Git commit |
-| --- | --- | --- | --- |
+| 官方版本   | npm 发布时间（UTC）        | 官方 tag          | Git commit                                 |
+| ---------- | -------------------------- | ----------------- | ------------------------------------------ |
 | 0.3.0-rc.1 | `2026-12-12T11:59:11.336Z` | `dsh-v0.3.0-rc.1` | `bb6cdc38265d7e445b9ae6e18ff025cc918a9b87` |
 | 0.3.0-rc.2 | `2026-12-14T08:54:51.188Z` | `dsh-v0.3.0-rc.2` | `3c8592f5417a5cb74e52832ac656260f3a3b58ee` |
 
@@ -13,14 +13,14 @@ rc.2 tag 是 rc.1 tag 的后代，区间 68 个提交、4,112 个文件（+19,76
 
 ### 0.3.0-rc.1 → 0.3.0-rc.2 差异结论
 
-| 核对面 | 结论与依据 |
-| --- | --- |
-| 依赖图 | 48 个直接依赖均存在，精确升级；上游退役的间接包 `dsh-cua-bundle` 移出锁文件与发布期限例外（插件未直接引用）。非 DSH 的 716 项名称与版本不变 |
-| 工具注册、PTC、子 Agent、会话存储 | 接口未变：`dsh-tools` 只改注释链接，`dsh-subagent` 无运行代码变化，SessionData、写租约与恢复接口不变 |
-| Gateway、Remote、ui-slots、ui-primitives | 运行文件与导出未变 |
-| 四个随包界面包 | session、subagent 仅版本号变化，conversation 改 README，chat 改两处注释；rc.1 补丁 52 文件直接应用、0 冲突 |
-| Desktop 加载 | profile 新增旧 CUA 迁移；overlay 顺序、bundle 加载与插件入口契约不变 |
-| Node、Cordis、React | 不变 |
+| 核对面                                   | 结论与依据                                                                                                                                  |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| 依赖图                                   | 48 个直接依赖均存在，精确升级；上游退役的间接包 `dsh-cua-bundle` 移出锁文件与发布期限例外（插件未直接引用）。非 DSH 的 716 项名称与版本不变 |
+| 工具注册、PTC、子 Agent、会话存储        | 接口未变：`dsh-tools` 只改注释链接，`dsh-subagent` 无运行代码变化，SessionData、写租约与恢复接口不变                                        |
+| Gateway、Remote、ui-slots、ui-primitives | 运行文件与导出未变                                                                                                                          |
+| 四个随包界面包                           | session、subagent 仅版本号变化，conversation 改 README，chat 改两处注释；rc.1 补丁 52 文件直接应用、0 冲突                                  |
+| Desktop 加载                             | profile 新增旧 CUA 迁移；overlay 顺序、bundle 加载与插件入口契约不变                                                                        |
+| Node、Cordis、React                      | 不变                                                                                                                                        |
 
 未发现需要改插件业务代码的破坏性变化。
 
