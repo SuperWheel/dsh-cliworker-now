@@ -37,7 +37,12 @@
   - main `8ccede50`（两路合并后）：冻结安装通过；`build:preview` 通过；正式 `typecheck` 通过（Host/Client against DSH 0.3.0-rc.2）；lint 0 error / 332 warning（与基线同）。
   - 全量 Vitest（Node 24.24.0，隔离 HOME，`KIMI_CODE_NO_AUTO_UPDATE=1`，`--maxWorkers=2`）：378 文件通过、4 跳过；9,382 通过、17 跳过、0 失败（基线 9,380 + 新增 2），日志 `logs/vitest-main-merged-node24.log`。
   - 版本号改 0.9.7（提交 `c6fbef54`，含 5 处 CLI 协议握手 `clientInfo.version`）后重跑相关 13 文件：278 通过、1 跳过。
-- [ ] 4.2 隔离 `DSH_HOME` 启动 0.3.0-rc.2 Web 宿主，核对四包唯一来源、主界面、CLI Worker 面板与设置。
+- [x] 4.2 隔离 `DSH_HOME` 启动 0.3.0-rc.2 Web 宿主，核对四包唯一来源、主界面、CLI Worker 面板与设置。
+  - Codex gpt-6.3-astra high 实施。`c6fbef54` 副本 `build:preview` 后 link 到隔离 web profile，Desktop 自带 0.3.0-rc.2 运行时 `dsh web`，Playwright Chromium 1.62.1；证据 `/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-12-14-dsh-030rc2-adapt/web-acceptance/`（`notes.md`、16 张截图）。
+  - 四包来源：启用、停用、重新启用三阶段 × 四包共 12 项核对通过；启用时唯一活跃来源为插件 `runtime-host/`，版本 0.3.0-rc.2，manifest 指向 `dsh-v0.3.0-rc.2` / `3c8592f5…`（`sources.json`）。
+  - 主界面、CLI Worker 面板、设置正常打开；模拟会话（未调用模型）中工作目录提示完整显示，移开后层级 12 → 9、临时属性移除。
+  - 热停用再启用：页面无需刷新即恢复（`14-recovered-session.png`，主会话已核对）。浏览器 console error/warn 0、Host 日志 error 0；仅启用切换时 1 条 `SlotAssemblyError: scope 'session-maybe' rendered without an installed adapter`，与 0.3.0-rc.1 验收记录的已知限制一致（启用 1 次、停用 0 次），非 rc.2 回归。停用期间停靠标签显示「这类内容还没有可用的查看方式。」，启用后恢复。
+  - 未做：隔离环境中的真实账号、模型与任务（真实派遣见 4.3）。
 - [x] 4.3 正式构建更新 Desktop 链接（确认无活动任务），Mac Desktop 0.3.0-rc.2 核对浮层提示完整显示，真实派遣、续聊与停止。
   - 确认 Desktop Host 无子进程后 `pnpm build`（main `c6fbef54`），Desktop profile 以 `link:` 指向仓库；重启 Desktop，用内置浏览器连 Desktop Host Web UI（1280×820）。证据 `/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-12-14-dsh-030rc2-adapt/desktop-mac/`。
   - 遮挡：在用户截图所示会话「用两个 Worker 创建 rc030 测试文件」右侧停靠 CLI Worker，悬停「环境」工作区行，工作目录提示完整显示（`tooltip-visible.jpg`），`data-chat-aside` 层级 12、有插件标记；移开鼠标后恢复 9、标记 0。
