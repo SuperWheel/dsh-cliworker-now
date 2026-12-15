@@ -75,5 +75,8 @@
   - Release「dsh-cliworker-now v0.9.7」附 `dsh-cliworker-now-0.9.7.tgz` 与 `SHA256SUMS.txt`，为仓库 latest；重新下载后 SHA-256 `2633a436…33e5`，与本地包逐字节一致。正文注明 npm 尚未发布，`@latest` 仍为 0.9.6。
   - Windows native runtime CI（run 49551264641）在打标签前通过：31 文件，1,035 通过、8 跳过。
   - Linux checks（run 49551264495）57 例失败，全部在 v0.9.6 已知失败的文件；v0.9.6 为 53 例。7 例不在 run 49308030341 的名单中，均属 `cli-management-hermes-takeover`、`cli-management-manual-takeover`；这两个文件在 v0.9.6 的 run 49305130338 与 49308030341 之间（仅差一个 ZCode 测试）失败名单同样不同，原因是固定次数的轮询等待随运行器速度超时。本版未改相关源码与测试，未修复。
-- [ ] 5.4 npm 发布与回读（用户在终端完成登录与 2FA），随后更新 Release 正文的 npm 说明并归档。
-  - 发布脚本已备好：`/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-12-15-v0.9.7-release/npm-publish.sh`。
+- [x] 5.4 npm 发布与回读（用户在终端完成登录与 2FA），更新 Release 正文的 npm 说明并归档。
+  - 首次执行停在 2FA 链接约 10 分钟未完成，npm 返回 `E404 …/-/v1/done`，没有发布；重新运行后 `npm publish` 退出 0，2026-12-15 22:31 输出 `+ dsh-cliworker-now@0.9.7`，约 6 分钟后 registry 可查。
+  - 回读：`latest` 为 0.9.7，shasum `f9f98d81a7d2323dc07aa9d4a089f039fc8aac26`、1,457 个文件，repository/homepage/bugs 指向 `SuperWheel/dsh-cliworker-now`，无 scripts；从 npm 重新下载的 tgz 与验收包逐字节一致（SHA-256 `2633a436…33e5`）。
+  - Release 正文已改为 npm 与 Release 两处均已核对。未做：从 npm `@latest` 实际安装到 profile（pnpm 11 默认等待新版本满 24 小时）。
+  - 补核 v0.9.6 遗留项：npm 上 0.9.6 的 shasum 为 `bae2df85fb85d2a81480f07443d4c96d4137d638`，与当时上传的包一致。
