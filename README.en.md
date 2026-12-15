@@ -7,7 +7,7 @@
 **A shared workspace for your AI CLIs inside DeepSeek Harness.**
 
 [![npm](https://img.shields.io/npm/v/dsh-cliworker-now?logo=npm)](https://www.npmjs.com/package/dsh-cliworker-now)
-[![DSH](https://img.shields.io/badge/DSH-0.3.0--rc.1-4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
+[![DSH](https://img.shields.io/badge/DSH-0.3.0--rc.2-4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
 [![CLIs](https://img.shields.io/badge/CLIs-18-FF7A45)](#supported-clis)
 [![Node.js](https://img.shields.io/badge/Node.js-24.22.3%2B-3C873A?logo=node.js&logoColor=white)](https://nodejs.org)
 [![Platform](https://img.shields.io/badge/Platform-macOS_%7C_Windows-6E56CF)](#install-and-update)
