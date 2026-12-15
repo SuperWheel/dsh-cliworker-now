@@ -70,4 +70,10 @@
   - **未完成项**：macOS Desktop 没有用原生安装器换成发布包。`dsh plugin --profile desktop add --save-exact <tgz>` 退出 0 并改写 `package.json`，但 pnpm 锁文件仍解析到原 `link:`，报「Already up to date」，没有替换文件；只影响从开发链接切换的 profile。换装须先卸载插件，超出本次授权，未做；profile 已从备份（`cliworker-now-test/backup/2026-12-15-mac-desktop-profile-v0.9.7/`）恢复为原链接。链接的 `lib`、`runtime-host` 与发布包逐字节一致，v0.9.6 的 Mac 验收同样使用链接。
   - Windows Desktop 0.3.0-rc.2：原 profile 备份在远端 `%LOCALAPPDATA%\cliworker-now-remote\v0.9.7-release-20261215\profile-before\`，原生安装器由 0.9.6 换为 0.9.7，1,457 个文件 SHA-256 全部一致，Host 哈希 `3757f1bf…6622` 与 Mac 正式构建相同；6/6 组件运行中，18 个 CLI 均显示状态（Grok 未登录、Hermes 登录失效、Qoder 两版原生账号未认证，与 v0.9.6 验收时相同）。900×820 视口下工作目录提示与 Worker 面板重叠时完整显示，层级 9 → 12 → 9。Desktop 经「应用→退出」正常退出，恢复为验收前的未运行状态。
   - 未执行：本轮没有新的 Windows 真实派遣，也没有 Kimi、Grok、Qoder 等的真实派遣（相对 v0.9.6，CLI 协议客户端文件只改了握手版本号）；Linux 实机未测。
-- [ ] 5.3 推送 main 与标签 `v0.9.7`、GitHub Release、npm 发布与回读（须用户当轮批准），完成后归档。
+- [x] 5.3 推送 main 与标签 `v0.9.7`、GitHub Release 与回读、GitHub CI（用户 2026-12-15 批准推送与 Release）。
+  - main `dfec0451..646fc535` 已推送；附注标签 `v0.9.7`（标签对象 `c42e9953`）指向 `646fc535`，相对构建提交 `663ec166` 只改文档与验收记录。
+  - Release「dsh-cliworker-now v0.9.7」附 `dsh-cliworker-now-0.9.7.tgz` 与 `SHA256SUMS.txt`，为仓库 latest；重新下载后 SHA-256 `2633a436…33e5`，与本地包逐字节一致。正文注明 npm 尚未发布，`@latest` 仍为 0.9.6。
+  - Windows native runtime CI（run 49551264641）在打标签前通过：31 文件，1,035 通过、8 跳过。
+  - Linux checks（run 49551264495）57 例失败，全部在 v0.9.6 已知失败的文件；v0.9.6 为 53 例。7 例不在 run 49308030341 的名单中，均属 `cli-management-hermes-takeover`、`cli-management-manual-takeover`；这两个文件在 v0.9.6 的 run 49305130338 与 49308030341 之间（仅差一个 ZCode 测试）失败名单同样不同，原因是固定次数的轮询等待随运行器速度超时。本版未改相关源码与测试，未修复。
+- [ ] 5.4 npm 发布与回读（用户在终端完成登录与 2FA），随后更新 Release 正文的 npm 说明并归档。
+  - 发布脚本已备好：`/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-12-15-v0.9.7-release/npm-publish.sh`。
