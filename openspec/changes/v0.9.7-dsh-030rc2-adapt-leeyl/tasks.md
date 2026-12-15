@@ -59,4 +59,15 @@
 
 - [x] 5.1 同步 README、设计与协议文档，版本号改为 0.9.7，补规格增量与设计说明。
   - 中英文 README、`doc/design.md`、原生会话宿主扩展协议的当前适配版本为 0.3.0-rc.2（`35b47c66`）；`package.json` 与协议握手版本 0.9.7（`c6fbef54`）；规格增量 `package-distribution`（MODIFIED）、`worker-management`（ADDED）与 design.md 已补，`pnpm spec validate --strict` 通过。README 备用安装包链接与 AGENTS.md「最新发布版本」在正式发布时再改为 v0.9.7。
-- [ ] 5.2 本地提交；推送、标签、GitHub Release 与 npm 发布须用户当轮批准，记录未验证项后归档。
+- [x] 5.2 发布验收（用户 2026-12-15 批准执行，不含推送与发布）：Mac 检查、Windows 远程隔离检查、正式构建、公开包与内容扫描、官方 dsh 隔离安装、Mac 与 Windows Desktop 核对。
+  - 打包前补漏：README 中英文备用安装包链接改为 v0.9.7（`ec97b3b7`），顶部 DSH 徽章由 rc.1 改为 rc.2（`663ec166`）；后者为发布候选。证据目录 `/Users/leeyl/AI-Project/DeepSeekHarness/cliworker-now-test/test/2026-12-15-v0.9.7-release/`。
+  - Mac（Node 24）：正式构建、typecheck、lint（0 error / 332 warning）、`format:check`、`spec:check` 37/37、`git diff --check origin/main...HEAD` 均通过；全量 Vitest 378 文件通过、4 跳过，9,382 通过、17 跳过、0 失败、无未处理错误。日志 `.test-data/release-v0.9.7/663ec166/`。
+  - Windows 远程 run `92e73d71`（Node 24.24.0）：冻结安装、安装包列表/条目/解包、契约类型、typecheck、32 个 Windows CI 文件 1,067 项（1,059 通过、8 跳过、0 失败）、安装包 Host 加载全部通过。
+  - 正式构建与该 run 预览包：`lib` 1,194/1,194、`runtime-host` 257/257 一致，仅 `lib/client.js(.map)` 打包器注释行不同（去掉后 0 差异）。
+  - 公开包 `dsh-cliworker-now-0.9.7.tgz`：1,457 个文件，SHA-256 `2633a436709ac452db98718bbd5d248dfcc536470c763615cfbe1c4611f633e5`，SHA-1 `f9f98d81a7d2323dc07aa9d4a089f039fc8aac26`；公开清单指向 `SuperWheel/dsh-cliworker-now`，无 scripts，engines `^24.22.3 || >=26.13.1`。扫描未发现 `.env`、日志、密钥、数据库、JSONL、私人路径、邮箱、内网地址或令牌；仅代码注释里的 openspec 变更名含创建人代号，与 v0.9.6 相同。
+  - 官方 dsh 0.3.0-rc.2 在全新隔离 web profile 安装：退出 0，1,457 个文件与包内逐字节一致；启动该 profile 后插件来源为 tgz、v0.9.7、6 个组件运行中、页面无未捕获错误。
+  - macOS Desktop 0.3.0-rc.2：重启加载 `663ec166` 正式构建（`link:`），v0.9.7、6/6 组件运行中，Worker 面板与设置正常，18 个 CLI 均显示账号状态（Claude Code 官方账号与 Grok 未登录，WorkBuddy 未安装，其余 15 个已连接）。
+  - **未完成项**：macOS Desktop 没有用原生安装器换成发布包。`dsh plugin --profile desktop add --save-exact <tgz>` 退出 0 并改写 `package.json`，但 pnpm 锁文件仍解析到原 `link:`，报「Already up to date」，没有替换文件；只影响从开发链接切换的 profile。换装须先卸载插件，超出本次授权，未做；profile 已从备份（`cliworker-now-test/backup/2026-12-15-mac-desktop-profile-v0.9.7/`）恢复为原链接。链接的 `lib`、`runtime-host` 与发布包逐字节一致，v0.9.6 的 Mac 验收同样使用链接。
+  - Windows Desktop 0.3.0-rc.2：原 profile 备份在远端 `%LOCALAPPDATA%\cliworker-now-remote\v0.9.7-release-20261215\profile-before\`，原生安装器由 0.9.6 换为 0.9.7，1,457 个文件 SHA-256 全部一致，Host 哈希 `3757f1bf…6622` 与 Mac 正式构建相同；6/6 组件运行中，18 个 CLI 均显示状态（Grok 未登录、Hermes 登录失效、Qoder 两版原生账号未认证，与 v0.9.6 验收时相同）。900×820 视口下工作目录提示与 Worker 面板重叠时完整显示，层级 9 → 12 → 9。Desktop 经「应用→退出」正常退出，恢复为验收前的未运行状态。
+  - 未执行：本轮没有新的 Windows 真实派遣，也没有 Kimi、Grok、Qoder 等的真实派遣（相对 v0.9.6，CLI 协议客户端文件只改了握手版本号）；Linux 实机未测。
+- [ ] 5.3 推送 main 与标签 `v0.9.7`、GitHub Release、npm 发布与回读（须用户当轮批准），完成后归档。
