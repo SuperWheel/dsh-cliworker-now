@@ -11,11 +11,20 @@
 
 - 选择：对标记文件 `os.Stat`。存在用统一槽位；`ENOENT` 用旧槽位；其他错误直接报错。
 - 标记文件：系统凭据可用时是 `~/.gemini/antigravity-unified-session`；两个槽位都处于文件模式时是 `~/.gemini/antigravity-cli/antigravity-oauth-token-unified-session`。
-- 环境变量 `AGY_UNIFIED_LOGIN` 默认开；显式关闭时只用旧槽位。
+- 环境变量 `AGY_UNIFIED_LOGIN` 为空时默认开，去空白转小写后只有 `1`、`true`、`on` 算开，其他值都算关，只用旧槽位。
 - 统一登录保存成功后先写标记再删旧槽位；退出时先删标记再删统一凭据。
 - 实测：标记存在、统一文件缺失、旧文件仍在 → `not signed in`，不回退旧槽位。标记不存在、统一文件存在 → `not signed in`。
 - 统一凭据的 JSON 结构不变，`auth_method` 仍为 `consumer`；其他值 agy 报 `unrecognized saved credential format`。
 - 本机 agy 1.6.1 仍在旧槽位（未重新登录），说明升级本身不迁移凭据，不能按版本号判断。
+
+Windows 实机（192.168.1.148，交互会话，官方 agy 1.6.3 独立目录运行，隔离 `USERPROFILE`，假统一凭据用后删除）`login --status` 结果：
+
+| 主目录标记 | 旧凭据 | 统一凭据 | agy 1.6.3 |
+| --- | --- | --- | --- |
+| 无 | 有 | 无 | 已登录 |
+| 有 | 有 | 无 | 未登录 |
+| 有 | 有 | 假令牌 | 读取统一凭据，报已过期或撤销 |
+| 无 | 有 | 假令牌 | 已登录（仍用旧凭据） |
 
 issue #22 建议「先试新名再退旧名」。不采用：有残留凭据时会与 agy 判断相反，把已退出判成已登录，或绑到另一账号。
 
