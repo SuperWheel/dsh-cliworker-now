@@ -4,10 +4,10 @@
 
 来源：本机 agy 1.6.1（darwin arm64）函数表与反汇编（`codeassistclient.slottedTokenStorage`、`auth.newUnifiedCLITokenStorage`、`auth.newSlottedTokenStorage`），并用隔离 `HOME`、假令牌、`AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true` 实际运行 `agy login --status` 验证文件模式。
 
-| 项 | 旧槽位 | 统一槽位 |
-| --- | --- | --- |
-| 系统凭据（service `gemini`） | `antigravity` | `antigravity-unified` |
-| CLI 令牌文件 | `~/.gemini/antigravity-cli/antigravity-oauth-token` | `~/.gemini/antigravity-cli/antigravity-oauth-token-unified` |
+| 项                           | 旧槽位                                              | 统一槽位                                                    |
+| ---------------------------- | --------------------------------------------------- | ----------------------------------------------------------- |
+| 系统凭据（service `gemini`） | `antigravity`                                       | `antigravity-unified`                                       |
+| CLI 令牌文件                 | `~/.gemini/antigravity-cli/antigravity-oauth-token` | `~/.gemini/antigravity-cli/antigravity-oauth-token-unified` |
 
 - 选择：对标记文件 `os.Stat`。存在用统一槽位；`ENOENT` 用旧槽位；其他错误直接报错。
 - 标记文件：系统凭据可用时是 `~/.gemini/antigravity-unified-session`；两个槽位都处于文件模式时是 `~/.gemini/antigravity-cli/antigravity-oauth-token-unified-session`。
@@ -19,12 +19,12 @@
 
 Windows 实机（192.168.1.148，交互会话，官方 agy 1.6.3 独立目录运行，隔离 `USERPROFILE`，假统一凭据用后删除）`login --status` 结果：
 
-| 主目录标记 | 旧凭据 | 统一凭据 | agy 1.6.3 |
-| --- | --- | --- | --- |
-| 无 | 有 | 无 | 已登录 |
-| 有 | 有 | 无 | 未登录 |
-| 有 | 有 | 假令牌 | 读取统一凭据，报已过期或撤销 |
-| 无 | 有 | 假令牌 | 已登录（仍用旧凭据） |
+| 主目录标记 | 旧凭据 | 统一凭据 | agy 1.6.3                    |
+| ---------- | ------ | -------- | ---------------------------- |
+| 无         | 有     | 无       | 已登录                       |
+| 有         | 有     | 无       | 未登录                       |
+| 有         | 有     | 假令牌   | 读取统一凭据，报已过期或撤销 |
+| 无         | 有     | 假令牌   | 已登录（仍用旧凭据）         |
 
 issue #22 建议「先试新名再退旧名」。不采用：有残留凭据时会与 agy 判断相反，把已退出判成已登录，或绑到另一账号。
 
