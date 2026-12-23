@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
-import { normalizeHostClient, verifyHostRuntime } from '../scripts/host-runtime.mjs'
+import { digest, normalizeHostClient, verifyHostRuntime } from '../scripts/host-runtime.mjs'
 import { inspectHostRuntimeEntries, installHostSettingsAliases } from '../scripts/host-extension-guard.mjs'
 import { selectBuildDependencies } from '../scripts/build-dependencies.mjs'
 
@@ -51,12 +51,13 @@ it('ships four canonical browser packages, exact source provenance, licenses and
   expect(targets.vendorDefault).toBe(selectBuildDependencies(root).target)
   expect(targets.targets[targets.vendorDefault]).toMatchObject({
     vendor: true,
+    frozenToolchain: true,
     commit: manifest.upstream.commit,
   })
   expect(manifest.upstream).toMatchObject({
     version: targets.vendorDefault,
-    tag: 'dsh-v0.3.0-rc.2',
-    commit: '3c8592f5417a5cb74e52832ac656260f3a3b58ee',
+    tag: 'dsh-v0.3.0-rc.5',
+    commit: '42235f1263a2e7bd2e07617d27f498dcbb77a261',
   })
   expect(
     manifest.packages.find((pkg: any) => pkg.id === 'ui-chat').externalRequirements[
@@ -70,6 +71,21 @@ it('ships four canonical browser packages, exact source provenance, licenses and
     expect(readFileSync(join(root, 'runtime-host', pkg.directory, 'LICENSE'), 'utf8')).toContain('MIT')
   const json = JSON.stringify(manifest)
   expect(json).not.toMatch(/\/Users\/|\/home\/|installedDesktopBuildCommit/)
+})
+
+it('matches the tracked patch, frozen npm baselines and client hashes for every runtime package', () => {
+  const manifest = verifyHostRuntime(root)
+  const version = manifest.upstream.version
+  const extension = join(root, 'host-extensions', `dsh-${version}`)
+  const baseline = JSON.parse(readFileSync(join(extension, 'build-dependencies/package.json'), 'utf8'))
+  expect(digest(readFileSync(join(extension, 'source.patch')))).toBe(manifest.patch.sha256)
+  for (const pkg of manifest.packages) {
+    expect(baseline.dependencies[pkg.name]).toBe(version)
+    expect(pkg.version).toBe(version)
+    expect(digest(readFileSync(join(root, 'runtime-host', pkg.directory, 'lib/client.js')))).toBe(
+      pkg.clientSha256,
+    )
+  }
 })
 
 it('exports ui-chat PNG assets from the verified runtime inventory', () => {

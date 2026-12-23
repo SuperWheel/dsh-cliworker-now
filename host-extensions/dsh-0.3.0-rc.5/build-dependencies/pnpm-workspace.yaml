@@ -1,0 +1,7 @@
+packages:
+  - .
+minimumReleaseAgeExclude:
+  - "@deepseek-ai/dsh-client-ui-session@0.3.0-rc.5"
+  - "@deepseek-ai/dsh-client-ui-conversation@0.3.0-rc.5"
+  - "@deepseek-ai/dsh-client-ui-subagent@0.3.0-rc.5"
+  - "@deepseek-ai/dsh-client-ui-chat@0.3.0-rc.5"

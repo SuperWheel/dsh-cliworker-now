@@ -260,6 +260,9 @@ for (const [target, directory] of [
   ['0.2.2-rc.2', '022rc2'],
   ['0.2.2-rc.3', '022rc3'],
   ['0.2.2-rc.5', '022rc5'],
+  ['0.3.0-rc.1', '030rc1'],
+  ['0.3.0-rc.2', '030rc2'],
+  ['0.3.0-rc.5', '030rc5'],
 ]) {
   it(`selects only the exact verified ${target} graph without touching root links`, () => {
     const root = fixture(target)
@@ -290,7 +293,7 @@ it('uses actual app-boot preflight without a DSH version gate while keeping deve
   expect(peers.length).toBeGreaterThan(0)
   expect(peers.every(([, range]) => range === '*')).toBe(true)
   expect(manifest.engines).not.toHaveProperty('dsh')
-  expect(manifest.devDependencies['@deepseek-ai/dsh']).toBe('0.3.0-rc.2')
+  expect(manifest.devDependencies['@deepseek-ai/dsh']).toBe('0.3.0-rc.5')
   const selected = selectBuildDependencies(root, {})
   // Resolve through the selected dsh package, never a root/transitive fallback.
   const requireDsh = createRequire(selected.require.resolve('@deepseek-ai/dsh/package.json'))
@@ -312,6 +315,7 @@ it('uses actual app-boot preflight without a DSH version gate while keeping deve
     '0.2.2-rc.99',
     '0.3.0-rc.1',
     '0.3.0-rc.2',
+    '0.3.0-rc.5',
   ])
     expect(evaluatePluginCompatibility(manifest, {}, runtime)).toBeUndefined()
   const gated = structuredClone(manifest)

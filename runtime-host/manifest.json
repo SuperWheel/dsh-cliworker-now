@@ -2,9 +2,9 @@
   "schema": 1,
   "upstream": {
     "repository": "https://github.com/deepseek-ai/deepseek-harness.git",
-    "tag": "dsh-v0.3.0-rc.2",
-    "commit": "3c8592f5417a5cb74e52832ac656260f3a3b58ee",
-    "version": "0.3.0-rc.2"
+    "tag": "dsh-v0.3.0-rc.5",
+    "commit": "42235f1263a2e7bd2e07617d27f498dcbb77a261",
+    "version": "0.3.0-rc.5"
   },
   "patch": {
     "path": "source.patch",
@@ -18,7 +18,7 @@
     {
       "id": "ui-session",
       "name": "@deepseek-ai/dsh-client-ui-session",
-      "version": "0.3.0-rc.2",
+      "version": "0.3.0-rc.5",
       "directory": "dsh-client-ui-session",
       "reviewedClientSha256": "06ef6e46f4308a1f96ebd649b6af4888a3cb3d9426a818dfde74458dd331af8f",
       "clientSha256": "4327faf7a0b98522c3711e81fd453c3d6290003c470f411edf3987341f3e121a",
@@ -30,10 +30,10 @@
     {
       "id": "ui-conversation",
       "name": "@deepseek-ai/dsh-client-ui-conversation",
-      "version": "0.3.0-rc.2",
+      "version": "0.3.0-rc.5",
       "directory": "dsh-client-ui-conversation",
-      "reviewedClientSha256": "d367bfbbee490f0706e31bda44fec6661f77ae5c758a1613dc3da661a29caf58",
-      "clientSha256": "18b2ab791c37cdb83bac36a18e7e31a89dd57be759fd46e7d3284f013446f961",
+      "reviewedClientSha256": "b0e18f36bc898232f6d29eff0a4f0b016ba210b12f111b6bd78e1502ac15c108",
+      "clientSha256": "7d44effb326c3ba35d54f184c0740ac286be24c86f4d8e75b755f79f7d08b933",
       "externalRequirements": {
         "react": "^19.3.1",
         "react-dom": "^19.3.1"
@@ -43,10 +43,10 @@
     {
       "id": "ui-subagent",
       "name": "@deepseek-ai/dsh-client-ui-subagent",
-      "version": "0.3.0-rc.2",
+      "version": "0.3.0-rc.5",
       "directory": "dsh-client-ui-subagent",
-      "reviewedClientSha256": "6541776133f36d96e01d499d6a6eb1e08ea5d865f5883e8dc2bce590ce4f2b3f",
-      "clientSha256": "abc71adde61e59b61b97e9698d61a785ffbd113efe411caaa063a26e51552127",
+      "reviewedClientSha256": "696530c0a5fbd9c05a1e8e746ba94a5c49f3dc1799983943b6db04983c658c4e",
+      "clientSha256": "7dd2e3fe1832fba7c4f2b4376be10ffb082e072ce14212efc517a42408e4418f",
       "externalRequirements": {
         "react": "^19.3.1",
         "react-dom": "^19.3.1"
@@ -56,10 +56,10 @@
     {
       "id": "ui-chat",
       "name": "@deepseek-ai/dsh-client-ui-chat",
-      "version": "0.3.0-rc.2",
+      "version": "0.3.0-rc.5",
       "directory": "dsh-client-ui-chat",
-      "reviewedClientSha256": "737c7b1d800bd916ac526a53b981127cdf920c8cd48c52fdb1e284a44b5f8e1a",
-      "clientSha256": "73552bca415bf23507661f85a87e00953317714459f0b93660515726326b92b3",
+      "reviewedClientSha256": "689f47c516749d4caa2c54416c9c5f1f63f41aa3e8a134daa04653715ec14c58",
+      "clientSha256": "e232f23cced9e311f6daabf5fe1ddbbd0e6ea50cd30baf985b8caead6ed658ec",
       "externalRequirements": {
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
@@ -72,7 +72,7 @@
     {
       "path": "README.md",
       "bytes": 892,
-      "sha256": "013fe306b0e4c594279ba551d037dcc57525c37a0bc4f12b1bb08c4c28530571"
+      "sha256": "c8754ffdb0132f95b903d2722fc1326b2e178b167784a0f39b435b39f1718c47"
     },
     {
       "path": "dsh-client-ui-chat/LICENSE",
@@ -86,8 +86,8 @@
     },
     {
       "path": "dsh-client-ui-chat/lib/client.js",
-      "bytes": 572870,
-      "sha256": "73552bca415bf23507661f85a87e00953317714459f0b93660515726326b92b3"
+      "bytes": 573029,
+      "sha256": "e232f23cced9e311f6daabf5fe1ddbbd0e6ea50cd30baf985b8caead6ed658ec"
     },
     {
       "path": "dsh-client-ui-chat/lib/index.js",
@@ -672,7 +672,7 @@
     {
       "path": "dsh-client-ui-chat/package.json",
       "bytes": 1663,
-      "sha256": "d68a5e97afb7938466653ec4923a94b9e402337f9e9bac190b6f2f8047272f56"
+      "sha256": "4cc713c383c5945058f352dddcab6ac85cd9bcf9a566d42fade91775d36fd505"
     },
     {
       "path": "dsh-client-ui-conversation/LICENSE",
@@ -681,8 +681,8 @@
     },
     {
       "path": "dsh-client-ui-conversation/lib/client.js",
-      "bytes": 744911,
-      "sha256": "18b2ab791c37cdb83bac36a18e7e31a89dd57be759fd46e7d3284f013446f961"
+      "bytes": 745041,
+      "sha256": "7d44effb326c3ba35d54f184c0740ac286be24c86f4d8e75b755f79f7d08b933"
     },
     {
       "path": "dsh-client-ui-conversation/lib/index.js",
@@ -1162,7 +1162,7 @@
     {
       "path": "dsh-client-ui-conversation/package.json",
       "bytes": 1497,
-      "sha256": "a265540ccd3223cb714961764352fe085e96a85a2be0dfad1c9439e646cf900f"
+      "sha256": "8399b45982055824761591b3cdce0ef944131871b5f0ef771d1871a0c0376e3d"
     },
     {
       "path": "dsh-client-ui-session/LICENSE",
@@ -1237,7 +1237,7 @@
     {
       "path": "dsh-client-ui-session/package.json",
       "bytes": 1018,
-      "sha256": "6b31778aaa5d52d66b3d9ebb45248256476b42ce29cf81fbefe6a37338067c5a"
+      "sha256": "bf6732bdc87d035d315cac19ba86a55052fd103bf3a8f87cf051c12a4a83b998"
     },
     {
       "path": "dsh-client-ui-subagent/LICENSE",
@@ -1246,8 +1246,8 @@
     },
     {
       "path": "dsh-client-ui-subagent/lib/client.js",
-      "bytes": 58852,
-      "sha256": "abc71adde61e59b61b97e9698d61a785ffbd113efe411caaa063a26e51552127"
+      "bytes": 58942,
+      "sha256": "7dd2e3fe1832fba7c4f2b4376be10ffb082e072ce14212efc517a42408e4418f"
     },
     {
       "path": "dsh-client-ui-subagent/lib/index.js",
@@ -1342,7 +1342,7 @@
     {
       "path": "dsh-client-ui-subagent/package.json",
       "bytes": 1433,
-      "sha256": "bef5a8349e1dfa3adb352e1d4e8274205008875eba86fa23ed2af3ce946b1155"
+      "sha256": "025b14b01d346da2560369d6bddfcaea8572c05faac9b66a0cb659fd5ce1d89b"
     },
     {
       "path": "source.patch",
