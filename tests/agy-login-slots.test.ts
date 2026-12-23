@@ -29,6 +29,7 @@ function fixture() {
   const fileMarker = unified + '-session'
   const store = { legacy: '', unified: '', unavailable: false }
   const reads: string[] = []
+  const hooks: { onRead?: () => void } = {}
   const backend: ProcessBackend = {
     resolveExecutable: async () => 'synthetic-agy',
     spawn: vi.fn<ProcessBackend['spawn']>(({ argv }) => {
@@ -42,6 +43,7 @@ function fixture() {
           expect(argv.slice(2)).toEqual(['-s', 'gemini', '-a', account, '-w'])
         } else expect(argv.slice(-2)).toEqual(['-Slot', slot])
         reads.push(slot)
+        hooks.onRead?.()
         const email = slot === 'unified' ? store.unified : store.legacy
         if (mac) {
           output = email ? login(email) : ''
@@ -67,7 +69,7 @@ function fixture() {
   const bind = () => readCliAccountBinding('antigravity', backend, DEFAULT_CONFIG, os.home, signal)
   const models = (expected?: string) =>
     authorizedCatalog('antigravity', backend, DEFAULT_CONFIG, os.home, signal, expected)
-  return { marker, legacy, cli, unified, fileMarker, store, reads, backend, identity, bind, models }
+  return { marker, legacy, cli, unified, fileMarker, store, reads, hooks, backend, identity, bind, models }
 }
 
 describe.each(['win32', 'darwin', 'linux'] as const)('agy 1.6 slots on %s', (system) => {
@@ -101,6 +103,20 @@ describe.each(['win32', 'darwin', 'linux'] as const)('agy 1.6 slots on %s', (sys
     const count = system === 'win32' ? 2 : system === 'darwin' ? 3 : 0
     expect(f.reads).toEqual(Array(count).fill('unified'))
   })
+
+  it.skipIf(system === 'linux')(
+    'never binds the old account when agy switches slots during the read',
+    async () => {
+      const f = fixture()
+      f.store.legacy = stale
+      f.store.unified = own
+      f.hooks.onRead = () => writeFileSync(f.marker, '')
+      await expect(f.bind()).rejects.toThrow('登录状态读取失败，请重试')
+      expect(f.reads).toEqual(['legacy'])
+      await expect(f.bind()).resolves.toBeTruthy()
+      expect(f.reads.at(-1)).toBe('unified')
+    },
+  )
 
   it('ignores stale legacy credentials after unified logout', async () => {
     const f = fixture()

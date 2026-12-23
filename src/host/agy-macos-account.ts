@@ -3,6 +3,7 @@ import {
   agyIdentityFromCredential,
   AgyLoginMarkerError,
   agyLoginSlots,
+  readAgyLoginSlot,
   type AccountIdentitySource,
 } from './account-identity.ts'
 import { ProcessCleanupUnconfirmedError, type ProcessBackend, type RuntimeConfig } from './process.ts'
@@ -81,7 +82,16 @@ export async function readMacAgyLogin(
   signal: AbortSignal,
   home = homedir(),
 ): Promise<Record<string, unknown> | undefined> {
-  const slots = await agyLoginSlots(signal, home)
+  return readAgyLoginSlot(signal, home, (slots) => readMacAgySlot(backend, config, signal, home, slots))
+}
+
+async function readMacAgySlot(
+  backend: ProcessBackend,
+  config: RuntimeConfig,
+  signal: AbortSignal,
+  home: string,
+  slots: Awaited<ReturnType<typeof agyLoginSlots>>,
+): Promise<Record<string, unknown> | undefined> {
   let failure: MacAgyKeychainError
   try {
     return await readMacAgyCredential(backend, config, signal, home, slots.credential)

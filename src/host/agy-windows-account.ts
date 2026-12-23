@@ -10,6 +10,7 @@ import {
   AgyLoginMarkerError,
   agyLoginSlots,
   localAccountIdentity,
+  readAgyLoginSlot,
   type AccountIdentity,
   type AccountIdentitySource,
 } from './account-identity.ts'
@@ -125,7 +126,16 @@ async function readNativeWindowsAgyAccount(
   signal: AbortSignal,
   home: string,
 ): Promise<WindowsAgyAccount> {
-  const slots = await agyLoginSlots(signal, home)
+  return readAgyLoginSlot(signal, home, (slots) => readWindowsAgySlot(backend, config, signal, home, slots))
+}
+
+async function readWindowsAgySlot(
+  backend: ProcessBackend,
+  config: RuntimeConfig,
+  signal: AbortSignal,
+  home: string,
+  slots: Awaited<ReturnType<typeof agyLoginSlots>>,
+): Promise<WindowsAgyAccount> {
   const raw = await captureCatalogMetadata(
     backend,
     config,

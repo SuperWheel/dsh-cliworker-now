@@ -1805,4 +1805,4 @@ rc.2 将自动电脑操作移入内置插件配置，移除了 `@deepseek-ai/dsh
 
 ## 2026-12-23 模型座位按需代理
 
-`conversation.input.model` 的插件代理只在界面上挂载了 CLI Worker 会话或插件打开的 DSH 子 Agent 会话时登记，全部离开后撤销（issue #23，OpenSpec `v0.9.8-issue-fixes-leeyl`）。权限与规划座位的代理仍常驻，由它们识别会话并持有引用计数。主题 `dsh-claude-style` 以该座位首项 `priority !== 0` 判断是否被接管，且直接改 DOM；因此普通会话不能登记，Worker 会话必须登记。座位登记对整个窗口生效：主对话与 Worker 面板同时显示时，主对话的模型选择器暂时为宿主原生样式。
+`conversation.input.model` 的插件代理只在界面上显示了 CLI Worker 会话或插件打开的 DSH 子 Agent 会话时登记，全部离开后撤销（issue #23，OpenSpec `v0.9.8-issue-fixes-leeyl`）。权限与规划座位的代理仍常驻，由它们识别会话并持有引用计数。主题 `dsh-claude-style` 以该座位首项 `priority !== 0` 判断是否被接管，且直接改 DOM；因此普通会话不能登记，Worker 会话必须登记。座位登记对整个窗口生效：主对话与 Worker 面板同时显示时，主对话的模型选择器暂时为宿主原生样式。

@@ -1,6 +1,6 @@
 import type {} from '@deepseek-ai/dsh-permission-presets/types'
 import { useDshConversation } from './dsh-subagents.tsx'
-import { createElement, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react'
+import { createContext, createElement, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-plan-mode/client'
 import type { PropsRuntime, StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
@@ -253,6 +253,9 @@ function CliControl({
   )
 }
 
+/** False while the dock keeps a collapsed panel's conversation mounted. */
+export const HarnessPanelVisibleContext = createContext(true)
+
 /** Reuse each actual native leaf; only its documented business data/actions change. */
 const controlGuards = new WeakMap<Context['slots'], {
   bindings: HarnessBindingRegistry; api?: API; owners: number; release: () => void
@@ -291,6 +294,9 @@ function registerHarnessControlGuards(
   const releases: (() => void)[] = []
   const modelHolders = new Set<symbol>()
   let syncModel: () => void
+  // Without either permanent guard nothing can hold the model seat on demand.
+  const guarded = () =>
+    slots.entries('conversation.input.permission').length > 0 || slots.entries('conversation.input.plan').length > 0
   let released = false
   for (const name of Object.keys(seats) as (keyof typeof seats)[]) {
     const { feature, label } = seats[name]
@@ -298,7 +304,8 @@ function registerHarnessControlGuards(
     let updating = false
     const sync = () => {
       if (released || updating) return
-      const entries = feature === 'model' && !modelHolders.size ? [] : slots.entries(name)
+      const idle = feature === 'model' && !modelHolders.size && guarded()
+      const entries = idle ? [] : slots.entries(name)
       const next = entries
         .filter((entry) => entry !== own)
         .sort((left, right) => (left.options.priority ?? 0) - (right.options.priority ?? 0))[0]
@@ -315,7 +322,8 @@ function registerHarnessControlGuards(
           const dsh = useDshConversation(props.sessionId)
           const binding = useHarnessSessionBinding(bindings, props.sessionId)
           // Only the permanent guards may hold the window-wide model seat.
-          const needsModel = feature !== 'model' && !!(binding || dsh)
+          const visible = useContext(HarnessPanelVisibleContext)
+          const needsModel = feature !== 'model' && visible && !!(binding || dsh)
           useLayoutEffect(() => {
             if (!needsModel || released) return
             const holder = Symbol()
@@ -399,6 +407,7 @@ function registerHarnessControlGuards(
         }
       }
       updating = false
+      if (feature !== 'model') syncModel()
     }
     if (feature === 'model') syncModel = sync
     releases.push(slots.subscribe(name, sync))

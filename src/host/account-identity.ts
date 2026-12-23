@@ -114,12 +114,24 @@ export async function agyLoginSlots(signal: AbortSignal, home: string) {
   } as const
 }
 
+/** The read may be slow (keychain, PowerShell): never report an account agy switched away from meanwhile. */
+export async function readAgyLoginSlot<T>(
+  signal: AbortSignal,
+  home: string,
+  read: (slots: Awaited<ReturnType<typeof agyLoginSlots>>) => Promise<T>,
+): Promise<T> {
+  const slots = await agyLoginSlots(signal, home)
+  const value = await read(slots)
+  if ((await agyLoginSlots(signal, home)).credential !== slots.credential) throw new AgyLoginMarkerError()
+  return value
+}
+
 /** Legacy slot: the older file is read only when the CLI file does not exist, so a newer login is never shadowed. */
 export async function readLinuxAgyTokenFile(
   signal: AbortSignal,
   home = homedir(),
 ): Promise<Record<string, unknown> | undefined> {
-  return (await agyLoginSlots(signal, home)).readFile('linux')
+  return readAgyLoginSlot(signal, home, (slots) => slots.readFile('linux'))
 }
 
 /**

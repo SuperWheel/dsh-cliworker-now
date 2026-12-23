@@ -18,7 +18,7 @@ import { NativePresentationProvider } from './native-presentation.tsx'
 import { HarnessConversation, readHarnessConversationBinding } from './harness-conversation.tsx'
 import { HarnessBindingRegistry } from './harness-binding-registry.ts'
 import { HarnessNativeSessionSupports } from './harness-native-session-support.tsx'
-import { installHarnessControlGuards } from './harness-control-guards.tsx'
+import { HarnessPanelVisibleContext, installHarnessControlGuards } from './harness-control-guards.tsx'
 import { installHarnessNativeContent } from './harness-native-content.tsx'
 import { installHarnessNativeCommandMenu } from './harness-native-command-menu.tsx'
 import { installHarnessReasoningRecords, reasoningRecordsStyles } from './harness-reasoning-records.tsx'
@@ -173,6 +173,7 @@ function installClient(ctx: Context): void {
       const parentSessionId = address?.parentSessionId ?? props.sessionId
       return (
         <NativePresentationProvider source={nativeChatSettings}>
+          <HarnessPanelVisibleContext.Provider value={panelVisible}>
           <Panel
             {...props}
             sessionId={parentSessionId}
@@ -208,6 +209,7 @@ function installClient(ctx: Context): void {
               />
             )}
           />
+          </HarnessPanelVisibleContext.Provider>
         </NativePresentationProvider>
       )
     }

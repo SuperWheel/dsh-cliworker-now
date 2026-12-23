@@ -36,6 +36,11 @@ agy 1.6 起有旧登录与统一登录两个槽位。Host SHALL 按 agy 自己�
 - **WHEN** 检查标记文件时出现权限等「不存在」以外的错误
 - **THEN** 显示登录状态读取失败，拒绝绑定，不启动任务
 
+#### Scenario: 读取期间切换槽位
+
+- **WHEN** 插件正在读取旧槽位凭据，agy 同时切换到统一槽位
+- **THEN** 本次读取按失败处理，不用旧账号绑定或启动任务，重试后读取新槽位
+
 ### Requirement: Antigravity 统一槽位的读取位置
 
 系统凭据 SHALL 只由主目录标记 `~/.gemini/antigravity-unified-session` 决定：统一槽位读 service `gemini`、account `antigravity-unified`（Windows 目标 `gemini:antigravity-unified`）。令牌文件 SHALL 由主目录标记或 `~/.gemini/antigravity-cli/antigravity-oauth-token-unified-session` 决定：任一存在时读 `~/.gemini/antigravity-cli/antigravity-oauth-token-unified`。旧槽位的读取位置，以及各平台何时读文件的规则不变。

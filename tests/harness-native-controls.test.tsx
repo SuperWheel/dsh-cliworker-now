@@ -14,7 +14,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { HarnessBindingRegistry } from '../src/client/harness-binding-registry.ts'
-import { installHarnessControlGuards } from '../src/client/harness-control-guards.tsx'
+import { HarnessPanelVisibleContext, installHarnessControlGuards } from '../src/client/harness-control-guards.tsx'
 import { useWorkers } from '../src/client/workers.ts'
 import type { HarnessConversationBinding, Worker } from '../src/shared/types.ts'
 import { nativePermissionSelect } from './fixtures/native-permission-select.ts'
@@ -222,6 +222,43 @@ it('leaves the native model first for ordinary sessions and restores it after th
   await act(async () => guard.unmount())
   expect(model()).toBe(f.original[0])
   expect(f.core.entries(names[0])).toHaveLength(1)
+})
+
+it('releases the model seat while the dock is collapsed and takes it back when it expands', async () => {
+  const f = fixture()
+  f.bindings.publish(binding, worker)
+  const Permission = f.core.entriesOfSlot(names[1])[0]!.component as any
+  const dock = (visible: boolean) => (
+    <HarnessPanelVisibleContext.Provider value={visible}>
+      <Permission {...f.props()} />
+    </HarnessPanelVisibleContext.Provider>
+  )
+  let tree!: ReactTestRenderer
+  await act(async () => {
+    tree = create(dock(true))
+    trees.push(tree)
+  })
+  expect(f.core.entriesOfSlot(names[0])[0]).not.toBe(f.original[0])
+  await act(async () => tree.update(dock(false)))
+  expect(f.core.entriesOfSlot(names[0])).toEqual([f.original[0]])
+  await act(async () => tree.update(dock(true)))
+  expect(f.core.entriesOfSlot(names[0])[0]!.options.priority).toBe(-1)
+})
+
+it('keeps the CLI model control when the native permission and plan plugins are both disabled', async () => {
+  const f = fixture()
+  f.bindings.publish(binding, worker)
+  await act(async () => {
+    f.originalReleases[1]!()
+    f.originalReleases[2]!()
+  })
+  expect(f.core.entriesOfSlot(names[0])[0]!.options.priority).toBe(-1)
+  const child = await f.mount(names[0])
+  expect(child.root.findByProps({ 'data-native': names[0] }).props.disabled).toBe(false)
+  await act(async () => {
+    releases.push(f.core.register({ name: names[1], priority: 0 } as any, () => null))
+  })
+  expect(f.core.entriesOfSlot(names[0])[0]).toBe(f.original[0])
 })
 
 it('shares one model shadow across two Workers and releases it on switching to an ordinary session', async () => {
