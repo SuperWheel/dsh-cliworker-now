@@ -47,6 +47,10 @@
   - 官方 dsh 0.3.0-rc.5 全新隔离 profile 安装：退出 0，1,457 个文件逐字节一致，Web 宿主启动并正常退出。
   - Mac Desktop：重启加载正式构建（`link:`），v0.9.8、6 个组件运行中，面板、会话、设置与 18 个 CLI 状态正常。Windows Desktop：原生安装器换装公开包，1,457/1,457 哈希一致，18 个 CLI 状态与上版验收相同，控制台无错误。
 - [x] 5.3 推送 main、GitHub CI、标签 `v0.9.8` 与 GitHub Release。
+  - 标签 `v0.9.8` 指向 `05d5a224`，相对构建提交 `3c75076e` 只改验收记录。
   - Windows native runtime（run 51334796496）通过：31 文件，1,036 通过、8 跳过。
   - Linux checks（run 51334796468）49 例失败，全部在 v0.9.7（run 49569390518，59 例）的失败名单内，没有新增。
-- [ ] 5.4 npm 发布与回读，更新 Release 正文的 npm 说明并归档。
+- [x] 5.4 npm 发布与回读，更新 Release 正文的 npm 说明并归档。
+  - 用户在浏览器完成登录与两步验证，2026-12-23 20:59 `npm publish` 退出 0，约 8 分钟后 registry 可查。
+  - `latest` 为 0.9.8，shasum `2e83e846…752f`、1,457 个文件，仓库链接正确，无 scripts；重新下载与验收包逐字节一致。GitHub Release 安装包同样回读一致，正文已更新。
+  - 未做：从 npm `@latest` 实际安装到 profile（pnpm 11 默认等待新版本满 24 小时）。
