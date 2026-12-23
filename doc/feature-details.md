@@ -51,7 +51,7 @@ WorkBuddy CN（`workbuddycn`）与 WorkBuddy（`workbuddy`）使用各自桌面�
 
 Antigravity 在 macOS 上以可读的钥匙串结果确认账号：条目不存在即未登录，避免原生退出后残留旧文件导致确认失败；钥匙串不可读或超时时仍可回退令牌文件。Windows 保留凭据管理器无项或不可读时的文件回退。插件不删除凭据；macOS 仅文件登录且钥匙串已恢复可读的识别边界见 [回退设计与验证记录](../openspec/archives/v0.9.1-agy-token-file-fallback-leeyl/design.md)。
 
-agy 1.6 起的统一登录存在单独的凭据里，插件按 agy 的登录标记文件选择读哪一处，Windows、macOS、Linux 规则相同，见 [v0.9.8 设计](../openspec/changes/v0.9.8-issue-fixes-leeyl/design.md)。
+agy 1.6 起的统一登录存在单独的凭据里，插件按 agy 的登录标记文件选择读哪一处，Windows、macOS、Linux 规则相同，见 [v0.9.8 设计](../openspec/archives/v0.9.8-issue-fixes-leeyl/design.md)。
 
 Qoder、Claude Code（含 CC Switch）、ZCode、Hermes 等 CLI 的安装、登录和路径说明见 [使用细节](usage-details.md)。
 
