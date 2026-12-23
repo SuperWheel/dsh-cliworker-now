@@ -1799,10 +1799,16 @@ Client 提高插件弹窗与控件选择器的优先级，即使宿主最后加�
 
 ## 2026-12-14 随包原生界面升级到 Harness 0.3.0-rc.2
 
-当前开发 SDK、默认 vendor 目标和随包的 `ui-session`、`ui-conversation`、`ui-subagent`、`ui-chat` 均对齐 0.3.0-rc.2。四包基于官方 tag `dsh-v0.3.0-rc.2`（`3c8592f5417a5cb74e52832ac656260f3a3b58ee`）和[源码补丁](../host-extensions/dsh-0.3.0-rc.2/source.patch)重建。构建输入见[扩展说明](../host-extensions/dsh-0.3.0-rc.2/README.md)，逐文件摘要见[随包清单](../runtime-host/manifest.json)。
+当时的开发 SDK、默认 vendor 目标和随包的 `ui-session`、`ui-conversation`、`ui-subagent`、`ui-chat` 均对齐 0.3.0-rc.2。四包基于官方 tag `dsh-v0.3.0-rc.2`（`3c8592f5417a5cb74e52832ac656260f3a3b58ee`）和[源码补丁](../host-extensions/dsh-0.3.0-rc.2/source.patch)重建。构建输入见[扩展说明](../host-extensions/dsh-0.3.0-rc.2/README.md)，逐文件摘要见[随包清单](../runtime-host/manifest.json)。
 
 rc.2 将自动电脑操作移入内置插件配置，移除了 `@deepseek-ai/dsh-cua-bundle`。已有 profile 的迁移由 Harness 负责。插件仍按 profile、主目录、命令行 overlay 的顺序检查补丁。工具注册、子 Agent 创建、冷会话写租约和 Gateway 接口保持原有接入方式。会话面板折叠行为由宿主的 `ui-session-panel` 提供，随包四包继续保留 Worker 页头、会话投影、推理正文和用量展示扩展。
 
 ## 2026-12-23 模型座位按需代理
 
 `conversation.input.model` 的插件代理只在界面上显示了 CLI Worker 会话或插件打开的 DSH 子 Agent 会话时登记，全部离开后撤销（issue #23，OpenSpec `v0.9.8-issue-fixes-leeyl`）。权限与规划座位的代理仍常驻，由它们识别会话并持有引用计数。主题 `dsh-claude-style` 以该座位首项 `priority !== 0` 判断是否被接管，且直接改 DOM；因此普通会话不能登记，Worker 会话必须登记。座位登记对整个窗口生效：主对话与 Worker 面板同时显示时，主对话的模型选择器暂时为宿主原生样式。
+
+## 2026-12-23 随包原生界面升级到 Harness 0.3.0-rc.5
+
+当前开发 SDK、默认 vendor 目标和随包的 `ui-session`、`ui-conversation`、`ui-subagent`、`ui-chat` 均对齐 0.3.0-rc.5。四包基于官方 tag `dsh-v0.3.0-rc.5`（`42235f1263a2e7bd2e07617d27f498dcbb77a261`）和[源码补丁](../host-extensions/dsh-0.3.0-rc.5/source.patch)重建，补丁与 rc.2 逐字节相同。构建输入见[扩展说明](../host-extensions/dsh-0.3.0-rc.5/README.md)。
+
+rc.3 起 Harness 要求 Cordis 4.2.1 及配套包的新补丁版本，开发依赖随之升级；插件的 Cordis peer 范围仍为 `~4.2.0`。rc.3 还为内置 Chat 预设加了工具白名单，只允许网页搜索与抓取，因此 Chat 会话里没有 `cliworker_*` 工具；派遣 Worker 需使用标准模式。插件保留这一宿主限制，不绕过。
