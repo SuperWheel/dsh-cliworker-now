@@ -31,11 +31,11 @@
   - 官方 agy 1.6.3 在 Windows 测试机的四种槽位状态见 design.md。
   - 0.9.8 的 Host 源码在同一机器桌面会话运行（隔离 `USERPROFILE`、假统一凭据，用后删除）：无标记读旧登录；有标记且统一凭据缺失判未登录；有标记加统一凭据判已登录并绑定；无标记时忽略统一凭据。结果见 `windows/host-e2e-result.txt`。
   - 0.9.8 包装入 Windows Desktop 0.3.0-rc.2：1,457 个文件哈希一致；设置页 Antigravity（已装 1.5.9，旧槽位）仍为已登录，模型与强度可读；Worker 会话的模型控件在收起、展开后正常。
-  - 未验证：真实 Google 账号在 agy 1.6 统一登录下的 Desktop 显示与派遣，需要用户重新登录。
+  - Mac 真实统一登录下的识别、派遣、续聊、停止已在 `v0.9.8-dsh-030rc5-adapt-leeyl` 通过；Windows 真实统一登录未验证。
 - [x] 4.3 隔离 Web 同时启用 `dsh-claude-style` 0.23.5，核对普通会话与 Worker 会话的模型座位。
   - DSH 0.3.0-rc.2、主题 0.23.5、无头 Chromium。0.9.7 复现：普通会话主题按钮 0 个，关闭 Worker 面板后仍为 0。
   - 0.9.8：普通会话 1 个；Worker 全屏与停靠时显示 CLI 模型；收起右侧栏、关闭面板后恢复 1 个；控制台无错误。截图在 `theme-web/baseline/` 与 `theme-web/phase2/`。
-  - Worker 记录与模型目录为模拟数据；issue 报告者所用的 DSH 0.3.0-rc.4 未测。
+  - Worker 记录与模型目录为模拟数据；DSH 0.3.0-rc.5 已复跑通过；issue 报告者所用的 0.3.0-rc.4 未单独测。
 
 ## 5. 收尾 〔后端｜1h｜前置 4〕
 
