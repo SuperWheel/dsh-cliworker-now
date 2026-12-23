@@ -80,10 +80,18 @@ function fixture(permissionComponent?: ComponentType<any>, modelRegistration?: {
     ]),
   )
   const inject = () => ({ available: false, originalCallback: vi.fn() })
-  const originalReleases = names.map(name =>
-    core.register({ name, inject, locale: 'conversation',
-      ...(name === names[0] && modelRegistration ? { children: modelRegistration.children } : {}),
-    } as any, native[name] as any))
+  const originalReleases = names.map((name) =>
+    core.register(
+      {
+        name,
+        priority: 0,
+        inject,
+        locale: 'conversation',
+        ...(name === names[0] && modelRegistration ? { children: modelRegistration.children } : {}),
+      } as any,
+      native[name] as any,
+    ),
+  )
   const original = names.map((name) => core.entries(name)[0])
   const sessions = createSnapshotStore<any>({
     projectionsBySession: {
@@ -151,10 +159,18 @@ function fixture(permissionComponent?: ComponentType<any>, modelRegistration?: {
     exitPlanMode: vi.fn(),
     t: (key: string, values?: { name?: string }) => values?.name ?? key,
   })
+  function ModelSeat(values: ReturnType<typeof props>) {
+    const entry = useSyncExternalStore(
+      (notify) => core.subscribe(names[0], notify),
+      () => core.entriesOfSlot(names[0])[0],
+    )
+    return entry ? createElement(entry.component as any, values) : null
+  }
   const mount = async (name: (typeof names)[number], values = props()) => {
     let tree!: ReactTestRenderer
     await act(async () => {
-      tree = create(createElement(core.entriesOfSlot(name)[0]!.component as any, values))
+      const Component = name === names[0] ? ModelSeat : core.entriesOfSlot(name)[0]!.component
+      tree = create(createElement(Component as any, values))
       trees.push(tree)
     })
     return tree
@@ -190,13 +206,101 @@ function fixture(permissionComponent?: ComponentType<any>, modelRegistration?: {
   }
 }
 
+it('leaves the native model first for ordinary sessions and restores it after the last Worker leaves', async () => {
+  const f = fixture()
+  f.bindings.publish(binding, worker)
+  await f.mount(names[1], f.props('parent'))
+  await f.mount(names[2], f.props('parent'))
+  const model = () => f.core.entriesOfSlot(names[0])[0]!
+  expect(model().options.priority).toBe(0)
+  expect(model()).toBe(f.original[0])
+  expect(f.core.entries(names[0])).toHaveLength(1)
+  const guard = await f.mount(names[1])
+  expect(model().options.priority).toBe(-1)
+  expect(model()).not.toBe(f.original[0])
+  await f.mount(names[0])
+  await act(async () => guard.unmount())
+  expect(model()).toBe(f.original[0])
+  expect(f.core.entries(names[0])).toHaveLength(1)
+})
+
+it('shares one model shadow across two Workers and releases it on switching to an ordinary session', async () => {
+  const f = fixture()
+  f.bindings.publish(binding, worker)
+  f.bindings.publish({ ...binding, sessionId: 'second' })
+  const first = await f.mount(names[1])
+  const shadow = f.core.entriesOfSlot(names[0])[0]!
+  const second = await f.mount(names[2], f.props('second'))
+  expect(f.core.entries(names[0])).toHaveLength(2)
+  await act(async () => first.unmount())
+  expect(f.core.entriesOfSlot(names[0])[0]).toBe(shadow)
+  const Plan = f.core.entriesOfSlot(names[2])[0]!.component as any
+  await act(async () => second.update(<Plan {...f.props('parent')} />))
+  expect(f.core.entriesOfSlot(names[0])[0]).toBe(f.original[0])
+})
+
+it('borrows the latest native model after idle replacement and releases it under StrictMode', async () => {
+  const f = fixture()
+  f.originalReleases[0]!()
+  const children = { 'conversation.input.model.label': { kind: 'single', scope: 'session' } }
+  releases.push(f.core.register({ name: names[0], priority: 5, children } as any, () => null))
+  const label = 'conversation.input.model.label'
+  releases.push(f.core.register({ name: label } as any, () => null))
+  const labelEntry = f.core.entriesOfSlot(label)[0]
+  await act(async () => {})
+  const native = f.core.entriesOfSlot(names[0])[0]!
+  expect(native.options.priority).toBe(5)
+  f.bindings.publish(binding)
+  const Permission = f.core.entriesOfSlot(names[1])[0]!.component as any
+  let tree!: ReactTestRenderer
+  await act(async () => {
+    tree = create(
+      <React.StrictMode>
+        <Permission {...f.props()} />
+      </React.StrictMode>,
+    )
+    trees.push(tree)
+  })
+  const shadow = f.core.entriesOfSlot(names[0])[0]!
+  expect(shadow.options.priority).toBe(4)
+  expect(shadow.children).toBe(children)
+  expect(f.core.entries(names[0])).toHaveLength(2)
+  await act(async () => f.bindings.clear())
+  expect(f.core.entriesOfSlot(names[0])[0]).toBe(native)
+  expect(shadow.children).toBeUndefined()
+  expect(native.children).toBe(children)
+  expect(f.core.entriesOfSlot(label)[0]).toBe(labelEntry)
+})
+
+it('stays released when a synchronous model mutation listener disables guards during commit', async () => {
+  const f = fixture()
+  const disabled = vi.fn(f.release)
+  releases.push(
+    f.core.onMutate((name) => {
+      if (name === names[0] && f.core.entries(name).length === 2) disabled()
+    }),
+  )
+  f.bindings.publish(binding)
+  const guard = await f.mount(names[1])
+  expect(disabled).toHaveBeenCalledOnce()
+  expect(f.core.entries(names[0])).toEqual([f.original[0]])
+  await act(async () => f.bindings.clear())
+  await act(async () => f.bindings.publish(binding))
+  await act(async () => guard.unmount())
+  expect(disabled).toHaveBeenCalledOnce()
+  expect(f.core.entries(names[0])).toEqual([f.original[0]])
+})
+
 it('uses the actual native model leaf for a cold child binding and keeps ordinary main controls untouched', async () => {
   const f = fixture()
   const parentProps = { ...f.props('parent'), available: true }
   const parent = await f.mount(names[0], parentProps)
+  await f.mount(names[1])
   const child = await f.mount(names[0])
   expect(child.toJSON()).toBeNull()
+  expect(f.core.entriesOfSlot(names[0])[0]).toBe(f.original[0])
   await act(async () => f.bindings.publish(binding, worker))
+  expect(f.core.entriesOfSlot(names[0])[0]!.options.priority).toBe(-1)
   expect(child.root.findByProps({ 'data-native': names[0] }).props.disabled).toBe(false)
   const childProps = f.native[names[0]]!.mock.calls.filter(([props]) => props.sessionId === 'child').at(
     -1,
@@ -219,7 +323,7 @@ it('uses the actual native model leaf for a cold child binding and keeps ordinar
   expect(unchanged.useProjection).toBe(parentProps.useProjection)
   expect(f.api.cliworker.catalogForWorker).toHaveBeenCalledTimes(1)
   expect(f.api.cliworker.configureWorker).not.toHaveBeenCalled()
-  f.release()
+  await act(async () => f.release())
   for (const [index, name] of names.entries()) {
     expect(f.core.entriesOfSlot(name)).toEqual([f.original[index]])
     expect(f.core.entriesOfSlot(name)[0]!.children).toBeUndefined()
@@ -392,6 +496,7 @@ it('preserves native inbox ownership and locks CLI settings while a native queue
   const f = fixture()
   f.bindings.publish(binding, worker)
   f.inbox['next-step'].push({ rpcId: 'native-exact-rpc' })
+  await f.mount(names[1])
   const tree = await f.mount(names[0])
   expect(tree.root.findByProps({ 'data-native': names[0] }).props.disabled).toBe(true)
   const props = f.native[names[0]]!.mock.calls.at(-1)![0]
@@ -642,9 +747,7 @@ it('preserves the official model label seat, child CLI directory and empty paren
   const labelRelease = f.core.register({ name: label } as any, renderLabel as any)
   releases.push(labelRelease)
   const labelEntry = f.core.entries(label)[0]
-  const shadow = f.core.entriesOfSlot(names[0])[0]!
-  expect(shadow).not.toBe(f.original[0])
-  expect(shadow.children).toBe(f.original[0]!.children)
+  await f.mount(names[2])
   const renderSlot = vi.fn((name: string, owner: any) => {
     expect(name).toBe(label)
     return createElement(f.core.entriesOfSlot(name)[0]!.component as any, owner)
@@ -658,6 +761,9 @@ it('preserves the official model label seat, child CLI directory and empty paren
   const child = await f.mount(names[0], { ...f.props(), directory: emptyParent, renderSlot } as any)
   expect(child.toJSON()).toBeNull()
   await act(async () => f.bindings.publish(binding, worker))
+  const shadow = f.core.entriesOfSlot(names[0])[0]!
+  expect(shadow).not.toBe(f.original[0])
+  expect(shadow.children).toBe(f.original[0]!.children)
   expect(child.root.findByType('button').props.disabled).toBe(false)
   expect(child.root.findByProps({ 'data-native-model-label': true }).children).toEqual(['gpt-5.4'])
   const childProps = f.native[names[0]]!.mock.calls.filter(([props]) => props.sessionId === 'child').at(-1)![0]
@@ -666,7 +772,7 @@ it('preserves the official model label seat, child CLI directory and empty paren
   expect(childProps.directory.getSnapshot().current.model).toBe('gpt-5.4')
   expect(f.api.cliworker.catalogForWorker).toHaveBeenCalledTimes(1)
   expect(parent.root.findByType('button').props.title).toBe('请选择模型')
-  f.release()
+  await act(async () => f.release())
   expect(f.core.entriesOfSlot(names[0])).toEqual([f.original[0]])
   expect(f.core.entries(label)).toEqual([labelEntry])
   expect(f.original[0]!.children).toBeDefined()
@@ -680,6 +786,8 @@ it('shares guard leases and releases borrowed child metadata without removing na
   const label = 'conversation.input.model.label'
   const releaseLabel = f.core.register({ name: label } as any, () => <span>label plugin</span>)
   releases.push(releaseLabel)
+  f.bindings.publish(binding)
+  await f.mount(names[1])
   const first = f.core.entriesOfSlot(names[0])[0]!
   const secondLease = installHarnessControlGuards({ slots: f.core } as any, f.bindings, f.api)
   releases.push(secondLease)
@@ -695,10 +803,30 @@ it('shares guard leases and releases borrowed child metadata without removing na
   expect(f.original[0]!.children).toBe(registration.children)
 })
 
+it('preserves native labels when the scope disposes the model registration before guard cleanup', async () => {
+  const f = fixture(undefined, officialModelSeat())
+  const label = 'conversation.input.model.label'
+  releases.push(f.core.register({ name: label } as any, () => null))
+  const nativeLabel = f.core.entriesOfSlot(label)[0]!
+  const register = vi.spyOn(f.core, 'register')
+  f.bindings.publish(binding)
+  await f.mount(names[1])
+  const shadow = f.core.entriesOfSlot(names[0])[0]!
+  expect(shadow.children).toBe(f.original[0]!.children)
+  expect(register).toHaveBeenCalledOnce()
+  register.mock.results[0]!.value()
+  f.release()
+  expect(shadow).not.toHaveProperty('children')
+  expect(f.core.entriesOfSlot(label)[0]).toBe(nativeLabel)
+  expect(f.core.entriesOfSlot(names[0])[0]).toBe(f.original[0])
+})
+
 it('drops the shadow when its native seat unloads and follows a fresh seat without stale label authority', async () => {
   const registration = officialModelSeat()
   const f = fixture(undefined, registration)
   const label = 'conversation.input.model.label'
+  f.bindings.publish(binding)
+  await f.mount(names[1])
   const oldShadow = f.core.entriesOfSlot(names[0])[0]!
   const releaseLabel = f.core.register({ name: label } as any, () => null)
   releases.push(releaseLabel)
@@ -713,6 +841,7 @@ it('drops the shadow when its native seat unloads and follows a fresh seat witho
   releases.push(restoreNative)
   await act(async () => {})
   const newShadow = f.core.entriesOfSlot(names[0])[0]!
+  expect(newShadow.options.priority).toBe(-1)
   expect(newShadow).not.toBe(oldShadow)
   expect(newShadow.children).toBe(freshChildren)
   const reattachLabel = f.core.register({ name: label } as any, () => <span>fresh label</span>)

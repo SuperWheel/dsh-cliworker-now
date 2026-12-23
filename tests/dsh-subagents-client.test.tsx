@@ -1,4 +1,4 @@
-import { createElement, useContext } from 'react'
+import { createElement, useContext, useSyncExternalStore } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots'
@@ -203,36 +203,43 @@ it('uses the shared native slot and hides model/permission/plan only in the DSH 
   )
   for (const name of names)
     core.register(
-      { name } as any,
-      ((props: any) => <button data-native={name} onClick={props.stop} />) as any,
+      { name, priority: 0 } as any,
+      ((props: any) => (
+        <button data-native={name} data-session={props.sessionId} onClick={props.stop} />
+      )) as any,
     )
+  const model = core.entriesOfSlot(names[1])[0]
   cleanup.push(installHarnessControlGuards({ slots: core } as any, bindings))
   cleanup.push(installHarnessNativeCommandMenu({ slots: core } as any, bindings))
-  const seats = names.map(
-    (name) =>
-      core.entries(name).toSorted((a, b) => (a.options.priority ?? 0) - (b.options.priority ?? 0))[0]
-        .component,
-  )
+  function Seat({ name, sessionId }: { name: (typeof names)[number]; sessionId: string }) {
+    const entry = useSyncExternalStore(
+      (notify) => core.subscribe(name, notify),
+      () => core.entriesOfSlot(name)[0]!,
+    )
+    return createElement(entry.component as any, { sessionId })
+  }
   const stopDshSubagent = vi.fn(async () => ({ ok: true, value: '{"stopped":true}' }))
   let tree!: ReactTestRenderer
   await act(async () => {
     tree = create(
       <DshConversationContext.Provider value={{ child, api: { cliworker: { stopDshSubagent } } as any }}>
-        {seats.map((Component, index) =>
-          createElement(Component as any, { key: index, sessionId: 'native' }),
-        )}
-        {seats
-          .slice(1)
-          .map((Component, index) =>
-            createElement(Component as any, { key: `other-${index}`, sessionId: 'ordinary' }),
-          )}
+        {names.map((name) => (
+          <Seat key={name} name={name} sessionId="native" />
+        ))}
+        {names.slice(1).map((name) => (
+          <Seat key={`other-${name}`} name={name} sessionId="ordinary" />
+        ))}
       </DshConversationContext.Provider>,
     )
   })
   trees.push(tree)
+  expect(core.entriesOfSlot(names[1])[0]!.options.priority).toBe(-1)
+  expect(tree.root.findByProps({ 'data-native': names[1] }).props['data-session']).toBe('ordinary')
   expect(tree.root.findAllByType('button')).toHaveLength(4) // 1 DSH bar + 3 unaffected ordinary controls.
   await act(async () => tree.root.findByProps({ 'data-native': 'conversation.composer.bar' }).props.onClick())
   expect(stopDshSubagent).toHaveBeenCalledOnce()
+  await act(async () => tree.unmount())
+  expect(core.entriesOfSlot(names[1])[0]).toBe(model)
 })
 it('polls only while enabled and document-visible, aborts reads, clears timers and ignores stale session results', async () => {
   vi.useFakeTimers()

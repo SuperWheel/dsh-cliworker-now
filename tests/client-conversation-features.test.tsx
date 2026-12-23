@@ -703,7 +703,8 @@ describe('模拟：原生分支入口改道', () => {
 
 it('模拟：不支持规划的 CLI 子会话不显示规划按钮，普通会话保留原生 PlanChip，不读取/保存权限', async () => {
   const core = new SlotCore()
-  const names = ['conversation.input.permission', 'conversation.input.plan']
+  const model = 'conversation.input.model'
+  const names = ['conversation.input.permission', 'conversation.input.plan', model]
   core.register(
     {
       name: 'root',
@@ -717,6 +718,7 @@ it('模拟：不支持规划的 CLI 子会话不显示规划按钮，普通会�
     </button>
   )
   names.forEach((name) => core.register({ name } as any, Native))
+  const original = core.entriesOfSlot(model)[0]
   const bindings = registry({
     ...binding,
     capabilities: { ...binding.capabilities, plan: false },
@@ -733,12 +735,15 @@ it('模拟：不支持规划的 CLI 子会话不显示规划按钮，普通会�
     })
     // The seat stays empty; the "+" menu row still carries the reason.
     expect(tree.toJSON()).toBeNull()
+    expect(core.entriesOfSlot(model)[0]!.options.priority).toBe(-1)
     let other!: ReactTestRenderer
     await act(async () => {
       other = create(createElement(entry.component as any, { sessionId: 'unbound' }))
       trees.push(other)
     })
     expect(other.root.findByType('button').props.disabled).toBeFalsy()
+    await act(async () => tree.unmount())
+    expect(core.entriesOfSlot(model)[0]).toBe(original)
   }
   expect(api.cliworker.permissionForWorker).not.toHaveBeenCalled()
   expect(api.cliworker.configureWorkerPermission).not.toHaveBeenCalled()

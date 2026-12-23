@@ -138,6 +138,23 @@ it('模拟：Client 加载时注册页头名称源，卸载时释放', async () 
   expect(f.ctx.slots.provideRoot.mock.results[0].value).toHaveBeenCalledOnce()
 })
 
+it('keeps only permission and plan guards installed without a mounted Worker', async () => {
+  const f = fixture()
+  const model = 'conversation.input.model'
+  const guards = ['conversation.input.permission', 'conversation.input.plan']
+  for (const name of [model, ...guards]) f.core.register({ name, priority: 0 } as any, () => null)
+  const native = f.core.entriesOfSlot(model)[0]
+  await f.start()
+  try {
+    expect(f.core.entriesOfSlot(model)[0]).toBe(native)
+    expect(f.core.entries(model)).toHaveLength(1)
+    for (const name of guards) expect(f.core.entriesOfSlot(name)[0]!.options.priority).toBe(-1)
+  } finally {
+    await f.dispose()
+  }
+  for (const name of [model, ...guards]) expect(f.core.entries(name)).toHaveLength(1)
+})
+
 it('registers and releases native commands only when their optional services are available', async () => {
   const f = fixture()
   const unregisterAttachments = vi.fn()

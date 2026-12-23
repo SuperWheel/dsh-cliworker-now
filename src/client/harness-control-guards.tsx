@@ -284,18 +284,22 @@ export function installHarnessControlGuards(
 }
 
 function registerHarnessControlGuards(
-  ctx: Pick<Context, 'slots'>,
+  { slots }: Pick<Context, 'slots'>,
   bindings: HarnessBindingRegistry,
   api?: API,
 ): () => void {
   const releases: (() => void)[] = []
+  const modelHolders = new Set<symbol>()
+  let syncModel: () => void
+  let released = false
   for (const name of Object.keys(seats) as (keyof typeof seats)[]) {
+    const { feature, label } = seats[name]
     let original: StoredEntry | undefined, own: StoredEntry | undefined, dispose: (() => void) | undefined
     let updating = false
     const sync = () => {
-      if (updating) return
-      const next = ctx.slots
-        .entries(name)
+      if (released || updating) return
+      const entries = feature === 'model' && !modelHolders.size ? [] : slots.entries(name)
+      const next = entries
         .filter((entry) => entry !== own)
         .sort((left, right) => (left.options.priority ?? 0) - (right.options.priority ?? 0))[0]
       if (next === original) return
@@ -304,13 +308,23 @@ function registerHarnessControlGuards(
       dispose = undefined
       own = undefined
       original = next
-      if (next) {
+      if (next && !released) {
         const Native = next.component as NativeControl
-        const { feature, label } = seats[name]
         function BoundControl(props: ControlProps) {
           useT()
           const dsh = useDshConversation(props.sessionId)
           const binding = useHarnessSessionBinding(bindings, props.sessionId)
+          // Only the permanent guards may hold the window-wide model seat.
+          const needsModel = feature !== 'model' && !!(binding || dsh)
+          useLayoutEffect(() => {
+            if (!needsModel || released) return
+            const holder = Symbol()
+            modelHolders.add(holder)
+            if (modelHolders.size === 1) syncModel()
+            return () => {
+              if (modelHolders.delete(holder) && !modelHolders.size) syncModel()
+            }
+          }, [needsModel])
           if (dsh) return null
           if (!binding) return createElement(Native, props)
           const unavailable =
@@ -353,7 +367,7 @@ function registerHarnessControlGuards(
             </HarnessReasonTooltip>
           )
         }
-        const unregister = ctx.slots.register(
+        const unregister = slots.register(
           {
             name,
             priority: (next.options.priority ?? 0) - 1,
@@ -364,22 +378,30 @@ function registerHarnessControlGuards(
           } as never,
           BoundControl as never,
         )
-        const shadow = ctx.slots.entries(name).find((entry) => entry.component === BoundControl)
-        // The original remains the sole child-slot declarant. Re-registering
-        // its children would conflict; this delegating shadow needs the same
-        // render kit without taking ownership of those declarations.
-        if (shadow && next.children) shadow.children = next.children
+        // A synchronous slot mutation listener can disable us inside register().
+        if (released) {
+          unregister()
+          return
+        }
+        const shadow = slots.entries(name).find((entry) => entry.component === BoundControl)
+        // Cordis may unregister first. SlotCore reads children after removing
+        // the entry, so lend the native declarations only while it is live.
+        if (shadow && next.children)
+          Object.defineProperty(shadow, 'children', {
+            configurable: true,
+            enumerable: true,
+            get: () => (slots.entries(name).includes(shadow) ? next.children : undefined),
+          })
         own = shadow
         dispose = () => {
-          // SlotCore releases an entry's children on disposal. Drop only our
-          // borrowed render metadata so native label entries remain live.
-          if (shadow && shadow.children === next.children) delete shadow.children
+          if (shadow && next.children) delete shadow.children
           unregister()
         }
       }
       updating = false
     }
-    releases.push(ctx.slots.subscribe(name, sync))
+    if (feature === 'model') syncModel = sync
+    releases.push(slots.subscribe(name, sync))
     sync()
     releases.push(() => {
       updating = true
@@ -387,6 +409,9 @@ function registerHarnessControlGuards(
     })
   }
   return () => {
+    if (released) return
+    released = true
+    modelHolders.clear()
     for (const release of releases.reverse()) release()
   }
 }
