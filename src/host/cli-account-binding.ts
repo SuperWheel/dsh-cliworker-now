@@ -19,7 +19,7 @@ import { CLI_LABELS, type CliId } from '../shared/types.ts'
 import { captureCatalogMetadata, resolveCliExecutable } from './adapters.ts'
 import { readCodexKeyringAuth } from './codex-auth-store.ts'
 import { OsCredentialStoreError } from './os-credential-store.ts'
-import { accountEmail, readLinuxAgyTokenFile } from './account-identity.ts'
+import { accountEmail, AgyLoginMarkerError, readLinuxAgyTokenFile } from './account-identity.ts'
 import { assertAgyNativeAccountRoute } from './agy-models.ts'
 import { readWindowsAgyAccount } from './agy-windows-account.ts'
 import { readMacAgyLogin } from './agy-macos-account.ts'
@@ -547,7 +547,7 @@ async function material(
   if (cli === 'antigravity') {
     await assertAgyNativeAccountRoute(signal, home)
     if (process.platform === 'win32') {
-      const account = await readWindowsAgyAccount(backend, config, signal)
+      const account = await readWindowsAgyAccount(backend, config, signal, home)
       if (account.identity.state === 'unconfigured') throw new CliAccountBindingError(cli, AGY_SIGNED_OUT)
       // AGY 1.4.x credentials may carry only id_token_email; bind that local email instead.
       const principal =
@@ -880,7 +880,8 @@ export async function readCliAccountBinding(
       throw error
     if (isWorkBuddyCli(cli)) throw error
     // Keep the binding contract (CLI_OWN_ACCOUNT_REQUIRED) with the actionable reason.
-    if (error instanceof HermesAccountSourceError) throw new CliAccountBindingError(cli, error.message)
+    if (error instanceof HermesAccountSourceError || error instanceof AgyLoginMarkerError)
+      throw new CliAccountBindingError(cli, error.message)
     throw new CliAccountBindingError(cli)
   }
 }

@@ -7,8 +7,9 @@ import { captureCatalogMetadata } from './adapters.ts'
 import {
   accountEmail,
   agyIdentityFromCredential,
+  AgyLoginMarkerError,
+  agyLoginSlots,
   localAccountIdentity,
-  readAgyTokenFile,
   type AccountIdentity,
   type AccountIdentitySource,
 } from './account-identity.ts'
@@ -21,6 +22,7 @@ interface AccountSnapshotScope {
   config: RuntimeConfig
   signal: AbortSignal
   active: boolean
+  home?: string
   reading?: Promise<WindowsAgyAccount>
 }
 const accountSnapshots = new AsyncLocalStorage<AccountSnapshotScope>()
@@ -92,12 +94,20 @@ export async function readWindowsAgyAccount(
   backend: ProcessBackend,
   config: RuntimeConfig,
   signal: AbortSignal,
+  home = homedir(),
 ): Promise<WindowsAgyAccount> {
   signal.throwIfAborted()
   const scope = accountSnapshots.getStore()
-  if (!scope?.active || scope.backend !== backend || scope.config !== config || scope.signal !== signal)
-    return readNativeWindowsAgyAccount(backend, config, signal)
-  const reading = (scope.reading ??= readNativeWindowsAgyAccount(backend, config, signal))
+  if (
+    !scope?.active ||
+    scope.backend !== backend ||
+    scope.config !== config ||
+    scope.signal !== signal ||
+    (scope.reading && scope.home !== home)
+  )
+    return readNativeWindowsAgyAccount(backend, config, signal, home)
+  scope.home = home
+  const reading = (scope.reading ??= readNativeWindowsAgyAccount(backend, config, signal, home))
   try {
     const account = await reading
     signal.throwIfAborted()
@@ -113,8 +123,9 @@ async function readNativeWindowsAgyAccount(
   backend: ProcessBackend,
   config: RuntimeConfig,
   signal: AbortSignal,
+  home: string,
 ): Promise<WindowsAgyAccount> {
-  signal.throwIfAborted()
+  const slots = await agyLoginSlots(signal, home)
   const raw = await captureCatalogMetadata(
     backend,
     config,
@@ -128,8 +139,10 @@ async function readNativeWindowsAgyAccount(
       'Bypass',
       '-File',
       fileURLToPath(new URL('./windows-agy-account.ps1', import.meta.url)),
+      '-Slot',
+      slots.credential,
     ],
-    homedir(),
+    home,
     signal,
     undefined,
     [0, 1],
@@ -140,7 +153,7 @@ async function readNativeWindowsAgyAccount(
   if (state !== 'unconfigured' && state !== 'unavailable') return keyring
   // agy 1.5.x keeps the login in its token file once the Credential Manager timed
   // out or failed a write, and then removes the Credential Manager item.
-  return windowsAgyAccountFromFile(keyring, signal)
+  return windowsAgyAccountFromFile(keyring, signal, home, slots)
 }
 
 /** The file holds the same JSON as the Credential Manager item. */
@@ -179,12 +192,14 @@ export async function windowsAgyAccountFromFile(
   keyring: WindowsAgyAccount,
   signal: AbortSignal,
   home = homedir(),
+  slots?: Awaited<ReturnType<typeof agyLoginSlots>>,
 ): Promise<WindowsAgyAccount> {
   let file: Record<string, unknown> | undefined
   try {
-    file = await readAgyTokenFile(signal, home)
-  } catch {
+    file = await (slots ?? (await agyLoginSlots(signal, home))).readFile('keyring')
+  } catch (error) {
     signal.throwIfAborted()
+    if (error instanceof AgyLoginMarkerError) throw error
     // A broken file is reported as such only when the Credential Manager had nothing either.
     return keyring.identity.state === 'unconfigured'
       ? { identity: { state: 'unavailable', verification: 'local', summary: '登录状态读取失败，请重试' } }
@@ -197,10 +212,18 @@ export function nativeAgyAccountIdentity(
   backend: ProcessBackend,
   config: RuntimeConfig,
   platform: NodeJS.Platform = process.platform,
+  home?: string,
 ): AccountIdentitySource {
-  // macOS keeps the login in the keychain; only Linux still reads the token file.
-  if (platform === 'darwin') return macAgyAccountIdentity(backend, config)
-  if (platform !== 'win32') return localAccountIdentity()
-  return async (cli, signal) =>
-    cli === 'antigravity' ? (await readWindowsAgyAccount(backend, config, signal)).identity : undefined
+  if (platform === 'darwin') return macAgyAccountIdentity(backend, config, home)
+  if (platform !== 'win32') return localAccountIdentity({ home })
+  return async (cli, signal) => {
+    if (cli !== 'antigravity') return undefined
+    try {
+      return (await readWindowsAgyAccount(backend, config, signal, home)).identity
+    } catch (error) {
+      signal.throwIfAborted()
+      if (!(error instanceof AgyLoginMarkerError)) throw error
+      return { state: 'unavailable', verification: 'local', summary: error.message }
+    }
+  }
 }

@@ -1,4 +1,5 @@
 # Read only Antigravity's own native Windows credential. Never emit its blob.
+param([ValidateSet('legacy', 'unified')][string]$Slot = 'legacy')
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 try {
@@ -20,9 +21,10 @@ public static class CwnAgyCredential {
   [DllImport("advapi32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
   static extern bool CredRead(string target, uint type, uint flags, out IntPtr value);
   [DllImport("advapi32.dll")] static extern void CredFree(IntPtr value);
-  public static string Read() {
+  public static string Read(bool unified) {
     IntPtr value;
-    if (!CredRead("gemini:antigravity", 1, 0, out value)) {
+    string target = unified ? "gemini:antigravity-unified" : "gemini:antigravity";
+    if (!CredRead(target, 1, 0, out value)) {
       if (Marshal.GetLastWin32Error() == 1168) return null;
       throw new Exception("Credential store unavailable");
     }
@@ -42,7 +44,7 @@ public static class CwnAgyCredential {
   }
 }
 '@
-  $raw = [CwnAgyCredential]::Read()
+  $raw = [CwnAgyCredential]::Read($Slot -eq 'unified')
   if ($null -eq $raw) { @{ state = 'unconfigured' } | ConvertTo-Json -Compress; exit 0 }
   $account = $raw | ConvertFrom-Json
   $raw = $null

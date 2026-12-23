@@ -1,4 +1,4 @@
-import { lstat, open } from 'node:fs/promises'
+import { lstat, open, stat } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -73,17 +73,53 @@ export const agyTokenFile = (home = homedir()) => join(home, '.gemini', 'jetski-
  * agy's CLI file store (`auth.cliFileTokenStorage`, path from `auth.CLITokenFilePath` in agy 1.5.10).
  * GitHub issue #13 (2026-11-17, Linux) reports the login there; macOS/Windows keep their keyring order unchanged.
  */
-export const agyCliTokenFile = (home = homedir()) => join(home, '.gemini', 'antigravity-cli', 'antigravity-oauth-token')
+export const agyCliTokenFile = (home = homedir()) =>
+  join(home, '.gemini', 'antigravity-cli', 'antigravity-oauth-token')
 
-/**
- * Linux login: the CLI file store first, then the legacy file for older agy releases.
- * The legacy file is consulted only when the CLI file does not exist, so a newer login is never shadowed.
- */
+export class AgyLoginMarkerError extends Error {
+  constructor() {
+    super('登录状态读取失败，请重试')
+  }
+}
+
+async function hasAgyMarker(path: string): Promise<boolean> {
+  try {
+    await stat(path)
+    return true
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
+    throw new AgyLoginMarkerError()
+  }
+}
+
+/** Only check the CLI marker if the native store permits a file read. */
+export async function agyLoginSlots(signal: AbortSignal, home: string) {
+  signal.throwIfAborted()
+  const value = process.env.AGY_UNIFIED_LOGIN?.trim().toLowerCase()
+  const enabled = !value || ['1', 'true', 'on'].includes(value)
+  const unified = enabled && (await hasAgyMarker(join(home, '.gemini', 'antigravity-unified-session')))
+  signal.throwIfAborted()
+  return {
+    credential: unified ? 'unified' : 'legacy',
+    async readFile(source: 'linux' | 'keyring') {
+      const cli = agyCliTokenFile(home)
+      if (unified || (enabled && (await hasAgyMarker(cli + '-unified-session'))))
+        return readAgyTokenFile(signal, home, cli + '-unified')
+      if (source === 'linux') {
+        const current = await readAgyTokenFile(signal, home, cli)
+        if (current) return current
+      }
+      return readAgyTokenFile(signal, home)
+    },
+  } as const
+}
+
+/** Legacy slot: the older file is read only when the CLI file does not exist, so a newer login is never shadowed. */
 export async function readLinuxAgyTokenFile(
   signal: AbortSignal,
   home = homedir(),
 ): Promise<Record<string, unknown> | undefined> {
-  return (await readAgyTokenFile(signal, home, agyCliTokenFile(home))) ?? readAgyTokenFile(signal, home)
+  return (await agyLoginSlots(signal, home)).readFile('linux')
 }
 
 /**

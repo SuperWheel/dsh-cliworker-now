@@ -27,6 +27,7 @@ beforeEach(() => {
   roots.push(os.home)
 })
 afterEach(async () => {
+  vi.unstubAllEnvs()
   vi.restoreAllMocks()
   capture.mockReset()
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true })
@@ -93,9 +94,24 @@ it('reads only the fixed native helper on every request and clears logout immedi
   const argv = capture.mock.calls[0]![2]
   // Process-local Bypass: the default Restricted policy would refuse the unsigned helper.
   expect(argv.slice(1, 7)).toEqual(['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File'])
-  expect(argv).toHaveLength(8)
+  expect(argv.slice(8)).toEqual(['-Slot', 'legacy'])
   expect(argv[7]).toMatch(/windows-agy-account\.ps1$/)
   expect(argv.join(' ')).not.toMatch(/cmd\.exe|CredEnumerate|token/)
+})
+it('isolates injected homes within a single Windows snapshot', async () => {
+  const other = await mkdtemp(join(tmpdir(), 'cwn-agy-win-other-'))
+  roots.push(other)
+  await mkdir(join(other, '.gemini'))
+  await writeFile(join(other, '.gemini/antigravity-unified-session'), '')
+  vi.stubEnv('AGY_UNIFIED_LOGIN', undefined)
+  capture.mockResolvedValue('{"state":"unconfigured"}')
+  const current = signal()
+  await withWindowsAgyAccountSnapshot(backend, DEFAULT_CONFIG, current, async () => {
+    await readWindowsAgyAccount(backend, DEFAULT_CONFIG, current)
+    await readWindowsAgyAccount(backend, DEFAULT_CONFIG, current, other)
+    await readWindowsAgyAccount(backend, DEFAULT_CONFIG, current)
+  })
+  expect(capture.mock.calls.map((args) => args[2].at(-1))).toEqual(['legacy', 'unified'])
 })
 it('discards a projection returned after cancellation', async () => {
   const c = new AbortController()

@@ -1,5 +1,10 @@
 import { homedir } from 'node:os'
-import { agyIdentityFromCredential, readAgyTokenFile, type AccountIdentitySource } from './account-identity.ts'
+import {
+  agyIdentityFromCredential,
+  AgyLoginMarkerError,
+  agyLoginSlots,
+  type AccountIdentitySource,
+} from './account-identity.ts'
 import { ProcessCleanupUnconfirmedError, type ProcessBackend, type RuntimeConfig } from './process.ts'
 import { captureMacGenericPassword } from './os-credential-store.ts'
 
@@ -47,12 +52,14 @@ export async function readMacAgyCredential(
   backend: ProcessBackend,
   config: RuntimeConfig,
   signal: AbortSignal,
+  home = homedir(),
+  slot?: 'legacy' | 'unified',
 ): Promise<Record<string, unknown> | undefined> {
-  signal.throwIfAborted()
+  const credential = slot ?? (await agyLoginSlots(signal, home)).credential
+  const account = credential === 'unified' ? 'antigravity-unified' : 'antigravity'
   let output: string
   try {
-    // Same argument array as MAC_AGY_KEYCHAIN_ARGUMENTS, built by the shared store reader.
-    output = await captureMacGenericPassword(backend, config, { service: 'gemini', account: 'antigravity' }, signal)
+    output = await captureMacGenericPassword(backend, config, { service: 'gemini', account }, signal)
   } catch (error) {
     signal.throwIfAborted()
     if (error instanceof ProcessCleanupUnconfirmedError) throw error
@@ -74,37 +81,41 @@ export async function readMacAgyLogin(
   signal: AbortSignal,
   home = homedir(),
 ): Promise<Record<string, unknown> | undefined> {
-  let failure: MacAgyKeychainError | undefined
+  const slots = await agyLoginSlots(signal, home)
+  let failure: MacAgyKeychainError
   try {
-    return await readMacAgyCredential(backend, config, signal)
+    return await readMacAgyCredential(backend, config, signal, home, slots.credential)
   } catch (error) {
     if (!(error instanceof MacAgyKeychainError)) throw error
     failure = error
   }
-  let file: Record<string, unknown> | undefined
   try {
-    file = await readAgyTokenFile(signal, home)
-  } catch {
+    const file = await slots.readFile('keyring')
+    if (file) return file
+  } catch (error) {
     signal.throwIfAborted()
-    throw failure ?? new MacAgyKeychainError()
+    if (error instanceof AgyLoginMarkerError) throw error
   }
-  if (file) return file
-  if (failure) throw failure
-  return undefined
+  throw failure
 }
 
-export function macAgyAccountIdentity(backend: ProcessBackend, config: RuntimeConfig): AccountIdentitySource {
+export function macAgyAccountIdentity(
+  backend: ProcessBackend,
+  config: RuntimeConfig,
+  home?: string,
+): AccountIdentitySource {
   return async (cli, signal) => {
     if (cli !== 'antigravity') return undefined
     try {
-      const credential = await readMacAgyLogin(backend, config, signal)
+      const credential = await readMacAgyLogin(backend, config, signal, home)
       return credential
         ? agyIdentityFromCredential(credential)
         : { state: 'unconfigured', verification: 'local', summary: '尚未登录 Antigravity' }
     } catch (error) {
       signal.throwIfAborted()
       if (error instanceof ProcessCleanupUnconfirmedError) throw error
-      return { state: 'unavailable', verification: 'local', summary: new MacAgyKeychainError().message }
+      const summary = error instanceof AgyLoginMarkerError ? error.message : new MacAgyKeychainError().message
+      return { state: 'unavailable', verification: 'local', summary }
     }
   }
 }
