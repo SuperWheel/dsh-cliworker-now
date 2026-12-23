@@ -39,4 +39,14 @@
 ## 5. 文档与收尾 〔后端｜1h｜前置 4〕
 
 - [x] 5.1 同步中英文 README、`doc/design.md` 与宿主扩展协议文档的当前适配版本。
-- [ ] 5.2 用户批准后合并 main、正式构建更新 Mac 链接、发布 Release 与 npm，并归档。
+- [x] 5.2 发布验收（用户 2026-12-23 批准合并并发布），候选提交 `3c75076e`，证据目录 `cliworker-now-test/test/2026-12-23-v0.9.8-release/`。
+  - Mac（Node 24）：正式构建、typecheck、lint（0 error / 332 warning）、`spec:check` 37/37、`git diff --check` 通过；全量 Vitest 379 文件通过、4 跳过，9,421 通过、18 跳过、0 失败。`format:check` 报 16 个文件，均为 main 上原本就未格式化的存量文件。
+  - Windows 远程 run `6f71b4d5`（Node 24.24.0）：冻结安装、解包、契约类型、typecheck、32 个 Windows CI 文件（1,060 通过、8 跳过、0 失败）、安装包 Host 加载通过。
+  - 正式构建与隔离构建 `lib` 1,194、`runtime-host` 257 个文件一致，仅 `lib/client.js(.map)` 打包器路径注释不同。
+  - 公开包 1,457 个文件，SHA-256 `08e43f58fe351435b9e0282cb76a5a325e92ab1541b12319ffdaa0b54477e229`，SHA-1 `2e83e846e3ebe8b812f4f38656d15dee5d05752f`；扫描未发现凭据、日志、私人路径、邮箱或内网地址。与 4.2 实测包相比只差 README 备用链接、打包器注释和公开清单字段。
+  - 官方 dsh 0.3.0-rc.5 全新隔离 profile 安装：退出 0，1,457 个文件逐字节一致，Web 宿主启动并正常退出。
+  - Mac Desktop：重启加载正式构建（`link:`），v0.9.8、6 个组件运行中，面板、会话、设置与 18 个 CLI 状态正常。Windows Desktop：原生安装器换装公开包，1,457/1,457 哈希一致，18 个 CLI 状态与上版验收相同，控制台无错误。
+- [x] 5.3 推送 main、GitHub CI、标签 `v0.9.8` 与 GitHub Release。
+  - Windows native runtime（run 51334796496）通过：31 文件，1,036 通过、8 跳过。
+  - Linux checks（run 51334796468）49 例失败，全部在 v0.9.7（run 49569390518，59 例）的失败名单内，没有新增。
+- [ ] 5.4 npm 发布与回读，更新 Release 正文的 npm 说明并归档。
