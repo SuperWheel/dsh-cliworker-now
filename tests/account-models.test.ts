@@ -275,6 +275,13 @@ describe('read-only account-supported metadata (all credentials and responses si
         sleep: async () => {},
       })).toMatchObject({ state: 'denied', denialReason, models: [] })
     })
+    it('stays transient when usage denies without a reason and the model list is unavailable', async () => {
+      expect(await probeAccountModels(oauth(), {
+        fetch: (async (url: unknown) =>
+          isUsage(url) ? reply({ rate_limit: { allowed: false, limit_reached: false } }) : reply({}, 503)) as typeof fetch,
+        sleep: async () => {},
+      })).toMatchObject({ state: 'unknown', reason: 'transient' })
+    })
     it('keeps the 2s retry window across the fallback path when attempts are not limited', async () => {
       vi.useFakeTimers()
       try {

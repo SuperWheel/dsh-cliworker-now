@@ -288,9 +288,12 @@ export async function probeAccountModels(input, options = {}) {
       }
       modelResponse = await pendingModels
       parent?.throwIfAborted()
-      // A denial usage has already given still holds when the model list cannot be read.
-      if (modelResponse.retryDelay !== undefined)
-        return usageDenial(answeredUsage) ?? { ...unknown(), reason: 'transient' }
+      // A quota or authentication denial usage has already given still holds when the
+      // model list cannot be read. One without a reason explains less than the failure.
+      if (modelResponse.retryDelay !== undefined) {
+        const denial = usageDenial(answeredUsage)
+        return denial?.denialReason ? denial : { ...unknown(), reason: 'transient' }
+      }
       if (modelResponse.status === 401 || modelResponse.status === 403) return denied('authentication')
       if (modelResponse.status >= 200 && modelResponse.status < 300) break
       if (![404, 405].includes(modelResponse.status)) return unknown()
