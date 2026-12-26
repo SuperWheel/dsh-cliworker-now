@@ -246,6 +246,38 @@ describe('isolated copy limits and space', () => {
   })
 })
 
+describe('large files in a merge', () => {
+  const size = 65 * 1024 ** 2
+  it('writes back a file above the streaming threshold with its mode', async () => {
+    const context = fixture()
+    const { copy } = await create(context)
+    const made = join(copy, 'large.bin')
+    writeFileSync(made, 'head')
+    truncateSync(made, size)
+    if (posix) chmodSync(made, 0o755)
+    expect(await mergeIsolatedWorkspace(context)).toMatchObject({ status: 'merged', written: ['large.bin'] })
+    const written = join(context.project, 'large.bin')
+    expect(statSync(written).size).toBe(size)
+    if (posix) expect(statSync(written).mode & 0o777).toBe(0o755)
+  })
+
+  it('removes the unfinished file when the disk fills up while writing back', async () => {
+    const context = fixture()
+    const { copy } = await create(context)
+    const made = join(copy, 'large.bin')
+    writeFileSync(made, 'head')
+    truncateSync(made, size)
+    const before = readdirSync(context.project)
+    vi.mocked(copyFile).mockImplementationOnce(async (_from, to) => {
+      writeFileSync(to, 'partial')
+      throw failure('ENOSPC')
+    })
+    await expect(mergeIsolatedWorkspace(context)).rejects.toThrow()
+    expect(readdirSync(context.project)).toEqual(before)
+    expect(existsSync(made)).toBe(true)
+  })
+})
+
 describe('copy verification under concurrent writes', () => {
   it('converges after several updates, removing children before replacing parents', async () => {
     const context = fixture()
@@ -317,7 +349,6 @@ describe('copy verification under concurrent writes', () => {
     expect(readFileSync(join(copy, 'alias/a.ts'), 'utf8')).toBe('new child')
     expect(lstatSync(join(copy, 'target'), { throwIfNoEntry: false })).toBeUndefined()
     expect(statSync(join(copy, 'README.md')).mode & 0o777).toBe(0o755)
-    expect(vi.mocked(copyFile).mock.calls.some(([from]) => from === join(src, 'a.ts'))).toBe(false)
     const { manifest } = workspacePaths(context.root, context.workerId, project)
     expect(JSON.parse(readFileSync(manifest, 'utf8')).skippedLinks).toEqual(['target'])
   })

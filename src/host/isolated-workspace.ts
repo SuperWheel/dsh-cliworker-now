@@ -307,8 +307,24 @@ async function checkDirectory(root: string, directory: string) {
   }
 }
 
+/** Runs a few items at once and settles only after all started work has stopped, so cleanup is safe. */
+async function eachConcurrently<T>(items: T[], work: (item: T) => Promise<void>) {
+  let next = 0
+  let failure: { error: unknown } | undefined
+  const worker = async () => {
+    while (!failure && next < items.length) {
+      try {
+        await work(items[next++]!)
+      } catch (error) {
+        failure ??= { error }
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: 8 }, worker))
+  if (failure) throw (failure as { error: unknown }).error
+}
+
 async function sourceFile(project: string, path: string, size: number) {
-  await checkDirectory(project, posix.dirname(path))
   const source = nativePath(project, path)
   const status = await lstat(source)
   if (!status.isFile() || status.size !== size) throw new IsolationSourceChanged()
@@ -342,6 +358,23 @@ async function checkSpace(directory: string, bytes: number) {
     )
 }
 
+const LARGE_FILE = 64 * 1024 ** 2
+/** Clones when the filesystem can; otherwise streams, so a stop does not wait for the whole file. */
+async function copyLarge(source: string, target: string, signal?: AbortSignal) {
+  try {
+    await copyFile(source, target, constants.COPYFILE_FICLONE_FORCE | constants.COPYFILE_EXCL)
+  } catch (error) {
+    if (diskFull(error) || sourceChanged(error)) throw error
+    signal?.throwIfAborted()
+    const file = await open(source, constants.O_RDONLY | constants.O_NOFOLLOW)
+    try {
+      await pipeline(file.createReadStream(), createWriteStream(target, { flags: 'wx' }), { signal })
+    } finally {
+      await file.close()
+    }
+  }
+}
+
 async function copyRegular(
   project: string,
   path: string,
@@ -350,24 +383,10 @@ async function copyRegular(
   signal?: AbortSignal,
 ) {
   const source = await sourceFile(project, path, entry.size)
-  if (entry.size <= 64 * 1024 ** 2)
+  if (entry.size <= LARGE_FILE)
     return copyFile(source, target, constants.COPYFILE_FICLONE | constants.COPYFILE_EXCL)
-  try {
-    await copyFile(source, target, constants.COPYFILE_FICLONE_FORCE | constants.COPYFILE_EXCL)
-  } catch (error) {
-    if (diskFull(error) || sourceChanged(error)) throw error
-    signal?.throwIfAborted()
-    const file = await open(
-      await sourceFile(project, path, entry.size),
-      constants.O_RDONLY | constants.O_NOFOLLOW,
-    )
-    try {
-      await pipeline(file.createReadStream(), createWriteStream(target, { flags: 'wx' }), { signal })
-    } finally {
-      await file.close()
-    }
-    if (!windows) await chmod(target, entry.mode)
-  }
+  await copyLarge(source, target, signal)
+  if (!windows) await chmod(target, entry.mode)
   const time = Number(entry.mtime) / 1e9
   await utimes(target, time, time)
 }
@@ -403,7 +422,6 @@ async function converge(input: CopyInput, paths: WorkspacePaths, limits: typeof 
       if (old.kind === 'dir' && next?.kind === 'dir') continue
       signal?.throwIfAborted()
       if (skipped.delete(path) || old.kind === 'special') continue
-      await checkDirectory(paths.copy, posix.dirname(path))
       const target = nativePath(paths.copy, path)
       if (old.kind === 'dir') await rmdir(target)
       else await rm(target, { force: true })
@@ -422,16 +440,22 @@ async function converge(input: CopyInput, paths: WorkspacePaths, limits: typeof 
       await checkSpace(paths.directory, bytes)
     }
     dirty.clear()
+    const pending: [string, Scanned][] = []
     for (const [path, entry] of scanned) {
       if (!changed.has(path) || entry.kind === 'special') continue
       signal?.throwIfAborted()
+      if (entry.kind !== 'dir') pending.push([path, entry])
+      else if (previous.get(path)?.kind !== 'dir') await mkdir(nativePath(paths.copy, path))
+    }
+    // Once per round is enough: a directory replaced later shows up in the next scan.
+    const parents = new Map<string, Promise<void>>()
+    await eachConcurrently(pending, async ([path, entry]) => {
+      signal?.throwIfAborted()
       const target = nativePath(paths.copy, path)
-      await checkDirectory(paths.copy, posix.dirname(path))
-      if (entry.kind === 'dir') {
-        if (previous.get(path)?.kind !== 'dir') await mkdir(target)
-        continue
-      }
+      const parent = posix.dirname(path)
       try {
+        if (!parents.has(parent)) parents.set(parent, checkDirectory(project, parent))
+        await parents.get(parent)
         if (entry.kind === 'file') await copyRegular(project, path, target, entry, signal)
         else if (insideTarget(path, entry.target!)) await symlink(entry.target!, target)
         else skipped.add(path)
@@ -440,7 +464,7 @@ async function converge(input: CopyInput, paths: WorkspacePaths, limits: typeof 
         else if (entry.kind === 'link' && !diskFull(error)) skipped.add(path)
         else throw error
       }
-    }
+    })
     previous = scanned
     consecutive = true
   }
@@ -476,38 +500,40 @@ export async function createIsolatedWorkspace(input: {
     const { scanned, skipped } = await converge(input, paths, limits)
     const entries: Record<string, Entry> = {}
     const skippedLinks: string[] = []
+    const files: string[] = []
     for (const [path, entry] of scanned) {
-      input.signal?.throwIfAborted()
       if (entry.kind === 'dir') entries[path] = { type: 'dir' }
+      else if (entry.kind === 'file') files.push(path)
       else if (entry.kind === 'link') {
         if (skipped.has(path)) skippedLinks.push(path)
         else entries[path] = { type: 'link', target: entry.target! }
-      } else if (entry.kind === 'file') {
-        const target = nativePath(paths.copy, path)
-        await checkDirectory(paths.copy, posix.dirname(path))
-        const status = await lstat(target, { bigint: true })
-        if (!status.isFile()) throw new IsolationSourceChanged()
-        const size = Number(status.size)
-        const { hash, text } = await digest(target, size, input.signal, limits.maxBaseBytes)
-        if (text) {
-          const base = nativePath(paths.base, path)
-          await mkdir(dirname(base), { recursive: true, mode: 0o700 })
-          await copyFile(target, base, constants.COPYFILE_FICLONE | constants.COPYFILE_EXCL)
-          if (!windows) await chmod(base, 0o600)
-        }
-        const mode = Number(status.mode) & 0o7777
-        entries[path] = {
-          type: 'file',
-          hash,
-          size,
-          mode,
-          exec: executable(mode),
-          base: text,
-          mtime: String(status.mtimeNs),
-          ctime: String(status.ctimeNs),
-        }
       }
     }
+    await eachConcurrently(files, async (path) => {
+      input.signal?.throwIfAborted()
+      const target = nativePath(paths.copy, path)
+      const status = await lstat(target, { bigint: true })
+      if (!status.isFile()) throw new IsolationSourceChanged()
+      const size = Number(status.size)
+      const { hash, text } = await digest(target, size, input.signal, limits.maxBaseBytes)
+      if (text) {
+        const base = nativePath(paths.base, path)
+        await mkdir(dirname(base), { recursive: true, mode: 0o700 })
+        await copyFile(target, base, constants.COPYFILE_FICLONE | constants.COPYFILE_EXCL)
+        if (!windows) await chmod(base, 0o600)
+      }
+      const mode = Number(status.mode) & 0o7777
+      entries[path] = {
+        type: 'file',
+        hash,
+        size,
+        mode,
+        exec: executable(mode),
+        base: text,
+        mtime: String(status.mtimeNs),
+        ctime: String(status.ctimeNs),
+      }
+    })
     input.signal?.throwIfAborted()
     await writeManifest(paths, {
       version: 1,
@@ -893,9 +919,17 @@ async function applyActions(project: string, actions: Action[], signal?: AbortSi
       await ensureParents(action.path)
       const target = nativePath(project, action.path)
       const temporary = join(dirname(target), `.${basename(target)}.cwn-merge-${randomUUID().slice(0, 8)}`)
-      const data = typeof action.source === 'string' ? await readFile(action.source) : action.source
-      await writeFile(temporary, data, { flag: 'wx', mode: 0o600 })
+      // Registered first, so a write that fails halfway is removed too.
       staged.push({ action, temporary })
+      const { source } = action
+      if (typeof source === 'string' && (await lstat(source)).size > LARGE_FILE) {
+        // readFile() cannot load files of 2 GiB and more.
+        await copyLarge(source, temporary, signal)
+        if (!windows) await chmod(temporary, 0o600)
+      } else {
+        const data = typeof source === 'string' ? await readFile(source) : source
+        await writeFile(temporary, data, { flag: 'wx', mode: 0o600 })
+      }
     }
   } catch (error) {
     await Promise.all(staged.map(({ temporary }) => rm(temporary, { force: true })))
