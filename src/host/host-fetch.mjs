@@ -1,5 +1,6 @@
 import { Agent, request } from 'node:https'
-import { Readable } from 'node:stream'
+import { pipeline, Readable } from 'node:stream'
+import { createGunzip } from 'node:zlib'
 
 /** @type {((target: string) => Promise<string | undefined>) | undefined} */
 let proxyFor
@@ -80,8 +81,16 @@ function proxiedFetch(target, init, proxy) {
         const headers = new Headers()
         for (const [name, value] of Object.entries(incoming.headers))
           for (const item of [value ?? []].flat()) headers.append(name, item)
+        let body = incoming
+        // As fetch does, decode what the caller asked for. Others receive the body as sent.
+        if (requestHeaders.has('accept-encoding') && headers.get('content-encoding')?.toLowerCase() === 'gzip' && !NULL_BODY.has(status)) {
+          body = createGunzip()
+          pipeline(incoming, body, () => undefined)
+          headers.delete('content-encoding')
+          headers.delete('content-length')
+        }
         resolve(
-          new Response(NULL_BODY.has(status) ? null : Readable.toWeb(incoming), {
+          new Response(NULL_BODY.has(status) ? null : Readable.toWeb(body), {
             status,
             statusText: incoming.statusMessage ?? '',
             headers,

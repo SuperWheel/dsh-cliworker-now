@@ -36,6 +36,10 @@ export function explainAuthenticationScope<T extends object[]>(models: T, reject
 
 export const emptyAccountCatalog = (label: string) => `${label} 当前账号暂无可用模型，请登录或刷新`
 
+/** The provider timed out or was busy, which says nothing about the account's models. */
+export const catalogUnconfirmed = (label: string) =>
+  `${label} 暂时无法确认当前账号的模型目录（服务商超时或繁忙），请稍后重试`
+
 /** An empty Pi/OMP route intersection only establishes auth failure if every credential was rejected. */
 export function explainPiOmpScope<T extends object[]>(
   models: T,
@@ -49,7 +53,7 @@ export function explainPiOmpScope<T extends object[]>(
   return withCatalogNotice(
     models,
     transientRoutes > 0
-      ? `${label} 暂时无法确认当前账号的模型目录（服务商超时或繁忙），请稍后重试`
+      ? catalogUnconfirmed(label)
       : emptyAccountCatalog(label),
   )
 }

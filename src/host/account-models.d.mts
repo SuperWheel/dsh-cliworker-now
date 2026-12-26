@@ -1,7 +1,7 @@
 export interface AccountModelScope {
   state: 'supported' | 'denied' | 'unknown'
   source: 'account-models' | 'configured-custom' | 'verified-route' | 'unknown'
-  /** Model-list transport failure, local request timeout, HTTP 429 or HTTP 5xx. */
+  /** Model-list or Codex usage transport failure, local request timeout, HTTP 429 or HTTP 5xx. */
   reason?: 'transient'
   /** Safe metadata classification; absent when the server did not establish a specific cause. */
   denialReason?: 'authentication' | 'quota'
@@ -31,6 +31,8 @@ export function probeAccountModels(
     signal?: AbortSignal
     fetch?: typeof fetch
     timeoutMs?: number
+    /** Limit for one request, so a stalled response leaves room for the retry. Default: the whole budget, 2s for a retry. */
+    attemptTimeoutMs?: number
     sleep?: (ms: number, signal?: AbortSignal) => Promise<void>
     /** Clock for the probe deadline; tests only. */
     now?: () => number
