@@ -169,13 +169,19 @@ export async function probeAccountModels(input, options = {}) {
   // metadata process the Host kills after 15s, so a retry may not extend it.
   const now = options.now ?? Date.now
   const deadline = now() + timeoutMs
-  let controller = new AbortController()
-  let timer = setTimeout(() => controller.abort(), timeoutMs)
+  // Without a per-attempt limit a stalled first response uses the whole budget.
+  const attemptMs = Math.min(options.attemptTimeoutMs ?? timeoutMs, timeoutMs)
+  const retryMs = options.attemptTimeoutMs ?? 2000
+  // Ends requests this probe no longer needs, such as usage after a denied model list.
+  const finished = new AbortController()
+  const stop = parent ? AbortSignal.any([parent, finished.signal]) : finished.signal
   try {
     if (codex && input.baseUrl && input.baseUrl.replace(/\/+$/, '') !== 'https://chatgpt.com/backend-api')
       return unknown()
     const base = metadataBase(input, codex)
-    const headers = { accept: 'application/json', Authorization: `Bearer ${token}` }
+    // Codex's list is about 900 KB plain and 190 KB compressed. fetch asks for this by
+    // default; the proxied Host request only does when told to.
+    const headers = { accept: 'application/json', 'accept-encoding': 'gzip', Authorization: `Bearer ${token}` }
     if (input.apiType === 'anthropic-messages' && !oauth) {
       // ZCode's native Anthropic factory sends both headers. Other callers keep
       // the ordinary x-api-key contract unless they explicitly mirror that route.
@@ -209,11 +215,13 @@ export async function probeAccountModels(input, options = {}) {
       headers.version = codexVersion
     }
     const fetcher = options.fetch ?? hostFetch
-    const request = async (path) => {
-      const signal = parent ? AbortSignal.any([parent, controller.signal]) : controller.signal
-      parent?.throwIfAborted()
+    const request = async (path, limitMs) => {
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), limitMs)
+      const signal = AbortSignal.any([stop, controller.signal])
       const target = `${base}${path}${codex && path !== '/wham/usage' ? `?client_version=${encodeURIComponent(codexVersion)}` : ''}`
       try {
+        stop.throwIfAborted()
         const response = await fetcher(target, { method: 'GET', headers, signal, redirect: 'error' })
         if (!response.ok) {
           // A failed body discard cannot change a definitive HTTP status.
@@ -224,14 +232,47 @@ export async function probeAccountModels(input, options = {}) {
           }
           return { status: response.status }
         }
-        return { status: response.status, payload: await readResponse(response) }
+        const payload = await readResponse(response)
+        signal.throwIfAborted()
+        return { status: response.status, payload }
       } catch {
-        parent?.throwIfAborted()
+        stop.throwIfAborted()
         return { retryDelay: 500 }
+      } finally {
+        clearTimeout(timer)
       }
     }
-    let retried = false
+    // Retry once only when the wait plus a useful request (>= 1s) still fits the
+    // original deadline. A first attempt that used the whole budget has none left.
+    const retrying = () => {
+      let retried = false
+      // A fallback path shares the running attempt's time instead of starting afresh.
+      let attemptEnds = Math.min(deadline, now() + attemptMs)
+      const send = (path) => request(path, Math.max(1, attemptEnds - now()))
+      return async (path) => {
+        const response = await send(path)
+        const budget = deadline - now() - (response.retryDelay ?? 0)
+        if (response.retryDelay === undefined || response.retryDelay > 2000 || retried || budget < 1000) return response
+        retried = true
+        const sleep = options.sleep ?? ((ms, signal) => delay(ms, undefined, { signal }))
+        await sleep(response.retryDelay, stop)
+        stop.throwIfAborted()
+        attemptEnds = Math.min(deadline, now() + retryMs)
+        return send(path)
+      }
+    }
+    // Only the authenticated usage response establishes exhausted quota.
+    // Keep an unclassified denial distinct from expiry/401/403 and network failure.
+    const usageDenial = (usage) => {
+      const rate = usage?.payload?.rate_limit
+      if (usage?.status === 401 || usage?.status === 403) return denied('authentication')
+      if (usage?.status === 200 && rate?.limit_reached === true) return denied('quota')
+      return rate?.allowed === false || rate?.limit_reached === true ? denied() : undefined
+    }
+    const readModels = retrying()
     let modelResponse
+    let usageResponse
+    let answeredUsage
     for (const path of codex
       ? ['/codex/models', '/models']
       : [
@@ -239,22 +280,20 @@ export async function probeAccountModels(input, options = {}) {
             ? '/models/user'
             : '/models',
         ]) {
-      modelResponse = await request(path)
-      // Retry once only when the wait plus a useful request (>= 1s, at most 2s)
-      // still fits the original deadline. A timed-out first attempt has no budget left.
-      const budget = deadline - now() - (modelResponse.retryDelay ?? 0)
-      if (modelResponse.retryDelay !== undefined && modelResponse.retryDelay <= 2000 && !retried && budget >= 1000) {
-        retried = true
-        clearTimeout(timer)
-        const sleep = options.sleep ?? ((ms, signal) => delay(ms, undefined, { signal }))
-        await sleep(modelResponse.retryDelay, parent)
-        parent?.throwIfAborted()
-        controller = new AbortController()
-        timer = setTimeout(() => controller.abort(), Math.max(1, Math.min(deadline - now(), 2000)))
-        modelResponse = await request(path)
+      const pendingModels = readModels(path)
+      // Both answers are required and independent; one after the other they share one deadline.
+      if (codex && !usageResponse) {
+        usageResponse = retrying()('/wham/usage')
+        usageResponse.then((usage) => { answeredUsage = usage }, () => undefined)
       }
+      modelResponse = await pendingModels
       parent?.throwIfAborted()
-      if (modelResponse.retryDelay !== undefined) return { ...unknown(), reason: 'transient' }
+      // A quota or authentication denial usage has already given still holds when the
+      // model list cannot be read. One without a reason explains less than the failure.
+      if (modelResponse.retryDelay !== undefined) {
+        const denial = usageDenial(answeredUsage)
+        return denial?.denialReason ? denial : { ...unknown(), reason: 'transient' }
+      }
       if (modelResponse.status === 401 || modelResponse.status === 403) return denied('authentication')
       if (modelResponse.status >= 200 && modelResponse.status < 300) break
       if (![404, 405].includes(modelResponse.status)) return unknown()
@@ -273,13 +312,11 @@ export async function probeAccountModels(input, options = {}) {
       const models = normalize(envelope, oauth, token)
       if (models === undefined) return unknown()
       if (codex) {
-        const usage = await request('/wham/usage')
+        const usage = await usageResponse
+        if (usage.retryDelay !== undefined) return { ...unknown(), reason: 'transient' }
         const rate = usage.payload?.rate_limit
-        if (usage.status === 401 || usage.status === 403) return denied('authentication')
-        // Only the authenticated usage response establishes exhausted quota.
-        // Keep an unclassified denial distinct from expiry/401/403 and network failure.
-        if (usage.status === 200 && rate?.limit_reached === true) return denied('quota')
-        if (rate?.allowed === false || rate?.limit_reached === true) return denied()
+        const denial = usageDenial(usage)
+        if (denial) return denial
         // A catalog/menu is not evidence that the account has an executable quota.
         if (usage.status !== 200 || rate?.allowed !== true || rate?.limit_reached !== false) return unknown()
         const plan =
@@ -336,6 +373,6 @@ export async function probeAccountModels(input, options = {}) {
   } catch {
     return unknown()
   } finally {
-    clearTimeout(timer)
+    finished.abort()
   }
 }

@@ -229,6 +229,20 @@ describe('Codex native capability intersection', () => {
       expect(f.child.waitForExit).toHaveBeenCalledOnce()
     },
   )
+  it('says the catalog could not be confirmed when the service timed out, without offering native models', async () => {
+    const f = fixture([[entry('public')]])
+    vi.mocked(readCodexOwnAccountSource).mockResolvedValue({
+      provider: 'openai-codex',
+      credential: { type: 'oauth', access: 'synthetic-never-displayed' },
+      sourceIds: ['/synthetic'],
+      nativeRouteConfirmed: true,
+      baseUrl: 'https://chatgpt.com/backend-api',
+    } as any)
+    vi.mocked(probeAccountModels).mockResolvedValue({ state: 'unknown', reason: 'transient', source: 'unknown', models: [] })
+    await expect(
+      discoverCodexModels(f.backend, DEFAULT_CONFIG, '/synthetic/codex', '/synthetic', new AbortController().signal),
+    ).rejects.toThrow('Codex 暂时无法确认当前账号的模型目录（服务商超时或繁忙），请稍后重试')
+  })
   it('rereads credentials after native refresh and supports confirmed default file API routing', async () => {
     const f = fixture([[entry('allowed')]])
     vi.mocked(readCodexOwnAccountSource)

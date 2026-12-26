@@ -21,11 +21,11 @@ describe('read-only account-supported metadata (all credentials and responses si
       const fetch = vi.fn()
         .mockResolvedValueOnce(new Response(null, { status: 429, headers: retryAfter ? { 'Retry-After': retryAfter } : {} }))
         .mockResolvedValueOnce(reply({ data: [{ id: 'confirmed' }] }))
-      const sleep = vi.fn(async () => {})
+      const sleep = vi.fn(async (_ms: number) => {})
       const scope = await probeAccountModels(api(), { fetch, sleep })
       expect(scope).toMatchObject({ state: 'supported', models: [{ id: 'confirmed' }] })
       expect(fetch).toHaveBeenCalledTimes(2)
-      expect(sleep.mock.calls).toEqual([[delay, undefined]])
+      expect(sleep.mock.calls.map(([ms]) => ms)).toEqual([delay])
     },
   )
   it.each([
@@ -218,6 +218,107 @@ describe('read-only account-supported metadata (all credentials and responses si
       expect(scope.models.some((model) => model.id === 'legacy')).toBe(false)
     },
   )
+  describe('Codex list and usage under a slow or failing service', () => {
+    const list = () => reply({ models: [{ slug: 'model', supported_in_api: true }] })
+    const usable = () => reply({ plan_type: 'plus', rate_limit: { allowed: true, limit_reached: false } })
+    const isUsage = (url: unknown) => String(url).includes('/wham/usage')
+    // Headers arrive, then the body never does: the request ends only with its signal.
+    const stalledBody = (signal: AbortSignal) =>
+      new Response(new ReadableStream({
+        start: (controller) => signal.addEventListener('abort', () => controller.error(signal.reason), { once: true }),
+      }))
+
+    it('requests usage without waiting for the model list', async () => {
+      let sendList!: (response: Response) => void
+      const urls: string[] = []
+      const probe = probeAccountModels(oauth(), {
+        fetch: ((url: unknown) => {
+          urls.push(String(url))
+          return isUsage(url) ? Promise.resolve(usable()) : new Promise((resolve) => { sendList = resolve })
+        }) as typeof fetch,
+      })
+      expect(urls.some(isUsage)).toBe(true)
+      sendList(list())
+      expect(await probe).toMatchObject({ state: 'supported', models: [{ id: 'model', cost: 'paid' }] })
+    })
+    it.each(['model list', 'usage'])('retries a stalled %s within the deadline when attempts are limited', async (stalled) => {
+      vi.useFakeTimers()
+      try {
+        let attempts = 0
+        const probe = probeAccountModels(oauth(), {
+          timeoutMs: 10_000,
+          attemptTimeoutMs: 5_000,
+          fetch: (async (url: unknown, init: any) => {
+            if (isUsage(url) !== (stalled === 'usage')) return isUsage(url) ? usable() : list()
+            return ++attempts === 1 ? stalledBody(init.signal) : isUsage(url) ? usable() : list()
+          }) as typeof fetch,
+        })
+        await vi.advanceTimersByTimeAsync(5_500)
+        expect(await probe).toMatchObject({ state: 'supported', models: [{ id: 'model' }] })
+        expect(attempts).toBe(2)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+    it('reports a usage check that keeps failing as transient, not as an account without models', async () => {
+      const fetcher = vi.fn(async (url: unknown) => (isUsage(url) ? reply({}, 503) : list()))
+      expect(await probeAccountModels(oauth(), { fetch: fetcher as typeof fetch, sleep: async () => {} }))
+        .toEqual({ state: 'unknown', reason: 'transient', source: 'unknown', models: [] })
+      expect(fetcher.mock.calls.filter(([url]) => isUsage(url))).toHaveLength(2)
+    })
+    it.each([
+      [200, { rate_limit: { allowed: false, limit_reached: true } }, 'quota'],
+      [401, {}, 'authentication'],
+    ] as const)('keeps a usage HTTP %s denial when the model list stays unavailable', async (status, body, denialReason) => {
+      expect(await probeAccountModels(oauth(), {
+        fetch: (async (url: unknown) => (isUsage(url) ? reply(body, status) : reply({}, 503))) as typeof fetch,
+        sleep: async () => {},
+      })).toMatchObject({ state: 'denied', denialReason, models: [] })
+    })
+    it('stays transient when usage denies without a reason and the model list is unavailable', async () => {
+      expect(await probeAccountModels(oauth(), {
+        fetch: (async (url: unknown) =>
+          isUsage(url) ? reply({ rate_limit: { allowed: false, limit_reached: false } }) : reply({}, 503)) as typeof fetch,
+        sleep: async () => {},
+      })).toMatchObject({ state: 'unknown', reason: 'transient' })
+    })
+    it('keeps the 2s retry window across the fallback path when attempts are not limited', async () => {
+      vi.useFakeTimers()
+      try {
+        const paths: string[] = []
+        const probe = probeAccountModels(oauth(), {
+          fetch: (async (url: unknown, init: any) => {
+            if (isUsage(url)) return usable()
+            const path = new URL(String(url)).pathname
+            paths.push(path)
+            if (path === '/backend-api/models') return stalledBody(init.signal)
+            return reply({}, paths.length === 1 ? 503 : 404)
+          }) as typeof fetch,
+          sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+        })
+        let settled = false
+        void probe.then(() => { settled = true })
+        await vi.advanceTimersByTimeAsync(2_600)
+        expect(settled).toBe(true)
+        expect(await probe).toMatchObject({ state: 'unknown', reason: 'transient' })
+        expect(paths).toEqual(['/backend-api/codex/models', '/backend-api/codex/models', '/backend-api/models'])
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+    it('ends the usage request once the model list is denied', async () => {
+      let usageSignal!: AbortSignal
+      const scope = await probeAccountModels(oauth(), {
+        fetch: ((url: unknown, init: any) => {
+          if (!isUsage(url)) return Promise.resolve(reply({}, 401))
+          usageSignal = init.signal
+          return new Promise((_, reject) => usageSignal.addEventListener('abort', () => reject(usageSignal.reason), { once: true }))
+        }) as typeof fetch,
+      })
+      expect(scope).toMatchObject({ state: 'denied', denialReason: 'authentication' })
+      expect(usageSignal.aborted).toBe(true)
+    })
+  })
   it('hides Codex models when account quota explicitly denies execution', async () => {
     const scope = await probeAccountModels(oauth(), {
       fetch: (async (url) =>

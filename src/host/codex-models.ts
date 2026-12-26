@@ -3,6 +3,7 @@ import { StringDecoder } from 'node:string_decoder'
 import { EFFORTS, type ModelChoice } from '../shared/types.ts'
 import { ProcessCleanupUnconfirmedError, type ProcessBackend, type RuntimeConfig } from './process.ts'
 import { probeAccountModels } from './account-models.mjs'
+import { catalogUnconfirmed } from './catalog-notice.ts'
 import { readCodexCustomRouteVersion, readCodexOwnAccountSource } from './cli-account-binding.ts'
 
 const record = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -189,13 +190,14 @@ export async function discoverCodexModels(
       credential: source.credential,
       ...(codexClientVersion ? { codexClientVersion } : {}),
     },
-    { signal },
+    { signal, timeoutMs: 10_000, attemptTimeoutMs: 5_000 },
   )
   signal.throwIfAborted()
   if (scope.state === 'denied' && scope.denialReason === 'quota')
     throw new Error('Codex 当前账号额度已用尽，请等待额度恢复后刷新')
   if (scope.state === 'denied' && scope.denialReason === 'authentication')
     throw new Error('Codex 当前账号认证不可用或访问被拒绝，请检查登录后刷新')
+  if (scope.reason === 'transient') throw new Error(catalogUnconfirmed('Codex'))
   if (scope.state !== 'supported') return []
   // Current account metadata can lead the app-server's bundled/cache catalog.
   // Add a remote ID only with reasoning capabilities from that same response.
