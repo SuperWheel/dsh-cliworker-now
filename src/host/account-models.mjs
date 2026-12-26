@@ -232,7 +232,9 @@ export async function probeAccountModels(input, options = {}) {
           }
           return { status: response.status }
         }
-        return { status: response.status, payload: await readResponse(response) }
+        const payload = await readResponse(response)
+        signal.throwIfAborted()
+        return { status: response.status, payload }
       } catch {
         stop.throwIfAborted()
         return { retryDelay: 500 }
@@ -244,20 +246,33 @@ export async function probeAccountModels(input, options = {}) {
     // original deadline. A first attempt that used the whole budget has none left.
     const retrying = () => {
       let retried = false
+      // A fallback path shares the running attempt's time instead of starting afresh.
+      let attemptEnds = Math.min(deadline, now() + attemptMs)
+      const send = (path) => request(path, Math.max(1, attemptEnds - now()))
       return async (path) => {
-        const response = await request(path, Math.max(1, Math.min(deadline - now(), attemptMs)))
+        const response = await send(path)
         const budget = deadline - now() - (response.retryDelay ?? 0)
         if (response.retryDelay === undefined || response.retryDelay > 2000 || retried || budget < 1000) return response
         retried = true
         const sleep = options.sleep ?? ((ms, signal) => delay(ms, undefined, { signal }))
         await sleep(response.retryDelay, stop)
         stop.throwIfAborted()
-        return request(path, Math.max(1, Math.min(deadline - now(), retryMs)))
+        attemptEnds = Math.min(deadline, now() + retryMs)
+        return send(path)
       }
+    }
+    // Only the authenticated usage response establishes exhausted quota.
+    // Keep an unclassified denial distinct from expiry/401/403 and network failure.
+    const usageDenial = (usage) => {
+      const rate = usage?.payload?.rate_limit
+      if (usage?.status === 401 || usage?.status === 403) return denied('authentication')
+      if (usage?.status === 200 && rate?.limit_reached === true) return denied('quota')
+      return rate?.allowed === false || rate?.limit_reached === true ? denied() : undefined
     }
     const readModels = retrying()
     let modelResponse
     let usageResponse
+    let answeredUsage
     for (const path of codex
       ? ['/codex/models', '/models']
       : [
@@ -269,11 +284,13 @@ export async function probeAccountModels(input, options = {}) {
       // Both answers are required and independent; one after the other they share one deadline.
       if (codex && !usageResponse) {
         usageResponse = retrying()('/wham/usage')
-        usageResponse.catch(() => undefined)
+        usageResponse.then((usage) => { answeredUsage = usage }, () => undefined)
       }
       modelResponse = await pendingModels
       parent?.throwIfAborted()
-      if (modelResponse.retryDelay !== undefined) return { ...unknown(), reason: 'transient' }
+      // A denial usage has already given still holds when the model list cannot be read.
+      if (modelResponse.retryDelay !== undefined)
+        return usageDenial(answeredUsage) ?? { ...unknown(), reason: 'transient' }
       if (modelResponse.status === 401 || modelResponse.status === 403) return denied('authentication')
       if (modelResponse.status >= 200 && modelResponse.status < 300) break
       if (![404, 405].includes(modelResponse.status)) return unknown()
@@ -295,11 +312,8 @@ export async function probeAccountModels(input, options = {}) {
         const usage = await usageResponse
         if (usage.retryDelay !== undefined) return { ...unknown(), reason: 'transient' }
         const rate = usage.payload?.rate_limit
-        if (usage.status === 401 || usage.status === 403) return denied('authentication')
-        // Only the authenticated usage response establishes exhausted quota.
-        // Keep an unclassified denial distinct from expiry/401/403 and network failure.
-        if (usage.status === 200 && rate?.limit_reached === true) return denied('quota')
-        if (rate?.allowed === false || rate?.limit_reached === true) return denied()
+        const denial = usageDenial(usage)
+        if (denial) return denial
         // A catalog/menu is not evidence that the account has an executable quota.
         if (usage.status !== 200 || rate?.allowed !== true || rate?.limit_reached !== false) return unknown()
         const plan =

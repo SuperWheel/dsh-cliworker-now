@@ -1,10 +1,13 @@
 import { Agent, request } from 'node:https'
-import { pipeline, Readable } from 'node:stream'
+import { addAbortSignal, pipeline, Readable } from 'node:stream'
 import { createGunzip } from 'node:zlib'
 
 /** @type {((target: string) => Promise<string | undefined>) | undefined} */
 let proxyFor
 const NULL_BODY = new Set([204, 205, 304])
+/** `identity` and `gzip;q=0` refuse gzip; CLI downloads depend on that. */
+const acceptsGzip = (value) =>
+  (value ?? '').split(',').some((item) => /^\s*gzip\s*(?:;\s*q=(?!0(?:\.0*)?\s*$)[\d.]+\s*)?$/i.test(item))
 
 /** macOS/Windows: Host reads follow the system proxy the CLIs are given. */
 export function setHostProxy(lookup) {
@@ -83,9 +86,11 @@ function proxiedFetch(target, init, proxy) {
           for (const item of [value ?? []].flat()) headers.append(name, item)
         let body = incoming
         // As fetch does, decode what the caller asked for. Others receive the body as sent.
-        if (requestHeaders.has('accept-encoding') && headers.get('content-encoding')?.toLowerCase() === 'gzip' && !NULL_BODY.has(status)) {
+        if (acceptsGzip(requestHeaders.get('accept-encoding')) && headers.get('content-encoding')?.toLowerCase() === 'gzip' && !NULL_BODY.has(status)) {
           body = createGunzip()
           pipeline(incoming, body, () => undefined)
+          // The request's signal no longer applies once the compressed bytes have arrived.
+          if (init.signal) addAbortSignal(init.signal, body)
           headers.delete('content-encoding')
           headers.delete('content-length')
         }

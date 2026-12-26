@@ -266,6 +266,39 @@ describe('read-only account-supported metadata (all credentials and responses si
         .toEqual({ state: 'unknown', reason: 'transient', source: 'unknown', models: [] })
       expect(fetcher.mock.calls.filter(([url]) => isUsage(url))).toHaveLength(2)
     })
+    it.each([
+      [200, { rate_limit: { allowed: false, limit_reached: true } }, 'quota'],
+      [401, {}, 'authentication'],
+    ] as const)('keeps a usage HTTP %s denial when the model list stays unavailable', async (status, body, denialReason) => {
+      expect(await probeAccountModels(oauth(), {
+        fetch: (async (url: unknown) => (isUsage(url) ? reply(body, status) : reply({}, 503))) as typeof fetch,
+        sleep: async () => {},
+      })).toMatchObject({ state: 'denied', denialReason, models: [] })
+    })
+    it('keeps the 2s retry window across the fallback path when attempts are not limited', async () => {
+      vi.useFakeTimers()
+      try {
+        const paths: string[] = []
+        const probe = probeAccountModels(oauth(), {
+          fetch: (async (url: unknown, init: any) => {
+            if (isUsage(url)) return usable()
+            const path = new URL(String(url)).pathname
+            paths.push(path)
+            if (path === '/backend-api/models') return stalledBody(init.signal)
+            return reply({}, paths.length === 1 ? 503 : 404)
+          }) as typeof fetch,
+          sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+        })
+        let settled = false
+        void probe.then(() => { settled = true })
+        await vi.advanceTimersByTimeAsync(2_600)
+        expect(settled).toBe(true)
+        expect(await probe).toMatchObject({ state: 'unknown', reason: 'transient' })
+        expect(paths).toEqual(['/backend-api/codex/models', '/backend-api/codex/models', '/backend-api/models'])
+      } finally {
+        vi.useRealTimers()
+      }
+    })
     it('ends the usage request once the model list is denied', async () => {
       let usageSignal!: AbortSignal
       const scope = await probeAccountModels(oauth(), {
