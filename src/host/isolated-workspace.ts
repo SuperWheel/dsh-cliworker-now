@@ -33,6 +33,8 @@ export const ISOLATION_LIMITS = {
   /** Bound for scanning a copy before merge; agents may create build output. */
   maxScanEntries: 200_000,
 }
+/** File bound without a size limit: the manifest is validated in Host memory as one document. */
+export const UNLIMITED_MAX_ENTRIES = 300_000
 /** Never copied and never merged, at any depth. */
 export const EXCLUDED_NAMES: ReadonlySet<string> = new Set([
   '.git',
@@ -287,6 +289,8 @@ export async function createIsolatedWorkspace(input: {
   workerId: string
   project: string
   signal?: AbortSignal
+  /** The user lifted the size limit; see UNLIMITED_MAX_ENTRIES for the remaining bound. */
+  unlimited?: boolean
   limits?: Partial<typeof ISOLATION_LIMITS>
 }): Promise<{ path: string; skippedLinks: number }> {
   try {
