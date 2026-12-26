@@ -29,6 +29,8 @@ export interface GeneralSettings {
   language: LanguagePreference
   /** Conflicting same-project writers run in plugin-owned copies; off by default. */
   isolatedParallelWrites: boolean
+  /** Lift the total size limit for newly created isolated copies. */
+  unlimitedIsolatedCopies: boolean
   /** Dispatch questions before a new conversation's first start; on unless turned off. */
   askBeforeDispatch: boolean
   /** Show native direct children alongside CLI Workers; on for upgrades too. */

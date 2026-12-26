@@ -8,6 +8,7 @@ import { PassThrough } from 'node:stream'
 import type { SubprocessHandle, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { runAccess } from '../src/host/native-approval-policy.ts'
+import { prepareFollowupCopy } from '../src/host/followup-directory.ts'
 import { WorkerStorage } from '../src/host/storage.ts'
 import { WorkerRuntime } from './fixtures/legacy-runtime.ts'
 import { DEFAULT_CONFIG, type ProcessBackend } from '../src/host/process.ts'
@@ -26,12 +27,16 @@ vi.mock('../src/host/authorized-catalog.ts', () => ({
   authorizeSelection: async (preference: unknown) => ({ binding: 'synthetic-own-account', preference }),
 }))
 // Lets a test hold or refuse copy creation; otherwise the real implementation runs.
-const copying = vi.hoisted(() => ({ mode: 'real' as 'real' | 'refuse' | 'hold' }))
+const copying = vi.hoisted(() => ({
+  mode: 'real' as 'real' | 'refuse' | 'hold',
+  unlimited: [] as (boolean | undefined)[],
+}))
 vi.mock('../src/host/isolated-workspace.ts', async (original) => {
   const real = await original<typeof import('../src/host/isolated-workspace.ts')>()
   return {
     ...real,
     createIsolatedWorkspace: async (input: Parameters<typeof real.createIsolatedWorkspace>[0]) => {
+      copying.unlimited.push(input.unlimited)
       if (copying.mode === 'refuse') throw new real.IsolationUnavailableError('项目文件数超过隔离副本上限（20000 个）')
       if (copying.mode === 'hold') {
         // Start a real copy so cancellation has something to clean up.
@@ -73,7 +78,9 @@ vi.mock('node:fs/promises', async (original) => {
 const cleanups: (() => void | Promise<void>)[] = []
 afterEach(async () => {
   mutation.change = 'append'
+  mutation.remaining = 0
   copying.mode = 'real'
+  copying.unlimited.length = 0
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
   bindings.directories.length = 0
 })
@@ -217,15 +224,16 @@ describe('scheduling with the isolated-copy switch', () => {
     await Promise.all([reader.done, writer.done])
   })
 
-  it.each([1, 2])('rechecks the main tree after copy with %i consecutive changes', async (changes) => {
+  it.each(['once', 'continuously'])('rechecks the main tree when a file changes %s', async (changes) => {
     const { runtime, backend, project, state } = setup(true)
     mutation.file = join(project, 'src', 'a.ts')
-    mutation.remaining = changes
+    mutation.remaining = changes === 'once' ? 1 : Infinity
     const a = runtime.submit('p', project, 'a', 'a', pref, 'accept-edits')
     await until(() => expect(backend.calls).toHaveLength(1))
     const b = runtime.submit('p', project, 'b', 'b', pref, 'accept-edits')
     await until(() => expect(b.worker.isolationNotice || backend.calls.length === 2).toBeTruthy())
-    if (changes === 1) {
+    expect(readFileSync(mutation.file, 'utf8')).toContain('updated')
+    if (changes === 'once') {
       expect(readFileSync(join(backend.calls[1]!.spec.cwd!, 'src', 'a.ts'), 'utf8')).toBe(
         readFileSync(mutation.file, 'utf8'),
       )
@@ -237,10 +245,9 @@ describe('scheduling with the isolated-copy switch', () => {
     backend.finish(0, 'a')
     await a.done
     await until(() => expect(backend.calls).toHaveLength(2))
-    if (changes === 2) expect(backend.calls[1]!.spec.cwd).toBe(project)
+    if (changes === 'continuously') expect(backend.calls[1]!.spec.cwd).toBe(project)
     backend.finish(1, 'b')
     await b.done
-    expect(mutation.remaining).toBe(0)
   })
 
   it('keeps same-directory writers serial when the switch is off', async () => {
@@ -357,16 +364,30 @@ describe('scheduling with the isolated-copy switch', () => {
 })
 
 describe('copy lifecycle', () => {
-  async function isolatedWorker() {
+  async function isolatedWorker(unlimited = false) {
     const context = setup(true)
     const { runtime, backend, project } = context
     const a = runtime.submit('p', project, 'a', 'a', pref, 'accept-edits')
     await tick()
+    if (unlimited) runtime.setGeneralSettings({ unlimitedIsolatedCopies: true })
     const b = runtime.submit('p', project, 'b', 'b', pref, 'accept-edits')
     await until(() => expect(backend.calls).toHaveLength(2))
     const copy = backend.calls[1]!.spec.cwd!
     return { ...context, a, b, copy }
   }
+
+  it.each([false, true])('reads the copy limit at creation (%s) and again after merge', async (initial) => {
+    const { runtime, backend, a, b } = await isolatedWorker(initial)
+    expect(copying.unlimited).toEqual([initial])
+    backend.finish(0, 'a')
+    backend.finish(1, 'conversation-b')
+    await Promise.all([a.done, b.done])
+    await runtime.mergeIsolation('p', b.worker.id)
+    runtime.setGeneralSettings({ unlimitedIsolatedCopies: !initial })
+    await using copy = await prepareFollowupCopy(runtime, b.worker, new AbortController().signal)
+    expect(copy).toBeDefined()
+    expect(copying.unlimited).toEqual([initial, !initial])
+  })
 
   it.each([false, true])('launch checks project configuration in the copy, released=%s', async (released) => {
     const { runtime, backend, project, a, b, copy } = await isolatedWorker()

@@ -38,6 +38,12 @@ const hostPatterns: [RegExp, MessageKey, ...string[]][] = [
   [/^(.+)；已改为排队，等待主目录空闲$/u, '{reason}；已改为排队，等待主目录空闲', 'reason'],
   [/^项目文件数超过隔离副本上限（(\d+) 个）$/u, '项目文件数超过隔离副本上限（{limit} 个）', 'limit'],
   [/^项目文件总大小超过隔离副本上限（(\d+) MiB）$/u, '项目文件总大小超过隔离副本上限（{limit} MiB）', 'limit'],
+  [
+    /^磁盘剩余空间不足，无法创建隔离副本（需要约 (\d+) MiB，剩余 (\d+) MiB）$/u,
+    '磁盘剩余空间不足，无法创建隔离副本（需要约 {needed} MiB，剩余 {available} MiB）',
+    'needed',
+    'available',
+  ],
   [/^无法创建隔离副本：(.+)$/su, '无法创建隔离副本：{detail}', 'detail'],
   [/^合并失败：(.+)$/su, '合并失败：{reason}', 'reason'],
   [/^已附带此前 (\d+) 条记录，省略 (\d+) 条$/u, '已附带此前 {count} 条记录，省略 {omitted} 条', 'count', 'omitted'],

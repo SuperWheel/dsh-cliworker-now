@@ -1256,18 +1256,20 @@ export class WorkerRuntime {
     return [...this.storage.workers.values()].some(worker => !!this.busyReason(worker)) || this.preparations.size > 0 || this.stagedForks.size > 0
   }
   generalSettings(): GeneralSettings {
+    const saved = this.storage.generalSettings()
     return {
       maxConcurrent: this.maxConcurrent,
       defaultMaxConcurrent: this.config.maxConcurrent,
-      language: this.storage.generalSettings().language ?? 'follow',
-      isolatedParallelWrites: this.storage.generalSettings().isolatedParallelWrites ?? false,
-      askBeforeDispatch: this.storage.generalSettings().askBeforeDispatch ?? true,
-      showDshSubagents: this.storage.generalSettings().showDshSubagents ?? true,
-      backgroundCliCheck: this.storage.generalSettings().backgroundCliCheck ?? true,
+      language: saved.language ?? 'follow',
+      isolatedParallelWrites: saved.isolatedParallelWrites ?? false,
+      unlimitedIsolatedCopies: saved.unlimitedIsolatedCopies ?? false,
+      askBeforeDispatch: saved.askBeforeDispatch ?? true,
+      showDshSubagents: saved.showDshSubagents ?? true,
+      backgroundCliCheck: saved.backgroundCliCheck ?? true,
       // The plugin config value stays the initial limit until the user chooses one.
-      taskTimeLimitMs: this.storage.generalSettings().taskTimeLimitMs ?? this.config.timeoutMs,
+      taskTimeLimitMs: saved.taskTimeLimitMs ?? this.config.timeoutMs,
       defaultTaskTimeLimitMs: this.config.timeoutMs,
-      idleTimeLimitMs: this.storage.generalSettings().idleTimeLimitMs ?? 0,
+      idleTimeLimitMs: saved.idleTimeLimitMs ?? 0,
     }
   }
   setGeneralSettings(patch: unknown): GeneralSettings {
@@ -2396,6 +2398,7 @@ export class WorkerRuntime {
         root,
         workerId: worker.id,
         project: worker.project,
+        unlimited: this.generalSettings().unlimitedIsolatedCopies,
         signal: controller.signal,
       })
       // A stop that lands after the last copy step must not leave a fresh copy behind.
