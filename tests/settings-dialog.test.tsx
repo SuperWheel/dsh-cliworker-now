@@ -69,10 +69,11 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
         )
       : null,
   StateDot: () => createElement('svg', { 'data-loading': true }),
-  Switch: ({ checked, onChange, label, disabled }: any) =>
+  Switch: ({ checked, onChange, label, disabled, describedBy }: any) =>
     createElement('button', {
       role: 'switch',
       'aria-label': label,
+      'aria-describedby': describedBy,
       'aria-checked': checked,
       disabled,
       onClick: () => onChange(!checked),
@@ -2983,6 +2984,8 @@ it('switches the whole dialog to English as soon as the language is saved', asyn
   expect(t.text()).not.toContain('Interface language saved')
   expect(t.text()).toContain('Maximum concurrent conversations')
   expect(t.text()).toContain('Parallel writes in the same directory')
+  expect(t.button('No copy size limit')).toBeDefined()
+  expect(t.text()).toContain('Also copy projects over 1 GB or with more than 20,000 files')
   expect(t.text()).toContain('Time limits')
   expect(visibleText(t.button('Total time limit')).trim()).toBe('30 min (default)')
   expect(visibleText(t.button('Idle time limit')).trim()).toBe('Off')
@@ -3022,6 +3025,67 @@ it('explains and saves the same-directory isolated-copy switch, off by default',
   // The switch itself shows the saved state; no extra confirmation line.
   expect(t.text()).not.toContain('已开启')
   expect(t.text()).not.toContain('正在保存同目录写任务并行')
+})
+
+it('saves the copy limit below parallel writes and keeps the saved value visible when disabled', async () => {
+  let current = { maxConcurrent: 2, defaultMaxConcurrent: 2, isolatedParallelWrites: false }
+  const saveGeneralSettings = vi.fn(async (_session, raw: string) => {
+    current = { ...current, ...JSON.parse(raw) }
+    return remote(current)
+  })
+  const t = await setup({ generalSettings: vi.fn(async () => remote(current)), saveGeneralSettings })
+  await t.click('CLI Worker 设置')
+  const label = '不限制副本大小'
+  const section = t.r.root.findByProps({ className: 'cwn-settings-section', 'aria-label': '任务调度' })
+  const rows = section.findAllByProps({ className: 'cwn-setting-row' })
+  const labels = rows.map((row) => row.findByType('button').props['aria-label'])
+  const index = labels.indexOf('同目录写任务并行')
+  expect(labels.slice(index, index + 3)).toEqual(['同目录写任务并行', label, '调用前询问模型'])
+  const hint = rows[index + 1]!.findByProps({ className: 'cwn-setting-description' })
+  expect(hint.children).toEqual(['大于 1 GB 或超过 2 万个文件的项目也创建副本'])
+  expect(hint.props.id).toBeTruthy()
+  expect(t.button(label).props['aria-describedby']).toBe(hint.props.id)
+  expect(t.button(label).props).toMatchObject({ disabled: true, 'aria-checked': false })
+  await t.click('同目录写任务并行')
+  expect(t.button(label).props.disabled).toBe(false)
+  await t.click(label)
+  expect(saveGeneralSettings).toHaveBeenLastCalledWith(
+    'simulation-parent',
+    '{"unlimitedIsolatedCopies":true}',
+    expect.any(AbortSignal),
+  )
+  expect(t.button(label).props['aria-checked']).toBe(true)
+  expect(t.text()).not.toContain('正在保存不限制副本大小')
+  await t.click('同目录写任务并行')
+  expect(t.button(label).props).toMatchObject({ disabled: true, 'aria-checked': true })
+  expect(saveGeneralSettings).toHaveBeenCalledTimes(3)
+})
+
+it('shows progress and keeps the copy limit when an older Host ignores the save', async () => {
+  const original = { maxConcurrent: 2, defaultMaxConcurrent: 2, isolatedParallelWrites: true }
+  const pending = deferred()
+  const t = await setup({
+    generalSettings: vi.fn(async () => remote(original)),
+    saveGeneralSettings: vi.fn(() => pending.promise),
+  })
+  await t.click('CLI Worker 设置')
+  await t.click('不限制副本大小')
+  expect(t.button('不限制副本大小').props.disabled).toBe(true)
+  expect(t.text()).toContain('正在保存不限制副本大小…')
+  await act(async () => pending.resolve(remote(original)))
+  expect(t.text()).toContain('不限制副本大小未保存，请重试')
+  expect(t.button('不限制副本大小').props).toMatchObject({ disabled: false, 'aria-checked': false })
+})
+
+it.each([null, 'true', 1])('rejects a non-boolean copy limit from the Host (%j)', async (invalid) => {
+  const t = await setup({
+    generalSettings: vi.fn(async () =>
+      remote({ maxConcurrent: 2, defaultMaxConcurrent: 2, unlimitedIsolatedCopies: invalid }),
+    ),
+  })
+  await t.click('CLI Worker 设置')
+  expect(t.text()).toContain('收到无效的通用设置，请重试')
+  expect(t.button('重试读取通用设置')).toBeDefined()
 })
 
 // Simulated Gateway only: the switch saves a profile setting and never starts a CLI.
