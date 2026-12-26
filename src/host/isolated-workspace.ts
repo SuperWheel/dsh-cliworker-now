@@ -163,6 +163,7 @@ interface Scanned {
   mode: number
   mtime: string
   ctime: string
+  ino: string
   target?: string
 }
 /** Relative POSIX path of a link target, or undefined when it can leave the project. */
@@ -208,6 +209,7 @@ async function scanTree(
         mode: Number(status.mode) & 0o7777,
         mtime: String(status.mtimeNs),
         ctime: String(status.ctimeNs),
+        ino: String(status.ino),
       }
       if (status.isDirectory()) {
         entries.set(path, { kind: 'dir', ...common })
@@ -360,15 +362,25 @@ async function checkSpace(directory: string, bytes: number) {
 
 const LARGE_FILE = 64 * 1024 ** 2
 /** Clones when the filesystem can; otherwise streams, so a stop does not wait for the whole file. */
-async function copyLarge(source: string, target: string, signal?: AbortSignal) {
+async function copyLarge(
+  source: string,
+  target: string,
+  size: number,
+  signal?: AbortSignal,
+  beforeStream?: () => Promise<void>,
+) {
   try {
     await copyFile(source, target, constants.COPYFILE_FICLONE_FORCE | constants.COPYFILE_EXCL)
   } catch (error) {
     if (diskFull(error) || sourceChanged(error)) throw error
     signal?.throwIfAborted()
+    await beforeStream?.()
     const file = await open(source, constants.O_RDONLY | constants.O_NOFOLLOW)
     try {
-      await pipeline(file.createReadStream(), createWriteStream(target, { flags: 'wx' }), { signal })
+      // A growing file (such as a log) must not keep the copy running past the checked size.
+      const input = file.createReadStream({ start: 0, end: size - 1 })
+      await pipeline(input, createWriteStream(target, { flags: 'wx', mode: 0o600 }), { signal })
+      if (input.bytesRead !== size) throw new IsolationSourceChanged()
     } finally {
       await file.close()
     }
@@ -381,14 +393,16 @@ async function copyRegular(
   target: string,
   entry: Scanned,
   signal?: AbortSignal,
+  beforeStream?: () => Promise<void>,
 ) {
   const source = await sourceFile(project, path, entry.size)
   if (entry.size <= LARGE_FILE)
     return copyFile(source, target, constants.COPYFILE_FICLONE | constants.COPYFILE_EXCL)
-  await copyLarge(source, target, signal)
-  if (!windows) await chmod(target, entry.mode)
+  await copyLarge(source, target, entry.size, signal, beforeStream)
   const time = Number(entry.mtime) / 1e9
   await utimes(target, time, time)
+  // Last: on Windows this restores the read-only attribute, which would block utimes().
+  await chmod(target, entry.mode)
 }
 
 type CopyInput = Parameters<typeof createIsolatedWorkspace>[0]
@@ -410,7 +424,21 @@ async function converge(input: CopyInput, paths: WorkspacePaths, limits: typeof 
       continue
     }
     const changed = new Set(dirty)
-    for (const [path, entry] of scanned) if (!sameFingerprint(previous.get(path), entry)) changed.add(path)
+    // A directory moved away and back keeps its children's fingerprints, yet another tree may
+    // have been read in between. Renaming changes ctime but not mtime; adding a child changes both.
+    const replaced = new Set<string>()
+    for (const [path, entry] of scanned) {
+      const old = previous.get(path)
+      const inherited = replaced.has(posix.dirname(path))
+      if (inherited || !sameFingerprint(old, entry)) changed.add(path)
+      if (
+        entry.kind === 'dir' &&
+        (inherited ||
+          (old?.kind === 'dir' &&
+            (old.ino !== entry.ino || (old.ctime !== entry.ctime && old.mtime === entry.mtime))))
+      )
+        replaced.add(path)
+    }
     if (consecutive && !changed.size && previous.size === scanned.size) return { scanned, skipped }
     if (round === 5) break
 
@@ -456,7 +484,11 @@ async function converge(input: CopyInput, paths: WorkspacePaths, limits: typeof 
       try {
         if (!parents.has(parent)) parents.set(parent, checkDirectory(project, parent))
         await parents.get(parent)
-        if (entry.kind === 'file') await copyRegular(project, path, target, entry, signal)
+        if (entry.kind === 'file')
+          await copyRegular(project, path, target, entry, signal, async () => {
+            // The probe covered another file; this one may sit on a volume that cannot clone.
+            if (input.unlimited && clone) await checkSpace(paths.directory, entry.size)
+          })
         else if (insideTarget(path, entry.target!)) await symlink(entry.target!, target)
         else skipped.add(path)
       } catch (error) {
@@ -594,7 +626,13 @@ export type MergeResult =
   | { status: 'conflict'; conflicts: MergeConflict[]; copy: string }
 
 type Action =
-  | { kind: 'write'; path: string; source: Buffer | string; mode?: number; expected?: Main }
+  | {
+      kind: 'write'
+      path: string
+      source: Buffer | { path: string; size: number; hash: string }
+      mode?: number
+      expected?: Main
+    }
   | { kind: 'link'; path: string; target: string; expected?: Main }
   | { kind: 'delete'; path: string; expected: Main }
   | { kind: 'mkdir'; path: string }
@@ -803,7 +841,7 @@ export async function mergeIsolatedWorkspace(input: {
         actions.push({
           kind: 'write',
           path,
-          source: side.path,
+          source: { path: side.path, size: side.size, hash: side.hash },
           mode: finalMode(current, side, base?.type === 'file' ? base.exec : undefined),
           expected: current,
         })
@@ -909,7 +947,7 @@ async function applyActions(project: string, actions: Action[], signal?: AbortSi
   }
   // A fresh view per check: earlier steps may have created parent directories.
   const unchanged = async (path: string, expected: Main | undefined) => {
-    if (!same(await new MainView(project, signal).entry(path), expected))
+    if (!same(await new MainView(project).entry(path), expected))
       throw new Error(`合并期间主目录中的 ${path} 发生变化，请重新合并`)
   }
   try {
@@ -919,18 +957,30 @@ async function applyActions(project: string, actions: Action[], signal?: AbortSi
       await ensureParents(action.path)
       const target = nativePath(project, action.path)
       const temporary = join(dirname(target), `.${basename(target)}.cwn-merge-${randomUUID().slice(0, 8)}`)
-      // Registered first, so a write that fails halfway is removed too.
-      staged.push({ action, temporary })
       const { source } = action
-      if (typeof source === 'string' && (await lstat(source)).size > LARGE_FILE) {
-        // readFile() cannot load files of 2 GiB and more.
-        await copyLarge(source, temporary, signal)
-        if (!windows) await chmod(temporary, 0o600)
-      } else {
-        const data = typeof source === 'string' ? await readFile(source) : source
-        await writeFile(temporary, data, { flag: 'wx', mode: 0o600 })
+      try {
+        let hash: string | undefined
+        if (Buffer.isBuffer(source)) await writeFile(temporary, source, { flag: 'wx', mode: 0o600 })
+        else if (source.size > LARGE_FILE) {
+          // readFile() cannot load files of 2 GiB and more.
+          await copyLarge(source.path, temporary, source.size, signal)
+          if (!windows) await chmod(temporary, 0o600)
+          hash = (await digest(temporary, source.size, signal)).hash
+        } else {
+          const data = await readFile(source.path)
+          hash = createHash('sha256').update(data).digest('hex')
+          await writeFile(temporary, data, { flag: 'wx', mode: 0o600 })
+        }
+        if (!Buffer.isBuffer(source) && hash !== source.hash) throw new IsolationSourceChanged()
+      } catch (error) {
+        // An existing file with this name is not ours to remove.
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') await rm(temporary, { force: true })
+        throw sourceChanged(error) ? new Error(`合并期间副本中的 ${action.path} 发生变化，请重新合并`) : error
       }
+      staged.push({ action, temporary })
     }
+    // Last chance to stop: once the project starts to change, the merge runs to its end.
+    signal?.throwIfAborted()
   } catch (error) {
     await Promise.all(staged.map(({ temporary }) => rm(temporary, { force: true })))
     for (const directory of created.reverse()) await rmdir(directory).catch(() => undefined)

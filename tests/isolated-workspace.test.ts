@@ -15,6 +15,7 @@ import {
   readdirSync,
   readlinkSync,
   realpathSync,
+  renameSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -276,6 +277,39 @@ describe('large files in a merge', () => {
     expect(readdirSync(context.project)).toEqual(before)
     expect(existsSync(made)).toBe(true)
   })
+
+  it('keeps the project file when the copy changes while it is being staged', async () => {
+    const context = fixture()
+    const project = join(context.project, 'large.bin')
+    writeFileSync(project, 'original')
+    const { copy } = await create(context)
+    const made = join(copy, 'large.bin')
+    truncateSync(made, size)
+    // No clone support, and a background process truncates the file before it is streamed.
+    vi.mocked(copyFile).mockImplementationOnce(async () => {
+      truncateSync(made, 1024)
+      throw failure('ENOTSUP')
+    })
+    await expect(mergeIsolatedWorkspace(context)).rejects.toThrow('请重新合并')
+    expect(readFileSync(project, 'utf8')).toBe('original')
+    expect(readdirSync(context.project).filter((name) => name.includes('cwn-merge'))).toEqual([])
+  })
+
+  it('finishes writing back once the project has started to change', async () => {
+    const context = fixture()
+    const { copy } = await create(context)
+    unlinkSync(join(copy, 'README.md'))
+    writeFileSync(join(copy, 'src/a.ts'), 'edited')
+    const stop = new AbortController()
+    const timer = setInterval(() => {
+      if (!existsSync(join(context.project, 'README.md'))) stop.abort(new Error('stopped'))
+    }, 0)
+    const result = await mergeIsolatedWorkspace({ ...context, signal: stop.signal }).finally(() =>
+      clearInterval(timer),
+    )
+    expect(result).toMatchObject({ status: 'merged', deleted: ['README.md'], written: ['src/a.ts'] })
+    expect(readFileSync(join(context.project, 'src/a.ts'), 'utf8')).toBe('edited')
+  })
 })
 
 describe('copy verification under concurrent writes', () => {
@@ -351,6 +385,46 @@ describe('copy verification under concurrent writes', () => {
     expect(statSync(join(copy, 'README.md')).mode & 0o777).toBe(0o755)
     const { manifest } = workspacePaths(context.root, context.workerId, project)
     expect(JSON.parse(readFileSync(manifest, 'utf8')).skippedLinks).toEqual(['target'])
+  })
+
+  it.skipIf(!posix)('copies again from a directory that was swapped out and restored', async () => {
+    const context = fixture()
+    const src = join(context.project, 'src')
+    const wrong = join(context.project, '..', `wrong-${randomUUID()}`)
+    mkdirSync(wrong)
+    cleanup.push(() => rmSync(wrong, { recursive: true, force: true }))
+    const file = join(src, 'a.ts')
+    const right = readFileSync(file, 'utf8')
+    writeFileSync(join(wrong, 'a.ts'), 'x'.repeat(right.length))
+    let swapped = false
+    vi.mocked(copyFile).mockImplementation(async (from, to, flags) => {
+      if (from !== file || swapped) return fs.copyFile(from, to, flags)
+      swapped = true
+      renameSync(src, `${wrong}-away`)
+      symlinkSync(wrong, src)
+      await fs.copyFile(from, to, flags)
+      unlinkSync(src)
+      renameSync(`${wrong}-away`, src)
+    })
+    const { copy } = await create(context)
+    expect(swapped).toBe(true)
+    expect(readFileSync(join(copy, 'src/a.ts'), 'utf8')).toBe(right)
+  })
+
+  it('stops streaming a growing file at its scanned size and copies the rest next round', async () => {
+    const context = fixture()
+    const log = join(context.project, 'train.log')
+    writeFileSync(log, 'start')
+    truncateSync(log, 65 * 1024 ** 2)
+    let streams = 0
+    vi.mocked(copyFile).mockImplementation(async (from, to, flags) => {
+      if (from !== log) return fs.copyFile(from, to, flags)
+      if (++streams === 1) appendFileSync(log, 'later')
+      throw failure('ENOTSUP')
+    })
+    const { copy } = await create({ ...context, unlimited: true })
+    expect(streams).toBe(2)
+    expect(statSync(join(copy, 'train.log')).size).toBe(65 * 1024 ** 2 + 5)
   })
 
   it.each(['ENOENT', 'ENOTDIR', 'EISDIR'])(
