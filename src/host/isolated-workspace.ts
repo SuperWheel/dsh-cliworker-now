@@ -1,21 +1,25 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { constants, createReadStream, existsSync, lstatSync, realpathSync } from 'node:fs'
+import { constants, createReadStream, createWriteStream, existsSync, lstatSync, realpathSync } from 'node:fs'
 import {
   chmod,
   copyFile,
   lstat,
   mkdir,
+  open,
   readFile,
   readdir,
   readlink,
   rename,
   rm,
   rmdir,
+  statfs,
   symlink,
   unlink,
+  utimes,
   writeFile,
 } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, posix } from 'node:path'
+import { pipeline } from 'node:stream/promises'
 import { z } from 'zod'
 import { diff3Merge } from './diff3.ts'
 
@@ -185,9 +189,11 @@ async function scanTree(
   while (pending.length) {
     options.signal?.throwIfAborted()
     const directory = pending.pop()!
-    const names = (await readdir(join(root, ...directory.split('/').filter(Boolean)))).sort()
+    await checkDirectory(root, directory)
+    const names = (await readdir(nativePath(root, directory))).sort()
     const children: string[] = []
     for (const name of names) {
+      options.signal?.throwIfAborted()
       if (EXCLUDED_NAMES.has(name)) continue
       const path = directory ? `${directory}/${name}` : name
       if (isMimoLock(path)) {
@@ -223,7 +229,7 @@ async function scanTree(
         )
     }
     // Reverse so the stack visits children in sorted order; parents stay before descendants.
-    pending.push(...children.reverse())
+    for (const child of children.reverse()) pending.push(child)
   }
   return entries
 }
@@ -231,17 +237,18 @@ async function scanTree(
 async function digest(
   path: string,
   size: number,
-  inspectText: boolean,
+  signal?: AbortSignal,
+  maxBaseBytes?: number,
 ): Promise<{ hash: string; text: boolean }> {
   if (size <= 8 * 1024 ** 2) {
-    const data = await readFile(path)
+    const data = await readFile(path, { signal })
     return {
       hash: createHash('sha256').update(data).digest('hex'),
-      text: inspectText && size <= ISOLATION_LIMITS.maxBaseBytes && !data.includes(0),
+      text: maxBaseBytes !== undefined && size <= maxBaseBytes && !data.includes(0),
     }
   }
   const hash = createHash('sha256')
-  for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer)
+  for await (const chunk of createReadStream(path, { signal })) hash.update(chunk as Buffer)
   return { hash: hash.digest('hex'), text: false }
 }
 const executable = (mode: number) => !windows && (mode & 0o111) !== 0
@@ -260,24 +267,184 @@ async function readManifest(paths: WorkspacePaths): Promise<Manifest> {
   return manifestSchema.parse(JSON.parse(await readFile(paths.manifest, 'utf8')))
 }
 
-/** scanTree visits paths in stable order and never follows symbolic links. */
-function copyFingerprint(scanned: Map<string, Scanned>): string {
-  const hash = createHash('sha256')
-  for (const [path, entry] of scanned) {
-    if (entry.kind === 'file')
-      hash.update(JSON.stringify([path, entry.kind, entry.size, entry.mtime, entry.ctime, entry.mode]))
-    else if (entry.kind === 'dir') hash.update(JSON.stringify([path, entry.kind, entry.ctime, entry.mode]))
-    else if (entry.kind === 'link' && insideTarget(path, entry.target!))
-      hash.update(
-        JSON.stringify([path, entry.kind, entry.target, entry.size, entry.mtime, entry.ctime, entry.mode]),
-      )
-  }
-  return hash.digest('hex')
+function sameFingerprint(a: Scanned | undefined, b: Scanned) {
+  return (
+    a?.kind === b.kind &&
+    a.size === b.size &&
+    a.mode === b.mode &&
+    a.mtime === b.mtime &&
+    a.ctime === b.ctime &&
+    a.target === b.target
+  )
 }
+
 class IsolationSourceChanged extends IsolationUnavailableError {
   constructor() {
     super('创建隔离副本期间主目录发生变化')
   }
+}
+
+const noSpace = '磁盘剩余空间不足，无法创建隔离副本'
+const diskFull = (error: unknown) =>
+  ['ENOSPC', 'EDQUOT'].includes((error as NodeJS.ErrnoException)?.code ?? '')
+function sourceChanged(error: unknown) {
+  const cause = error as NodeJS.ErrnoException
+  return (
+    error instanceof IsolationSourceChanged ||
+    ['ENOENT', 'ENOTDIR', 'EISDIR', 'ELOOP'].includes(cause?.code ?? '') ||
+    (cause?.syscall === 'readlink' && cause.code === 'EINVAL')
+  )
+}
+
+// A directory seen by the walk may have been replaced by a link since then.
+async function checkDirectory(root: string, directory: string) {
+  let current = root
+  if (!(await lstat(current)).isDirectory()) throw new IsolationSourceChanged()
+  if (!directory || directory === '.') return
+  for (const part of directory.split('/')) {
+    current = join(current, part)
+    if (!(await lstat(current)).isDirectory()) throw new IsolationSourceChanged()
+  }
+}
+
+async function sourceFile(project: string, path: string, size: number) {
+  await checkDirectory(project, posix.dirname(path))
+  const source = nativePath(project, path)
+  const status = await lstat(source)
+  if (!status.isFile() || status.size !== size) throw new IsolationSourceChanged()
+  return source
+}
+
+async function probeClone(project: string, path: string, size: number, directory: string) {
+  const probe = join(directory, '.clone-probe')
+  try {
+    await copyFile(
+      await sourceFile(project, path, size),
+      probe,
+      constants.COPYFILE_FICLONE_FORCE | constants.COPYFILE_EXCL,
+    )
+    return true
+  } catch {
+    return false
+  } finally {
+    await rm(probe, { force: true })
+  }
+}
+
+async function checkSpace(directory: string, bytes: number) {
+  const stats = await statfs(directory).catch(() => undefined)
+  if (!stats) return
+  const free = stats.bavail * stats.bsize
+  const needed = bytes + 1024 ** 3
+  if (free < needed)
+    throw new IsolationUnavailableError(
+      `${noSpace}（需要约 ${Math.ceil(needed / 1024 ** 2)} MiB，剩余 ${Math.floor(free / 1024 ** 2)} MiB）`,
+    )
+}
+
+async function copyRegular(
+  project: string,
+  path: string,
+  target: string,
+  entry: Scanned,
+  signal?: AbortSignal,
+) {
+  const source = await sourceFile(project, path, entry.size)
+  if (entry.size <= 64 * 1024 ** 2)
+    return copyFile(source, target, constants.COPYFILE_FICLONE | constants.COPYFILE_EXCL)
+  try {
+    await copyFile(source, target, constants.COPYFILE_FICLONE_FORCE | constants.COPYFILE_EXCL)
+  } catch (error) {
+    if (diskFull(error) || sourceChanged(error)) throw error
+    signal?.throwIfAborted()
+    const file = await open(
+      await sourceFile(project, path, entry.size),
+      constants.O_RDONLY | constants.O_NOFOLLOW,
+    )
+    try {
+      await pipeline(file.createReadStream(), createWriteStream(target, { flags: 'wx' }), { signal })
+    } finally {
+      await file.close()
+    }
+    if (!windows) await chmod(target, entry.mode)
+  }
+  const time = Number(entry.mtime) / 1e9
+  await utimes(target, time, time)
+}
+
+type CopyInput = Parameters<typeof createIsolatedWorkspace>[0]
+
+async function converge(input: CopyInput, paths: WorkspacePaths, limits: typeof ISOLATION_LIMITS) {
+  const { project, signal } = input
+  let previous = new Map<string, Scanned>()
+  const dirty = new Set<string>()
+  const skipped = new Set<string>()
+  let consecutive = false
+  let clone: boolean | undefined
+  for (let round = 0; round <= 5; round++) {
+    signal?.throwIfAborted()
+    const scanned = await scanTree(project, { ...limits, signal }).catch((error) => {
+      if (!sourceChanged(error)) throw error
+    })
+    if (!scanned) {
+      consecutive = false
+      continue
+    }
+    const changed = new Set(dirty)
+    for (const [path, entry] of scanned) if (!sameFingerprint(previous.get(path), entry)) changed.add(path)
+    if (consecutive && !changed.size && previous.size === scanned.size) return { scanned, skipped }
+    if (round === 5) break
+
+    // Remove children before parents, before any directory can become a link.
+    for (const path of [...previous.keys()].reverse()) {
+      const next = scanned.get(path)
+      if (next && !changed.has(path)) continue
+      const old = previous.get(path)!
+      if (old.kind === 'dir' && next?.kind === 'dir') continue
+      signal?.throwIfAborted()
+      if (skipped.delete(path) || old.kind === 'special') continue
+      await checkDirectory(paths.copy, posix.dirname(path))
+      const target = nativePath(paths.copy, path)
+      if (old.kind === 'dir') await rmdir(target)
+      else await rm(target, { force: true })
+    }
+    if (input.unlimited) {
+      let bytes = 0
+      for (const [path, entry] of scanned) {
+        if (entry.kind !== 'file') continue
+        if (clone === undefined && entry.size)
+          clone = await probeClone(project, path, entry.size, paths.directory)
+        if (clone) break
+        // Unchanged files already occupy space, but all text baselines are still pending.
+        if (changed.has(path)) bytes += entry.size
+        if (entry.size <= limits.maxBaseBytes) bytes += entry.size
+      }
+      await checkSpace(paths.directory, bytes)
+    }
+    dirty.clear()
+    for (const [path, entry] of scanned) {
+      if (!changed.has(path) || entry.kind === 'special') continue
+      signal?.throwIfAborted()
+      const target = nativePath(paths.copy, path)
+      await checkDirectory(paths.copy, posix.dirname(path))
+      if (entry.kind === 'dir') {
+        if (previous.get(path)?.kind !== 'dir') await mkdir(target)
+        continue
+      }
+      try {
+        if (entry.kind === 'file') await copyRegular(project, path, target, entry, signal)
+        else if (insideTarget(path, entry.target!)) await symlink(entry.target!, target)
+        else skipped.add(path)
+      } catch (error) {
+        if (sourceChanged(error)) dirty.add(path)
+        else if (entry.kind === 'link' && !diskFull(error)) skipped.add(path)
+        else throw error
+      }
+    }
+    previous = scanned
+    consecutive = true
+  }
+  throw new IsolationSourceChanged()
 }
 
 /**
@@ -293,62 +460,39 @@ export async function createIsolatedWorkspace(input: {
   unlimited?: boolean
   limits?: Partial<typeof ISOLATION_LIMITS>
 }): Promise<{ path: string; skippedLinks: number }> {
-  try {
-    return await copyWorkspace(input)
-  } catch (error) {
-    if (!(error instanceof IsolationSourceChanged)) throw error
-    input.signal?.throwIfAborted()
-    return copyWorkspace(input)
+  const limits = {
+    ...ISOLATION_LIMITS,
+    ...(input.unlimited && { maxEntries: UNLIMITED_MAX_ENTRIES, maxBytes: Infinity }),
+    ...input.limits,
   }
-}
-
-async function copyWorkspace(input: Parameters<typeof createIsolatedWorkspace>[0]) {
-  const limits = { ...ISOLATION_LIMITS, ...input.limits }
-  await ensurePrivateDirectory(input.root)
-  const paths = workspacePaths(realpathSync(input.root), input.workerId, input.project)
-  await rm(paths.directory, { recursive: true, force: true })
   try {
-    const scan = () =>
-      scanTree(input.project, {
-        signal: input.signal,
-        maxEntries: limits.maxEntries,
-        maxBytes: limits.maxBytes,
-      })
-    const scanned = await scan()
+    await ensurePrivateDirectory(input.root)
+    const paths = workspacePaths(realpathSync(input.root), input.workerId, input.project)
+    await rm(paths.directory, { recursive: true, force: true })
     await mkdir(paths.directory, { mode: 0o700 })
     if (!windows) await chmod(paths.directory, 0o700)
     await mkdir(paths.copy, { recursive: true, mode: 0o700 })
     await mkdir(paths.base, { mode: 0o700 })
+    const { scanned, skipped } = await converge(input, paths, limits)
     const entries: Record<string, Entry> = {}
     const skippedLinks: string[] = []
     for (const [path, entry] of scanned) {
       input.signal?.throwIfAborted()
-      const target = nativePath(paths.copy, path)
-      if (entry.kind === 'dir') {
-        await mkdir(target)
-        entries[path] = { type: 'dir' }
-      } else if (entry.kind === 'link') {
-        // Only relative links that stay inside the project are recreated; nothing is followed.
-        if (!insideTarget(path, entry.target!)) {
-          skippedLinks.push(path)
-          continue
-        }
-        try {
-          await symlink(entry.target!, target)
-          entries[path] = { type: 'link', target: entry.target! }
-        } catch {
-          skippedLinks.push(path)
-        }
+      if (entry.kind === 'dir') entries[path] = { type: 'dir' }
+      else if (entry.kind === 'link') {
+        if (skipped.has(path)) skippedLinks.push(path)
+        else entries[path] = { type: 'link', target: entry.target! }
       } else if (entry.kind === 'file') {
-        // Clone where the filesystem supports it (APFS, Btrfs, ReFS); otherwise a plain copy.
-        await copyFile(nativePath(input.project, path), target, constants.COPYFILE_FICLONE)
+        const target = nativePath(paths.copy, path)
+        await checkDirectory(paths.copy, posix.dirname(path))
         const status = await lstat(target, { bigint: true })
+        if (!status.isFile()) throw new IsolationSourceChanged()
         const size = Number(status.size)
-        const { hash, text } = await digest(target, size, true)
+        const { hash, text } = await digest(target, size, input.signal, limits.maxBaseBytes)
         if (text) {
           const base = nativePath(paths.base, path)
           await mkdir(dirname(base), { recursive: true, mode: 0o700 })
-          await copyFile(target, base, constants.COPYFILE_FICLONE)
+          await copyFile(target, base, constants.COPYFILE_FICLONE | constants.COPYFILE_EXCL)
           if (!windows) await chmod(base, 0o600)
         }
         const mode = Number(status.mode) & 0o7777
@@ -363,10 +507,7 @@ async function copyWorkspace(input: Parameters<typeof createIsolatedWorkspace>[0
           ctime: String(status.ctimeNs),
         }
       }
-      // Sockets, FIFOs and devices are not project content.
     }
-    input.signal?.throwIfAborted()
-    if (copyFingerprint(scanned) !== copyFingerprint(await scan())) throw new IsolationSourceChanged()
     input.signal?.throwIfAborted()
     await writeManifest(paths, {
       version: 1,
@@ -377,12 +518,13 @@ async function copyWorkspace(input: Parameters<typeof createIsolatedWorkspace>[0
       entries,
       skippedLinks,
     })
+    input.signal?.throwIfAborted()
     return { path: paths.copy, skippedLinks: skippedLinks.length }
   } catch (error) {
     await removeIsolatedWorkspace(input.root, input.workerId)
-    // A scanned path can disappear or change type before the copy or verification walk reaches it.
-    if (['ENOENT', 'ENOTDIR', 'EISDIR'].includes((error as NodeJS.ErrnoException).code ?? ''))
-      throw new IsolationSourceChanged()
+    input.signal?.throwIfAborted()
+    if (diskFull(error)) throw new IsolationUnavailableError(noSpace)
+    if (sourceChanged(error)) throw new IsolationSourceChanged()
     throw error
   }
 }
@@ -435,7 +577,10 @@ type Action =
 /** Exact-case, link-free view of one main-directory path. */
 class MainView {
   private listings = new Map<string, Set<string> | undefined>()
-  constructor(private project: string) {}
+  constructor(
+    private project: string,
+    private signal?: AbortSignal,
+  ) {}
   private async names(directory: string) {
     if (!this.listings.has(directory))
       this.listings.set(
@@ -476,7 +621,7 @@ class MainView {
     const mode = status.mode & 0o7777
     return {
       type: 'file',
-      ...(await digest(full, status.size, false)),
+      ...(await digest(full, status.size, this.signal)),
       exec: executable(mode),
       mode,
       size: status.size,
@@ -522,7 +667,7 @@ export async function mergeIsolatedWorkspace(input: {
     throw new Error('隔离副本元数据与当前任务不一致')
   const scanned = await scanTree(copy, {
     signal: input.signal,
-    maxEntries: ISOLATION_LIMITS.maxScanEntries,
+    maxEntries: Object.keys(manifest.entries).length + ISOLATION_LIMITS.maxScanEntries,
     baseline: manifest.entries,
   }).catch((error) => {
     if (error instanceof IsolationUnavailableError) throw new Error('副本中的文件过多，无法合并')
@@ -546,7 +691,7 @@ export async function mergeIsolatedWorkspace(input: {
       const full = nativePath(copy, path)
       side = {
         type: 'file',
-        hash: unchanged ? base.hash : (await digest(full, current.size, false)).hash,
+        hash: unchanged ? base.hash : (await digest(full, current.size, input.signal)).hash,
         exec: executable(current.mode),
         mode: current.mode,
         size: current.size,
@@ -589,7 +734,7 @@ export async function mergeIsolatedWorkspace(input: {
   for (const { path } of changed)
     byCase.set(path.toLowerCase(), [...(byCase.get(path.toLowerCase()) ?? []), path])
   const caseRenames = new Set([...byCase.values()].filter((group) => group.length > 1).flat())
-  const main = new MainView(input.project)
+  const main = new MainView(input.project, input.signal)
   const actions: Action[] = []
   for (const change of changed) {
     input.signal?.throwIfAborted()
@@ -738,7 +883,7 @@ async function applyActions(project: string, actions: Action[], signal?: AbortSi
   }
   // A fresh view per check: earlier steps may have created parent directories.
   const unchanged = async (path: string, expected: Main | undefined) => {
-    if (!same(await new MainView(project).entry(path), expected))
+    if (!same(await new MainView(project, signal).entry(path), expected))
       throw new Error(`合并期间主目录中的 ${path} 发生变化，请重新合并`)
   }
   try {
