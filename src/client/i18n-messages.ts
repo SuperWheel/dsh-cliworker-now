@@ -951,6 +951,8 @@ export const en = {
   '合并失败：{reason}': 'Merge failed: {reason}',
   '主目录中的 {path} 不是目录，已停止合并': '{path} in the main folder is not a folder; the merge was stopped',
   '合并期间主目录中的 {path} 发生变化，请重新合并': '{path} in the main folder changed during the merge. Merge again',
+  '合并期间副本中的 {path} 发生变化，请重新合并': '{path} in the copy changed during the merge. Merge again',
+  '合并期间副本发生变化，请重新合并': 'The copy changed during the merge. Merge again',
   '合并写回中途失败，主目录可能已部分更新，可再次合并：{detail}': 'Writing back failed partway; the main folder may be partly updated. You can merge again: {detail}',
   '已创建隔离副本': 'Isolated copy created',
   '已重新创建隔离副本': 'Isolated copy recreated',

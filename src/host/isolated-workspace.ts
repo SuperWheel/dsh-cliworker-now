@@ -164,6 +164,7 @@ interface Scanned {
   mtime: string
   ctime: string
   ino: string
+  dev: string
   target?: string
 }
 /** Relative POSIX path of a link target, or undefined when it can leave the project. */
@@ -210,6 +211,7 @@ async function scanTree(
         mtime: String(status.mtimeNs),
         ctime: String(status.ctimeNs),
         ino: String(status.ino),
+        dev: String(status.dev),
       }
       if (status.isDirectory()) {
         entries.set(path, { kind: 'dir', ...common })
@@ -362,19 +364,14 @@ async function checkSpace(directory: string, bytes: number) {
 
 const LARGE_FILE = 64 * 1024 ** 2
 /** Clones when the filesystem can; otherwise streams, so a stop does not wait for the whole file. */
-async function copyLarge(
-  source: string,
-  target: string,
-  size: number,
-  signal?: AbortSignal,
-  beforeStream?: () => Promise<void>,
-) {
+async function copyLarge(source: string, target: string, size: number, signal?: AbortSignal, clone = true) {
   try {
+    if (!clone) throw new Error('clone not wanted')
     await copyFile(source, target, constants.COPYFILE_FICLONE_FORCE | constants.COPYFILE_EXCL)
   } catch (error) {
-    if (diskFull(error) || sourceChanged(error)) throw error
+    const { code } = error as NodeJS.ErrnoException
+    if (code === 'EEXIST' || diskFull(error) || sourceChanged(error)) throw error
     signal?.throwIfAborted()
-    await beforeStream?.()
     const file = await open(source, constants.O_RDONLY | constants.O_NOFOLLOW)
     try {
       // A growing file (such as a log) must not keep the copy running past the checked size.
@@ -393,12 +390,11 @@ async function copyRegular(
   target: string,
   entry: Scanned,
   signal?: AbortSignal,
-  beforeStream?: () => Promise<void>,
 ) {
   const source = await sourceFile(project, path, entry.size)
   if (entry.size <= LARGE_FILE)
     return copyFile(source, target, constants.COPYFILE_FICLONE | constants.COPYFILE_EXCL)
-  await copyLarge(source, target, entry.size, signal, beforeStream)
+  await copyLarge(source, target, entry.size, signal)
   const time = Number(entry.mtime) / 1e9
   await utimes(target, time, time)
   // Last: on Windows this restores the read-only attribute, which would block utimes().
@@ -413,7 +409,8 @@ async function converge(input: CopyInput, paths: WorkspacePaths, limits: typeof 
   const dirty = new Set<string>()
   const skipped = new Set<string>()
   let consecutive = false
-  let clone: boolean | undefined
+  // Per source volume: a project can contain mounted folders.
+  const clones = new Map<string, boolean>()
   for (let round = 0; round <= 5; round++) {
     signal?.throwIfAborted()
     const scanned = await scanTree(project, { ...limits, signal }).catch((error) => {
@@ -458,9 +455,10 @@ async function converge(input: CopyInput, paths: WorkspacePaths, limits: typeof 
       let bytes = 0
       for (const [path, entry] of scanned) {
         if (entry.kind !== 'file') continue
-        if (clone === undefined && entry.size)
-          clone = await probeClone(project, path, entry.size, paths.directory)
-        if (clone) break
+        if (!entry.size) continue
+        if (!clones.has(entry.dev))
+          clones.set(entry.dev, await probeClone(project, path, entry.size, paths.directory))
+        if (clones.get(entry.dev)) continue
         // Unchanged files already occupy space, but all text baselines are still pending.
         if (changed.has(path)) bytes += entry.size
         if (entry.size <= limits.maxBaseBytes) bytes += entry.size
@@ -484,11 +482,7 @@ async function converge(input: CopyInput, paths: WorkspacePaths, limits: typeof 
       try {
         if (!parents.has(parent)) parents.set(parent, checkDirectory(project, parent))
         await parents.get(parent)
-        if (entry.kind === 'file')
-          await copyRegular(project, path, target, entry, signal, async () => {
-            // The probe covered another file; this one may sit on a volume that cannot clone.
-            if (input.unlimited && clone) await checkSpace(paths.directory, entry.size)
-          })
+        if (entry.kind === 'file') await copyRegular(project, path, target, entry, signal)
         else if (insideTarget(path, entry.target!)) await symlink(entry.target!, target)
         else skipped.add(path)
       } catch (error) {
@@ -629,7 +623,7 @@ type Action =
   | {
       kind: 'write'
       path: string
-      source: Buffer | { path: string; size: number; hash: string }
+      source: Buffer | { path: string; size: number; hash: string; mode: number }
       mode?: number
       expected?: Main
     }
@@ -734,6 +728,7 @@ export async function mergeIsolatedWorkspace(input: {
     maxEntries: Object.keys(manifest.entries).length + ISOLATION_LIMITS.maxScanEntries,
     baseline: manifest.entries,
   }).catch((error) => {
+    if (sourceChanged(error)) throw new Error('合并期间副本发生变化，请重新合并')
     if (error instanceof IsolationUnavailableError) throw new Error('副本中的文件过多，无法合并')
     throw error
   })
@@ -841,7 +836,7 @@ export async function mergeIsolatedWorkspace(input: {
         actions.push({
           kind: 'write',
           path,
-          source: { path: side.path, size: side.size, hash: side.hash },
+          source: { path: side.path, size: side.size, hash: side.hash, mode: side.mode },
           mode: finalMode(current, side, base?.type === 'file' ? base.exec : undefined),
           expected: current,
         })
@@ -959,19 +954,20 @@ async function applyActions(project: string, actions: Action[], signal?: AbortSi
       const temporary = join(dirname(target), `.${basename(target)}.cwn-merge-${randomUUID().slice(0, 8)}`)
       const { source } = action
       try {
-        let hash: string | undefined
         if (Buffer.isBuffer(source)) await writeFile(temporary, source, { flag: 'wx', mode: 0o600 })
-        else if (source.size > LARGE_FILE) {
-          // readFile() cannot load files of 2 GiB and more.
-          await copyLarge(source.path, temporary, source.size, signal)
-          if (!windows) await chmod(temporary, 0o600)
-          hash = (await digest(temporary, source.size, signal)).hash
-        } else {
-          const data = await readFile(source.path)
-          hash = createHash('sha256').update(data).digest('hex')
-          await writeFile(temporary, data, { flag: 'wx', mode: 0o600 })
+        else {
+          if (source.size > LARGE_FILE) {
+            // readFile() cannot load files of 2 GiB and more. A clone starts with the source's
+            // permissions, so it is only used when they are no wider than the final ones.
+            const clone = (source.mode & 0o777 & ~(action.mode ?? 0o600)) === 0
+            await copyLarge(source.path, temporary, source.size, signal, clone)
+            if (!windows) await chmod(temporary, 0o600)
+          } else await writeFile(temporary, await readFile(source.path), { flag: 'wx', mode: 0o600 })
+          // The copy is deleted after a merge: content appended since the comparison must not be lost.
+          const { size } = await lstat(source.path)
+          if (size !== source.size || (await digest(temporary, size, signal)).hash !== source.hash)
+            throw new IsolationSourceChanged()
         }
-        if (!Buffer.isBuffer(source) && hash !== source.hash) throw new IsolationSourceChanged()
       } catch (error) {
         // An existing file with this name is not ours to remove.
         if ((error as NodeJS.ErrnoException).code !== 'EEXIST') await rm(temporary, { force: true })

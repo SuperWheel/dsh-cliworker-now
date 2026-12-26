@@ -295,6 +295,22 @@ describe('large files in a merge', () => {
     expect(readdirSync(context.project).filter((name) => name.includes('cwn-merge'))).toEqual([])
   })
 
+  it('does not lose content appended to a large file during the merge', async () => {
+    const context = fixture()
+    const { copy } = await create(context)
+    const made = join(copy, 'large.bin')
+    writeFileSync(made, 'head')
+    truncateSync(made, size)
+    vi.mocked(copyFile).mockImplementationOnce(async () => {
+      appendFileSync(made, 'late result')
+      throw failure('ENOTSUP')
+    })
+    await expect(mergeIsolatedWorkspace(context)).rejects.toThrow('请重新合并')
+    expect(existsSync(join(context.project, 'large.bin'))).toBe(false)
+    expect(await mergeIsolatedWorkspace(context)).toMatchObject({ status: 'merged', written: ['large.bin'] })
+    expect(statSync(join(context.project, 'large.bin')).size).toBe(size + 'late result'.length)
+  })
+
   it('finishes writing back once the project has started to change', async () => {
     const context = fixture()
     const { copy } = await create(context)

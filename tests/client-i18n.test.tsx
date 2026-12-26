@@ -198,6 +198,10 @@ it.each([
 
 it('translates the copy size setting feedback', () => {
   setLanguagePreference('en')
+  expect(hostText('合并失败：合并期间副本中的 a/b.bin 发生变化，请重新合并')).toBe(
+    'Merge failed: a/b.bin in the copy changed during the merge. Merge again',
+  )
+  expect(hostText('合并期间副本发生变化，请重新合并')).toBe('The copy changed during the merge. Merge again')
   expect(t('正在保存不限制副本大小…')).toBe('Saving copy size setting…')
   expect(t('不限制副本大小未保存，请重试')).toBe('Copy size setting was not saved. Try again')
 })
