@@ -196,6 +196,31 @@ it.each([
   expect(hostText(message)).toBe(message)
 })
 
+it('translates the copy size setting feedback', () => {
+  setLanguagePreference('en')
+  expect(hostText('合并失败：合并期间副本中的 a/b.bin 发生变化，请重新合并')).toBe(
+    'Merge failed: a/b.bin in the copy changed during the merge. Merge again',
+  )
+  expect(hostText('合并期间副本发生变化，请重新合并')).toBe('The copy changed during the merge. Merge again')
+  expect(t('正在保存不限制副本大小…')).toBe('Saving copy size setting…')
+  expect(t('不限制副本大小未保存，请重试')).toBe('Copy size setting was not saved. Try again')
+})
+
+it.each([
+  ['磁盘剩余空间不足，无法创建隔离副本', 'Not enough disk space to create an isolated copy'],
+  [
+    '磁盘剩余空间不足，无法创建隔离副本（需要约 12345 MiB，剩余 0 MiB）',
+    'Not enough disk space to create an isolated copy (about 12345 MiB needed, 0 MiB available)',
+  ],
+])('translates the disk error by itself and in a queue notice: %s', (reason, english) => {
+  const notice = `${reason}；已改为排队，等待主目录空闲`
+  setLanguagePreference('en')
+  expect(operationMessage(new Error(reason))).toBe(english)
+  expect(hostText(notice)).toBe(`${english}; queued instead until the main folder is free`)
+  setLanguagePreference('zh')
+  expect(hostText(notice)).toBe(notice)
+})
+
 it('maps isolated-copy Host messages, translating a nested Host reason but not paths or details', () => {
   setLanguagePreference('en')
   expect(hostText('项目文件数超过隔离副本上限（20000 个）；已改为排队，等待主目录空闲')).toBe(

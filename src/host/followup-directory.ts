@@ -38,6 +38,7 @@ export async function prepareFollowupCopy(runtime: WorkerRuntime, worker: Worker
       root,
       workerId: worker.id,
       project: worker.project,
+      unlimited: runtime.generalSettings().unlimitedIsolatedCopies,
       signal,
     })
     signal.throwIfAborted()

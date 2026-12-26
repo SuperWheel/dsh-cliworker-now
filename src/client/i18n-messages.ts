@@ -892,6 +892,11 @@ export const en = {
   '在项目副本中同时运行，完成后由主 Agent 合并回项目': 'Runs in a project copy; the main agent merges it back',
   '正在保存同目录写任务并行…': 'Saving parallel writes…',
   '同目录写任务并行未保存，请重试': 'Parallel writes setting was not saved. Try again',
+  不限制副本大小: 'No copy size limit',
+  '大于 1 GB 或超过 2 万个文件的项目也创建副本':
+    'Also copy projects over 1 GB or with more than 20,000 files',
+  '正在保存不限制副本大小…': 'Saving copy size setting…',
+  '不限制副本大小未保存，请重试': 'Copy size setting was not saved. Try again',
   // ask before dispatch (general-settings)
   '调用前询问模型': 'Ask for model before dispatch',
   '关闭后新对话直接使用项目的默认模型、强度与上次确认的角色；无有效设定时仍会询问': 'When off, a new conversation starts with the project\'s default model, effort and last confirmed role; it still asks if no valid choice is saved',
@@ -939,10 +944,15 @@ export const en = {
   '{reason}；已改为排队，等待主目录空闲': '{reason}; queued instead until the main folder is free',
   '项目文件数超过隔离副本上限（{limit} 个）': 'The project has more files than the isolated copy limit ({limit})',
   '项目文件总大小超过隔离副本上限（{limit} MiB）': 'The project is larger than the isolated copy limit ({limit} MiB)',
+  '磁盘剩余空间不足，无法创建隔离副本': 'Not enough disk space to create an isolated copy',
+  '磁盘剩余空间不足，无法创建隔离副本（需要约 {needed} MiB，剩余 {available} MiB）':
+    'Not enough disk space to create an isolated copy (about {needed} MiB needed, {available} MiB available)',
   '无法创建隔离副本：{detail}': 'Could not create an isolated copy: {detail}',
   '合并失败：{reason}': 'Merge failed: {reason}',
   '主目录中的 {path} 不是目录，已停止合并': '{path} in the main folder is not a folder; the merge was stopped',
   '合并期间主目录中的 {path} 发生变化，请重新合并': '{path} in the main folder changed during the merge. Merge again',
+  '合并期间副本中的 {path} 发生变化，请重新合并': '{path} in the copy changed during the merge. Merge again',
+  '合并期间副本发生变化，请重新合并': 'The copy changed during the merge. Merge again',
   '合并写回中途失败，主目录可能已部分更新，可再次合并：{detail}': 'Writing back failed partway; the main folder may be partly updated. You can merge again: {detail}',
   '已创建隔离副本': 'Isolated copy created',
   '已重新创建隔离副本': 'Isolated copy recreated',

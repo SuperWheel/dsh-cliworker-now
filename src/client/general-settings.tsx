@@ -28,6 +28,7 @@ function readSettings(raw: string): Settings {
   // Absent fields are an older Host's defaults (`follow`, off, asking, 30 minutes, no idle limit); any other value is rejected.
   const language = next?.language ?? 'follow'
   const isolatedParallelWrites = next?.isolatedParallelWrites ?? false
+  const { unlimitedIsolatedCopies = false } = next ?? {}
   const askBeforeDispatch = next?.askBeforeDispatch ?? true
   const showDshSubagents = next?.showDshSubagents ?? true
   const backgroundCliCheck = next?.backgroundCliCheck ?? true
@@ -41,6 +42,7 @@ function readSettings(raw: string): Settings {
     !count(next?.defaultMaxConcurrent) ||
     !LANGUAGE_PREFERENCES.includes(language) ||
     typeof isolatedParallelWrites !== 'boolean' ||
+    typeof unlimitedIsolatedCopies !== 'boolean' ||
     typeof askBeforeDispatch !== 'boolean' ||
     typeof showDshSubagents !== 'boolean' ||
     typeof backgroundCliCheck !== 'boolean' ||
@@ -49,14 +51,35 @@ function readSettings(raw: string): Settings {
     (idleTimeLimitMs !== 0 && !duration(idleTimeLimitMs, 60_000))
   )
     throw new Error(t('收到无效的通用设置，请重试'))
-  return { ...next, language, isolatedParallelWrites, askBeforeDispatch, showDshSubagents, backgroundCliCheck, taskTimeLimitMs, defaultTaskTimeLimitMs, idleTimeLimitMs }
+  return {
+    ...next,
+    language,
+    isolatedParallelWrites,
+    unlimitedIsolatedCopies,
+    askBeforeDispatch,
+    showDshSubagents,
+    backgroundCliCheck,
+    taskTimeLimitMs,
+    defaultTaskTimeLimitMs,
+    idleTimeLimitMs,
+  }
 }
 
-type Field = 'language' | 'maxConcurrent' | 'isolatedParallelWrites' | 'askBeforeDispatch' | 'showDshSubagents' | 'backgroundCliCheck' | 'taskTimeLimitMs' | 'idleTimeLimitMs'
+type Field =
+  | 'language'
+  | 'maxConcurrent'
+  | 'isolatedParallelWrites'
+  | 'unlimitedIsolatedCopies'
+  | 'askBeforeDispatch'
+  | 'showDshSubagents'
+  | 'backgroundCliCheck'
+  | 'taskTimeLimitMs'
+  | 'idleTimeLimitMs'
 const SAVING: Record<Field, MessageKey> = {
   language: '正在保存界面语言…',
   maxConcurrent: '正在保存同时对话数…',
   isolatedParallelWrites: '正在保存同目录写任务并行…',
+  unlimitedIsolatedCopies: '正在保存不限制副本大小…',
   askBeforeDispatch: '正在保存调用前询问模型…',
   showDshSubagents: '正在保存 DSH 子 Agent 显示设置…',
   backgroundCliCheck: '正在保存后台检查 CLI 设置…',
@@ -67,6 +90,7 @@ const UNSAVED: Record<Field, MessageKey> = {
   language: '界面语言未保存，请重新选择重试',
   maxConcurrent: '同时对话数未保存，请重新选择重试',
   isolatedParallelWrites: '同目录写任务并行未保存，请重试',
+  unlimitedIsolatedCopies: '不限制副本大小未保存，请重试',
   askBeforeDispatch: '调用前询问模型未保存，请重试',
   showDshSubagents: 'DSH 子 Agent 显示设置未保存，请重试',
   backgroundCliCheck: '后台检查 CLI 设置未保存，请重试',
@@ -91,6 +115,7 @@ export function GeneralSettingsPane({ api, sessionId }: { api: API; sessionId: s
   const languageHintId = useId()
   const hintId = useId()
   const isolationHintId = useId()
+  const copySizeHintId = useId()
   const askHintId = useId()
   const taskTimeHintId = useId()
   const idleTimeHintId = useId()
@@ -265,6 +290,22 @@ export function GeneralSettingsPane({ api, sessionId }: { api: API; sessionId: s
             />
           </div>
           {feedback('isolatedParallelWrites')}
+          <div className="cwn-setting-row">
+            <span className="cwn-setting-row-text">
+              <span>{t('不限制副本大小')}</span>
+              <span className="cwn-setting-description" id={copySizeHintId}>
+                {t('大于 1 GB 或超过 2 万个文件的项目也创建副本')}
+              </span>
+            </span>
+            <Switch
+              checked={settings?.unlimitedIsolatedCopies ?? false}
+              onChange={(enabled) => void save('unlimitedIsolatedCopies', enabled)}
+              label={t('不限制副本大小')}
+              describedBy={copySizeHintId}
+              disabled={disabled || !settings?.isolatedParallelWrites}
+            />
+          </div>
+          {feedback('unlimitedIsolatedCopies')}
           <div className="cwn-setting-row">
             <span className="cwn-setting-row-text">
               <span>{t('调用前询问模型')}</span>

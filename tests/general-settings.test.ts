@@ -53,6 +53,26 @@ it('persists the interface language next to the limit and restores follow on nul
   expect(storage.setGeneralSettings({ language: null })).toEqual({ maxConcurrent: 2 })
 })
 
+it('persists the copy size preference independently of parallel writes and restores the limit on null', async () => {
+  const state = join(directory(), 'state')
+  const backend = { resolveExecutable: vi.fn(), spawn: vi.fn() } as unknown as ProcessBackend
+  const runtime = new WorkerRuntime(new WorkerStorage(state), backend, DEFAULT_CONFIG)
+  expect(runtime.generalSettings().unlimitedIsolatedCopies).toBe(false)
+  runtime.setGeneralSettings({ isolatedParallelWrites: true, unlimitedIsolatedCopies: true })
+  runtime.setGeneralSettings({ isolatedParallelWrites: false })
+  expect(() => runtime.setGeneralSettings({ unlimitedIsolatedCopies: 'false' })).toThrow()
+  await runtime.close()
+
+  const restarted = new WorkerRuntime(new WorkerStorage(state), backend, DEFAULT_CONFIG)
+  cleanup.push(() => restarted.close())
+  expect(restarted.generalSettings()).toMatchObject({
+    isolatedParallelWrites: false,
+    unlimitedIsolatedCopies: true,
+  })
+  expect(restarted.setGeneralSettings({ unlimitedIsolatedCopies: null }).unlimitedIsolatedCopies).toBe(false)
+  expect(restarted.storage.generalSettings()).toEqual({ isolatedParallelWrites: false })
+})
+
 it('keeps asking before dispatch for older settings and persists turning it off privately', async () => {
   const state = join(directory(), 'state')
   let storage = new WorkerStorage(state)
@@ -159,6 +179,7 @@ it('uses the saved limit over the config and admits queued work as soon as it is
     defaultMaxConcurrent: 0,
     language: 'follow',
     isolatedParallelWrites: false,
+    unlimitedIsolatedCopies: false,
     askBeforeDispatch: true,
     showDshSubagents: true,
     backgroundCliCheck: true,
@@ -173,6 +194,7 @@ it('uses the saved limit over the config and admits queued work as soon as it is
     defaultMaxConcurrent: 0,
     language: 'follow',
     isolatedParallelWrites: false,
+    unlimitedIsolatedCopies: false,
     askBeforeDispatch: true,
     showDshSubagents: true,
     backgroundCliCheck: true,
