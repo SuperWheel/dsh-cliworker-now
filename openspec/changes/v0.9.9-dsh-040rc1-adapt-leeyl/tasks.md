@@ -49,14 +49,16 @@
   - 发布验收在 Windows Desktop 发现，v0.9.8 同样存在；提交 `4ad7bac4`，新增 11 条用例中 10 条在旧代码上失败、修复后通过，关联 7 文件 284 通过。
   - Mac Desktop 原句复测：直接弹出 Codex 选型卡片，`rc099/route.txt` 内容为 route-ok（`desktop-mac/routing/report.md`）。
 - [x] 3.8 发布验收：自动检查、打包、Mac Desktop。证据在 `cliworker-now-test/test/2026-12-27-v0.9.9-release/`。
-  - 安装包由 `4ad7bac4` 构建，1,459 个文件，SHA-256 `7f413894…5408`，敏感内容扫描为空；官方 dsh 0.4.0-rc.1 隔离 profile 安装后逐字节一致，宿主启动正常。与上一候选包（`485a8fc0`）只差 `lib/index.js`、`lib/types/host/routing.js` 及其 map。
-  - `4ad7bac4` 全量 Vitest 三分片：9,509 通过、18 跳过、3 失败。两条 ZCode 大快照用例因夹具 600 毫秒时限失败（空闲时缩到 300 毫秒可复现同样报错，放宽到 5 秒通过），已放宽；一条 WorkBuddy 强度用例失败一次，原因未查明，单独重跑 3 次通过，该实现本版未改。typecheck、lint 0 error、规格 39/39、`git diff --check` 通过。
+  - 最终安装包由 `71760bd7` 构建，1,459 个文件，SHA-256 `856137df…bae5`，敏感内容扫描为空；官方 dsh 0.4.0-rc.1 隔离 profile 安装后逐字节一致，宿主启动正常。与实测所用的 `485a8fc0` 包只差 `lib/index.js`、`lib/types/host/routing.js`、`lib/types/host/storage.js` 及其 map，`lib/client.js` 逐字节相同。
+  - `4ad7bac4` 全量 Vitest 三分片：9,509 通过、18 跳过、3 失败。两条 ZCode 大快照用例因夹具 600 毫秒时限失败（空闲时缩到 300 毫秒可复现同样报错，放宽到 5 秒通过），已放宽；一条 WorkBuddy 用例随机失败，查明是模拟 CLI 的 stdin 与就绪 socket 竞态（加压 912 次失败 6 次，修正夹具后 936 次全过，`58910b4a`）。`71760bd7` 全量 9,515 通过、18 跳过、0 失败。typecheck、lint 0 error、规格 39/39、`git diff --check` 通过。
   - Mac Desktop（`485a8fc0`，`desktop-mac/report.md`）：6 组件运行、18 个 CLI 列出；旧 Worker 列表 Token 为 15.5K、22.2K、15.7K、42.6K，与运行记录一致，无用量的不显示；`/goal`、`/feedback` 打开后输入框清空；Codex 派遣与续聊产物为 first、second。主对话模型请求两次连接错误，自动重试恢复。
   - Mac 大项目并行（`485a8fc0`，DSH 0.4.0-rc.1，`desktop-mac/parallel/report.md`）：1.2 GB、21,002 个文件，豆包在主目录写约 4 分钟，CodeBuddy 副本 16 秒建成并先完成；合并后两边改动、24 行日志和删除均正确，1.2 GB 文件哈希不变。测试后开关恢复关闭，合成数据已删，工作区原有 59 个文件哈希不变。
 - [ ] 3.9 发布验收：Windows 远程检查与 Desktop 实测。
-  - 远程检查在 `485a8fc0` 上通过（运行 `c6991ec0`，32 文件，1,060 通过、8 跳过），`4ad7bac4` 尚未重跑。
+  - 远程检查在 `485a8fc0` 上通过（运行 `c6991ec0`，32 文件，1,060 通过、8 跳过），`71760bd7` 尚未重跑。
   - Windows Desktop 装入 `485a8fc0` 候选包，1,459 个文件哈希一致，profile 已备份；6 组件运行、旧会话可打开、`/goal` 正常、无用量 Worker 不显示 Token、Codex 派遣完成。
   - 续聊发送时测试机停止响应 SSH（TCP 可连，握手超时），原因未查明；续聊、Antigravity 派遣与停止、最终候选包安装未完成。
+- [x] 3.10 修复另一 Host 正在写 `host.lock` 时误报「Invalid store lock」。
+  - 验收全量测试中随机失败一次后查明：获锁方先建空文件再写内容，竞争方读到空文件。互斥未被破坏，只是提示错误。提交 `71760bd7`，新增 3 条用例，其中 2 条在旧代码必现失败；修复后加压 18 轮通过。
 
 ## 4. 版本与文档 〔后端｜1h｜前置 3〕
 
