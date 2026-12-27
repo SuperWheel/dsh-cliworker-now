@@ -76,6 +76,25 @@ it('refuses an unreadable claim without removing it', () => {
   expect(locks(directory)).toEqual([claim])
 })
 
+it.each(['', '{"pid":'])('reports a live owner whose host.lock is still being written (%j)', (partial) => {
+  const directory = store()
+  // SIMULATED: the winner has published its claim and created host.lock, but not finished writing it.
+  const liveClaim = `host.lock.${randomUUID()}`
+  writeFileSync(join(directory, 'host.lock'), partial, { mode: 0o600 })
+  writeFileSync(join(directory, liveClaim), JSON.stringify({ pid: process.ppid, token: 'other' }), { mode: 0o600 })
+  expect(() => new WorkerStorage(directory)).toThrow('already owned')
+  expect(locks(directory)).toEqual(['host.lock', liveClaim])
+})
+
+it('refuses an unreadable host.lock that no live Host owns without removing it', () => {
+  const directory = store()
+  writeFileSync(join(directory, 'host.lock'), '', { mode: 0o600 })
+  writeFileSync(join(directory, `host.lock.${randomUUID()}`), JSON.stringify({ pid: deadPid(), token: 'old' }), { mode: 0o600 })
+  const before = locks(directory)
+  expect(() => new WorkerStorage(directory)).toThrow('inspect host.lock before recovery')
+  expect(locks(directory)).toEqual(before)
+})
+
 it('lets at most one of several concurrently starting Hosts own a store with a stale lock', async () => {
   const directory = store()
   writeFileSync(join(directory, 'host.lock'), JSON.stringify({ pid: deadPid(), token: 'old' }), { mode: 0o600 })

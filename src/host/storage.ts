@@ -883,10 +883,10 @@ export class WorkerStorage {
         if (path === this.candidate || (name !== 'host.lock' && !LOCK_CLAIM.test(name))) continue
         const owner = readLockOwner(path)
         if (owner === 'missing') continue
-        if (owner === 'invalid') conflict = { invalid: name }
-        else if (lockOwnerAlive(owner.pid, path, startedAt)) conflict ??= 'live'
+        // A live claim wins over an unreadable file: its Host may still be writing host.lock.
+        if (owner === 'invalid') conflict ??= { invalid: name }
+        else if (lockOwnerAlive(owner.pid, path, startedAt)) conflict = 'live'
         else if (name !== 'host.lock') stale.push(path)
-        if (conflict && conflict !== 'live') break
       }
       if (!conflict) {
         for (const path of stale) rmSync(path, { force: true })
