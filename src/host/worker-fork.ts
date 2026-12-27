@@ -157,6 +157,8 @@ export async function forkWorkerConversation(deps: WorkerForkDependencies, atMes
       id: randomUUID(), parentSessionId: source.parentSessionId, project: source.project,
       title: `${source.title.slice(0, 180)}·分支`, agentName: forkWorkerName(source, deps.workers(), deps.occupiedNames?.()), agentNameOrigin: 'custom',
       preference: structuredClone(source.preference), mode: source.mode, transport: source.transport,
+      // Same conversation, same user choice; without one the fork keeps following the parent.
+      ...(source.level ? { level: source.level } : {}),
       ...(source.role ? { role: structuredClone(source.role) } : {}),
       ...(source.goal ? { goal: { ...structuredClone(source.goal), revision: 1, updatedAt: now } } : {}),
       ...(native ? { conversationId: native.conversationId } : {}),

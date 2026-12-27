@@ -104,6 +104,14 @@ describe('模拟：分支事务', () => {
     expect(vi.mocked(f.deps.child).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(f.deps.publish).mock.invocationCallOrder[0]!)
     expect(f.nativeRollback).not.toHaveBeenCalled()
   })
+  it.each(['ask', 'auto', 'full', undefined] as const)('keeps the permission level the user chose for the source: %s', async (level) => {
+    const f = fixture()
+    if (level) f.worker.level = level
+    await forkWorkerConversation(f.deps, '', signal())
+    const child = vi.mocked(f.deps.publish).mock.calls[0]![0]
+    expect(child.level).toBe(level)
+    expect('level' in child).toBe(level !== undefined)
+  })
   it('reports a confirmed child bootstrap failure without rolling back the admitted Worker', async () => {
     const f = fixture(), failure = new Error('模拟初始化失败')
     vi.mocked(f.deps.child).mockResolvedValueOnce({ binding: { ...f.worker.harnessConversation!, sessionId: '分支子会话' },
