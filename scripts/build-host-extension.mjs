@@ -26,7 +26,7 @@ const targetVersion = targetFlag < 0 ? hostTargets.extensionDefault : process.ar
 if (!Object.hasOwn(hostTargets.targets, targetVersion)) throw new Error('Unsupported pinned extension target')
 const target = hostTargets.targets[targetVersion]
 const { suffix } = target
-const workspaceBuild = targetVersion.startsWith('0.3.0-')
+const workspaceBuild = targetVersion.startsWith('0.3.0-') || targetVersion.startsWith('0.4.0-')
 const modern = !target.legacyExtensionLayout
 const buildDeps = join(root, '.cache', modern ? `dsh-host-build-deps-${suffix}` : 'dsh-host-build-deps')
 const upstream = {
@@ -64,7 +64,10 @@ function argumentsFor(args) {
   }
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]
-    if (arg === '--target') { index++; continue }
+    if (arg === '--target') {
+      index++
+      continue
+    }
     if (arg === '--source' || arg === '--out') {
       const value = args[++index]
       if (!value || value.startsWith('--')) throw new Error(`Missing value for ${arg}`)
@@ -179,7 +182,8 @@ async function dependencyLinks(source, prepare = false) {
 /** Resolve tsdown from the frozen workspace or the legacy isolated build dependency links. */
 async function sourceTsdownBuild(source) {
   const dir = realpathSync(join(source, 'node_modules/tsdown'))
-  if (!inside(join(workspaceBuild ? source : buildDeps, 'node_modules/.pnpm'), dir)) throw new Error('Checkout tsdown is outside the isolated build dependencies')
+  if (!inside(join(workspaceBuild ? source : buildDeps, 'node_modules/.pnpm'), dir))
+    throw new Error('Checkout tsdown is outside the isolated build dependencies')
   const entry = json(join(dir, 'package.json')).exports?.['.']
   if (typeof entry !== 'string') throw new Error('Unexpected tsdown package entry')
   return (await import(pathToFileURL(join(dir, entry)).href)).build
@@ -252,14 +256,28 @@ async function main() {
   if (existsSync(options.out) && !options.replace)
     throw new Error('Output already exists; use a different --out or --replace after review')
   await dependencyLinks(source)
-  const installed = workspaceBuild ? createRequire(join(buildDeps, 'package.json')) : createRequire(realpathSync(modern ? join(buildDeps, 'node_modules/@deepseek-ai/dsh/package.json') : join(root, 'node_modules/@deepseek-ai/dsh/package.json')))
+  const installed = workspaceBuild
+    ? createRequire(join(buildDeps, 'package.json'))
+    : createRequire(
+        realpathSync(
+          modern
+            ? join(buildDeps, 'node_modules/@deepseek-ai/dsh/package.json')
+            : join(root, 'node_modules/@deepseek-ai/dsh/package.json'),
+        ),
+      )
   const sdk = workspaceBuild
     ? json(join(source, 'apps/cli/package.json'))
     : json(installed.resolve('@deepseek-ai/dsh/package.json'))
   if (sdk.name !== '@deepseek-ai/dsh' || sdk.version !== targetVersion)
     throw new Error('Installed DSH baseline does not match target')
-  // The 0.3.0 preset and its Rolldown plugins must resolve the same workspace tools.
-  const buildRequire = createRequire(workspaceBuild ? join(source, 'package.json') : target.frozenToolchain ? join(buildDeps, 'package.json') : import.meta.url)
+  // The workspace preset and its Rolldown plugins must resolve the same workspace tools.
+  const buildRequire = createRequire(
+    workspaceBuild
+      ? join(source, 'package.json')
+      : target.frozenToolchain
+        ? join(buildDeps, 'package.json')
+        : import.meta.url,
+  )
   const { tsImport } = await import(pathToFileURL(buildRequire.resolve('tsx/esm/api')).href)
   const stage = join(root, '.cache', `dsh-host-extension-output-${process.pid}`)
   if (existsSync(stage)) throw new Error('Build staging path already exists')
@@ -268,7 +286,10 @@ async function main() {
   const builtPackages = []
   try {
     // Modern presets hand RolldownMagicString objects to the builder; both must share one rolldown instance.
-    const build = (workspaceBuild || targetVersion.startsWith('0.2.2-')) ? await sourceTsdownBuild(source) : (await import('tsdown')).build
+    const build =
+      workspaceBuild || targetVersion.startsWith('0.2.2-')
+        ? await sourceTsdownBuild(source)
+        : (await import('tsdown')).build
     const { clientBundle } = await tsImport(
       pathToFileURL(join(source, 'packages/client/tsdown.client.ts')).href,
       import.meta.url,
@@ -286,7 +307,14 @@ async function main() {
         throw new Error(`Unexpected package identity: ${name}`)
       const target = join(stage, `dsh-client-${short}`)
       mkdirSync(target)
-      for (const item of ['package.json', 'lib', 'LICENSE', 'LICENSE.md', 'README.md', ...(workspaceBuild ? ['locale'] : [])])
+      for (const item of [
+        'package.json',
+        'lib',
+        'LICENSE',
+        'LICENSE.md',
+        'README.md',
+        ...(workspaceBuild ? ['locale'] : []),
+      ])
         if (existsSync(join(original, item)))
           cpSync(join(original, item), join(target, item), { recursive: true, dereference: true })
       const baseline = filesBelow(target)
@@ -347,11 +375,15 @@ async function main() {
     cpSync(fileURLToPath(import.meta.url), join(provenance, 'build-host-extension.mjs'))
     cpSync(new URL('./host-targets.json', import.meta.url), join(provenance, 'host-targets.json'))
     if (workspaceBuild) {
-      cpSync(join(extensionDir, 'generate-dependency-links.mjs'), join(provenance, 'generate-dependency-links.mjs'))
+      cpSync(
+        join(extensionDir, 'generate-dependency-links.mjs'),
+        join(provenance, 'generate-dependency-links.mjs'),
+      )
       cpSync(join(source, 'pnpm-lock.yaml'), join(provenance, 'upstream-pnpm-lock.yaml'))
     }
-    if (modern) for (const name of ['prepare-client-types.mjs', 'check-client-types.mjs'])
-      cpSync(join(extensionDir, name), join(provenance, name))
+    if (modern)
+      for (const name of ['prepare-client-types.mjs', 'check-client-types.mjs'])
+        cpSync(join(extensionDir, name), join(provenance, name))
     for (const [input, output] of [
       [join(root, 'pnpm-lock.yaml'), 'plugin-pnpm-lock.yaml'],
       [join(root, 'package.json'), 'plugin-package.json'],

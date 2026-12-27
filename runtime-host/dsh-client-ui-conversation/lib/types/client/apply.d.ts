@@ -9,7 +9,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     }
 }
 /**
- * Services required by the Conversation plugin. `uiSession.sessionStatus` provides the `useSessionStatus` hook the
+ * Services required by the Conversation plugin. `uiSession:sessionStatus` provides the `useSessionStatus` hook the
  * Conversation shell renders with, and `uiResponsive` provides the input bar's `useMobile`, so the plugin unloads and
  * reloads with them.
  */

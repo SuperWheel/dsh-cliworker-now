@@ -68,7 +68,6 @@ export declare class ChatSnapshotBuilder implements ConversationViewBuilder<Chat
     private readonly store;
     private readonly locations;
     private readonly navigation;
-    private readonly legacy;
     private readonly referenceLabels;
     private readonly skillNames;
     private order;

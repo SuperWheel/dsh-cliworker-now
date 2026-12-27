@@ -20,6 +20,6 @@ export declare const ReasoningRow: import("react").MemoExoticComponent<({ text: 
     textInteractionSource?: boolean;
     useDisclosure: UseDisclosure;
     usePresentation: UsePresentation;
-    t: ChatViewSlotProps["t"];
-} & Pick<PropsRenderSlots<"conversation.chat.reasoning.body">, "renderSlot">) => import("react").JSX.Element | null>;
+    t: ChatViewSlotProps['t'];
+} & Pick<PropsRenderSlots<'conversation.chat.reasoning.body'>, 'renderSlot'>) => import("react").JSX.Element | null>;
 //# sourceMappingURL=ReasoningRow.d.ts.map

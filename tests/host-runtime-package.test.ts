@@ -56,8 +56,8 @@ it('ships four canonical browser packages, exact source provenance, licenses and
   })
   expect(manifest.upstream).toMatchObject({
     version: targets.vendorDefault,
-    tag: 'dsh-v0.3.0-rc.5',
-    commit: '42235f1263a2e7bd2e07617d27f498dcbb77a261',
+    tag: 'dsh-v0.4.0-rc.1',
+    commit: 'a27af8b2726eccfcbdbffc1c79b5100248bb81bc',
   })
   expect(
     manifest.packages.find((pkg: any) => pkg.id === 'ui-chat').externalRequirements[
@@ -113,6 +113,20 @@ it('exports ui-chat PNG assets from the verified runtime inventory', () => {
 const sdkRequire = createRequire(
   selectBuildDependencies(root).require.resolve('@deepseek-ai/dsh/package.json'),
 )
+
+it('preserves the SDK client service dependencies and Cordis peers for every vendored package', () => {
+  const manifest = verifyHostRuntime(root)
+  for (const pkg of manifest.packages) {
+    const official = JSON.parse(readFileSync(sdkRequire.resolve(`${pkg.name}/package.json`), 'utf8'))
+    const shipped = JSON.parse(
+      readFileSync(join(root, 'runtime-host', pkg.directory, 'package.json'), 'utf8'),
+    )
+    expect(official.version).toBe(manifest.upstream.version)
+    expect(shipped.dsh.client).toEqual(official.dsh.client)
+    expect(shipped.peerDependencies).toEqual(official.peerDependencies)
+  }
+})
+
 function officialChatFixture() {
   try {
     return dirname(sdkRequire.resolve('@deepseek-ai/dsh-client-ui-chat/package.json'))

@@ -6,7 +6,7 @@ import { createRequire } from 'node:module'
 import { dirname } from 'node:path'
 import { runInNewContext } from 'node:vm'
 
-/** Load the installed, unmodified rc.2 component through its public plugin
+/** Load the installed, unmodified component through its public plugin
  * registration. Callers can replace portal surfaces, but never its trigger,
  * option construction, native glyph selection or selection handler. */
 export function nativePermissionSelect(primitives: Record<string, unknown>) {
@@ -32,7 +32,8 @@ export function nativePermissionSelect(primitives: Record<string, unknown>) {
   const connection = { generation: { subscribe: () => noop, getSnapshot: () => undefined } }
   const command = { dismiss: noop, decorate: () => noop }
   plugin!.apply({
-    get: (name: string) => name === 'connection' ? connection : command,
+    commandUi: command,
+    get: (name: string) => name === 'connection' ? connection : undefined,
     sessions: {},
     effect: (run: () => unknown) => { const dispose = run(); if (typeof dispose === 'function') cleanup.push(dispose as () => void) },
     remote: { $on: () => noop },

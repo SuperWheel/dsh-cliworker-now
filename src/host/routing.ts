@@ -557,7 +557,7 @@ function invocationHint(resolution: CliResolution | undefined): string {
   return `本步用户调用的 CLI 无法确定。返回简短候选错误：${candidates}。不启动、不猜测或保存设定，不增加询问。`
 }
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'cliworker-invocation': { kind: 'cliworker-invocation'; form: 'instructions' }
   }

@@ -1,0 +1,25 @@
+# Design
+
+## 依赖
+
+`@deepseek-ai/dsh*` 精确锁定 0.4.0-rc.1，Cordis 4.3.0、schemastery 3.21.0 等配套包随宿主升级，不用 `overrides` 压制 peer 冲突。插件的 Cordis peer 改为 `~4.3.0`。宿主加载插件时只校验 `@deepseek-ai/dsh*` 的 peer，Cordis 范围只影响依赖解析。命令与输入触发的服务定义已从界面包拆出，插件同时依赖并注入 `dsh-client-commands`、`dsh-client-input-trigger`。
+
+只支持 0.4.0-rc.1。0.3.x 用户留在 v0.9.8，不为旧宿主保留分支。
+
+## 影响插件的宿主变化
+
+| 变化 | 旧写法在新宿主上的后果 | 处理 |
+| --- | --- | --- |
+| `ctx.on` 第三个参数不再接受布尔值 | 不报错，Worker 审批的处理器失去优先，可能被宿主先行弹出 | 改传 `{ prepend: true }` |
+| 关联服务键改用冒号 | 目前由宿主静默兼容，后续移除 | 改为 `remote:cliworker` |
+| 子会话创建不再接受 `seed` | Worker 分支创建失败 | 先用 `sessionData.create` 写入继承记录，再 `createFromData` |
+| 子 Agent 能力声明去掉 `outputSchema` | 类型不符 | 删除该字段 |
+| `popupFor()` 只公开 `dismiss()` | 类型不符 | 使用前检查 Web 实现提供的 `open` 与 `state`，缺少时给出已有的本地化提示 |
+| 项目行支持多目录与环境 | 新增的悬浮提示可能遮住 Worker 面板 | 补充选择器，范围仍限主会话浮层 |
+| 消息来源声明移到 `dsh-llm/types` | 类型合并可能丢失 | 改声明位置 |
+
+分支回滚时归档子会话原先读取不存在的 `workspaces` 服务，一直没有生效，改为 `workspaceRegistry`。归档不阻塞调用方：宿主停止并归档主会话时占着工作区写队列等 Worker 停下，若 Worker 的清理又等同一队列就会死锁；归档失败只记日志，不掩盖原始错误。
+
+## 随包四包
+
+补丁迁到官方 tag `dsh-v0.4.0-rc.1`。会话统计改用宿主新的 `sessionStats` 投影，去掉旧的估算依赖，保留插件的未知用量、积分与来源显示。旧目标目录保留。

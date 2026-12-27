@@ -1,8 +1,8 @@
 pm:
   title: Codex 账号模型核对更快，超时不再误报没有模型
-  version: next
+  version: 0.9.9
   creator: leeyl
   creator_name: Leeyl
-  previous_names: []
+  previous_names: [vnext-codex-catalog-transient-leeyl]
 schema: pmspec
 created: 2026-12-26

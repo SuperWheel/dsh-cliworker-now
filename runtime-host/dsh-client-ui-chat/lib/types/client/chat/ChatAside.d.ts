@@ -6,5 +6,5 @@ import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client';
  * @param props - the Chat View's slot renderer.
  * @returns the zero-height aside layer.
  */
-export declare const ChatAside: import("react").MemoExoticComponent<({ renderSlot }: Pick<PropsRenderSlots<"conversation.chat.aside">, "renderSlot">) => import("react").JSX.Element>;
+export declare const ChatAside: import("react").MemoExoticComponent<({ renderSlot }: Pick<PropsRenderSlots<'conversation.chat.aside'>, 'renderSlot'>) => import("react").JSX.Element>;
 //# sourceMappingURL=ChatAside.d.ts.map

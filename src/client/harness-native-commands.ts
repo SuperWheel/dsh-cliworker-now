@@ -1,9 +1,10 @@
 import type { Context } from '@deepseek-ai/cordis'
+import type { CommandPopup, SelectOption } from '@deepseek-ai/dsh-client-commands/client'
 import type { InboxWireState } from '@deepseek-ai/dsh-agent/types'
 import type {
   ClientSessionContext,
   InputTriggerSource,
-} from '@deepseek-ai/dsh-client-ui-input-trigger/client'
+} from '@deepseek-ai/dsh-client-input-trigger/client'
 import {
   IconBranchOutlineRegular,
   IconDataOutlineRegular,
@@ -15,7 +16,6 @@ import {
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
 import type {
   PopupSelectController,
-  SelectOption,
   TokenSegment,
 } from '@deepseek-ai/dsh-client-ui-commands/client'
 import {
@@ -37,6 +37,23 @@ import { harnessFeatureReason } from './harness-feature-support.ts'
 import { openHarnessWorkerGoal } from './harness-goal-editor.ts'
 import { effortLabel, languagePreference, t } from './i18n.ts'
 import { hostText } from './operation-error.ts'
+
+// The shared service guarantees only dismiss(). The web provider exports
+// the picker used by the native overlay. Check its surface before retaining a scope.
+function isPicker(
+  popup: CommandPopup,
+): popup is Pick<PopupSelectController<ClientSessionContext>, 'open' | 'dismiss' | 'state'> {
+  if (!('open' in popup) || typeof popup.open !== 'function' || !('state' in popup)) return false
+  const { state } = popup
+  return (
+    typeof state === 'object' &&
+    state !== null &&
+    'subscribe' in state &&
+    typeof state.subscribe === 'function' &&
+    'getSnapshot' in state &&
+    typeof state.getSnapshot === 'function'
+  )
+}
 
 type Command = 'model' | 'permission' | 'plan' | 'goal' | 'feedback' | 'fork'
 type SettingCommand = 'model' | 'permission' | 'plan'
@@ -174,7 +191,8 @@ export function installHarnessNativeCommands(
     const binding = owned(session)
     if (!binding || reasonFor(binding, command)) return
     const scope = ctx.sessions.binding(session.sessionId)!
-    const popup: PopupSelectController<ClientSessionContext> = ctx.commandUi.popupFor(scope.ctx)
+    const popup = ctx.commandUi.popupFor(scope.ctx)
+    if (!isPicker(popup)) throw new Error(t('Harness 原生设置入口暂不可用'))
     openings.get(session.sessionId)?.close()
     const lifetime = new AbortController()
     let popupSignal: AbortSignal | undefined

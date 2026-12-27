@@ -272,7 +272,7 @@ it('uses real continuable child identity, preserves ordered native history and r
     })).rejects.toThrow('创建授权缺失')
     expect(ctx.agents.get(unauthorized)).toBeUndefined()
     expect(bridge.lookup(unauthorized)).toBeUndefined()
-    expect(provider.capabilities).toEqual({ agentOptions: true, agentPreset: false, outputSchema: false, depthLimit: false })
+    expect(provider.capabilities).toEqual({ agentOptions: true, agentPreset: false, depthLimit: false })
     expect(await readDshChildren(ctx.sessionQuery, parent.agent.id, new AbortController().signal)).toEqual(expect.arrayContaining([expect.objectContaining({ id: child.id, name: worker.agentName, label: worker.title })]))
   }
 

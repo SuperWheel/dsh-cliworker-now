@@ -158,9 +158,9 @@ async function fixture(
     if (owner === agent) streamFrames.push(frame)
   }, { global: true })
   ctx.on(
-    'agent/request-error',
+    'agent/request-finish',
     async (payload, next) => {
-      requestErrors(payload)
+      if (payload.reason.kind === 'error' || payload.reason.kind === 'aborted') requestErrors(payload)
       return next()
     },
     { global: true },

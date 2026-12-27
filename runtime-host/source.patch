@@ -1,5 +1,5 @@
 diff --git a/docs/subsystems/slots.i18n.yaml b/docs/subsystems/slots.i18n.yaml
-index 7617fe9b5de7b6b38dcbda4d2eba18a8c80dd44e..59cb2ca1ab84c72e805a9a4e1c486e72ba5488bb 100644
+index 935392c364dfb5ca9ddbd6072889d922fb61551d..354494b9ff8a584687019eb4a86aa8000fc2fd3c 100644
 --- a/docs/subsystems/slots.i18n.yaml
 +++ b/docs/subsystems/slots.i18n.yaml
 @@ -24,8 +24,8 @@
@@ -14,7 +14,7 @@ index 7617fe9b5de7b6b38dcbda4d2eba18a8c80dd44e..59cb2ca1ab84c72e805a9a4e1c486e72
    en: 3481dfa6cd3097da
    zh: acbd6f06a7da1752
 diff --git a/docs/subsystems/slots.md b/docs/subsystems/slots.md
-index feaaffc75701fbee842123986a29066a3d23964e..c0f7aeb5185fc53e0b81508e53cb895b49b026f0 100644
+index f581776b605e1799faf7b9e2773cac139039f707..bed84acae909b1f21e3015a95a109dcaf2fe4fd8 100644
 --- a/docs/subsystems/slots.md
 +++ b/docs/subsystems/slots.md
 @@ -177,6 +177,10 @@ The renderer also creates `useStore` from a declared store and `t` from a declar
@@ -29,7 +29,7 @@ index feaaffc75701fbee842123986a29066a3d23964e..c0f7aeb5185fc53e0b81508e53cb895b
  
  The `inject` option on a registration is the ordinary feature-owned injection point. Its factory runs in the plugin's `apply` world, may close over injected Cordis services, and returns only the data and callbacks that the component needs. For a `session` slot it receives `sessionId`; for `session-maybe` it receives `sessionId | undefined`; when a store is declared it also receives the store's bound actions.
 diff --git a/docs/subsystems/slots.zh.md b/docs/subsystems/slots.zh.md
-index acece2cf73d2bc668761702fa293106b7748136b..2715f29ab5c7850478a7be85991636b35ba77b76 100644
+index 16c5af6d9b5ca9be4f153db99fe4f970cbdc61f8..6c2d5c398cb3b1eddb12cb25bea1be2ecb9bb9fe 100644
 --- a/docs/subsystems/slots.zh.md
 +++ b/docs/subsystems/slots.zh.md
 @@ -177,6 +177,10 @@ Renderer 还会根据声明的 store 创建 `useStore`，并根据声明的 loca
@@ -98,10 +98,10 @@ index 2c169bad4fd4423be1a004508a1c644816fd3461..db6b3d58cfddaa9a6f48aec6f3b2dcde
    ]
  })
 diff --git a/packages/client/ui-chat/src/client/chat/ChatView.module.css b/packages/client/ui-chat/src/client/chat/ChatView.module.css
-index 9999911599a613a07d79d9bb894a0f2d152fa622..c723afc952a31e212d186757591f6c37e0f15ee1 100644
+index 7afaaa6a191f86ecf4141931722d392937f43e87..e0173d42973a0ca973409aa6f95654b9c33e51af 100644
 --- a/packages/client/ui-chat/src/client/chat/ChatView.module.css
 +++ b/packages/client/ui-chat/src/client/chat/ChatView.module.css
-@@ -511,3 +511,14 @@
+@@ -538,3 +538,14 @@
    margin: 0;
    width: max-content;
  }
@@ -117,7 +117,7 @@ index 9999911599a613a07d79d9bb894a0f2d152fa622..c723afc952a31e212d186757591f6c37
 +  line-height: 20px;
 +}
 diff --git a/packages/client/ui-chat/src/client/chat/ChatView.tsx b/packages/client/ui-chat/src/client/chat/ChatView.tsx
-index 992726453ae887e0b6f31a7c395c14d182ef92ba..992625f3a0f064d0a47892d9410118a4f97d6985 100644
+index 43db6ab9516e99f8e5a9a4070b04d609508eaff9..73d8b8610a4ef9adff0c4b14c41c9f01871a9fa0 100644
 --- a/packages/client/ui-chat/src/client/chat/ChatView.tsx
 +++ b/packages/client/ui-chat/src/client/chat/ChatView.tsx
 @@ -15,6 +15,7 @@ import { isAtOrOutside } from '../contract/group-tree.ts'
@@ -128,9 +128,9 @@ index 992726453ae887e0b6f31a7c395c14d182ef92ba..992625f3a0f064d0a47892d9410118a4
  import { TurnNavigator } from './TurnNavigator.tsx'
  import { ChatAside } from './ChatAside.tsx'
  import { mergeTurnRailItems } from './turn-rail-items.ts'
-@@ -81,9 +82,15 @@ export function ChatView({
+@@ -86,9 +87,15 @@ export function ChatView({
      }
-   }), [getTriggerProps, resolveFilePath, sessionId])
+   }), [getTriggerProps, hostId, resolveFilePath, sessionId])
    const order = useChat(s => s.order)
 +  const grouped = useConversation(snapshot => snapshot.views.grouped('chat'))
    const groupedEntries = useConversation(snapshot => snapshot.views.grouped('chat')?.entries)
@@ -235,27 +235,20 @@ index 2405fd6be3869c046dd1c7c6fa50eb6ed4956fa3..0b5996e69262def578677638c0c80c42
          <span className={a11yCss.visuallyHidden} role="status" aria-live="polite" aria-atomic="true">{t('chat.deepDiving')}</span>
        )}
 diff --git a/packages/client/ui-chat/src/client/chat/StatsPills.tsx b/packages/client/ui-chat/src/client/chat/StatsPills.tsx
-index 857651eaa524a28a367a5cba11f185ead133cd4e..ce1ff10d842c6c9bc54af7f2a6dbad253dabf56d 100644
+index 9bc5fb478d481d6786936198f6eed3598763f591..d2d395134d09eead039e12840354d7063a1c3174 100644
 --- a/packages/client/ui-chat/src/client/chat/StatsPills.tsx
 +++ b/packages/client/ui-chat/src/client/chat/StatsPills.tsx
-@@ -4,6 +4,7 @@
- // token totals, and click-open dialogs. Settled-node identity prevents
- // stream-delta updates from rerendering the pills.
- 
-+import { telemetryUnavailable } from '../contract/external-status.ts'
- import { memo, useMemo, type ReactNode } from 'react'
- import { createPortal } from 'react-dom'
- import { IconDatabaseOutlineRegular, IconGaugeOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
-@@ -16,6 +17,8 @@ import type { ChatViewSlotProps, PerformanceUsageInjected } from '../contract/sl
- import type { ChatSnapshot } from '../contract/snapshot.ts'
+@@ -9,6 +9,9 @@ import type { SessionStatsProjection } from '@deepseek-ai/dsh-session-stats/clie
+ import type { TokenUsageProjection } from '@deepseek-ai/dsh-token-meter/client'
+ import type { ChatViewSlotProps, PerformanceUsageInjected } from '../contract/slots.ts'
  import { formatTokensPerSecond } from './message-chrome.ts'
- import { assistantStepReading } from '../contract/turn-metrics.ts'
++import { telemetryUnavailable } from '../contract/external-status.ts'
 +import { externalCacheRatio, externalUsageReport, type ExternalUsageReport } from '../contract/external-usage.ts'
 +import { ExternalUsageRows } from './ExternalUsageRows.tsx'
  import { formatCacheHitPercent, formatExactTokens, formatTokens } from './token-format.ts'
  import { useStatDialog } from './stat-dialog.ts'
  import css from './StatsPills.module.css'
-@@ -200,7 +203,7 @@ function PlainPill({ stat, icon, label, text }: PillContent) {
+@@ -121,7 +124,7 @@ function PlainPill({ stat, icon, label, text }: PillContent) {
   */
  function DialogPill({ stat, icon, label, text, title, titleValue, children }: PillContent & {
    title: string
@@ -264,7 +257,7 @@ index 857651eaa524a28a367a5cba11f185ead133cd4e..ce1ff10d842c6c9bc54af7f2a6dbad25
    children: ReactNode
  }) {
    const { open, setOpen, rootRef, panelRef, anchorName } = useStatDialog()
-@@ -244,6 +247,21 @@ function DialogPill({ stat, icon, label, text, title, titleValue, children }: Pi
+@@ -165,6 +168,21 @@ function DialogPill({ stat, icon, label, text, title, titleValue, children }: Pi
    )
  }
  
@@ -286,17 +279,19 @@ index 857651eaa524a28a367a5cba11f185ead133cd4e..ce1ff10d842c6c9bc54af7f2a6dbad25
  /**
   * Turn and step counts with whole-session speed, opening the time and speed
   * dialog; Compact keeps only the speed reading.
-@@ -251,6 +269,9 @@ function DialogPill({ stat, icon, label, text, title, titleValue, children }: Pi
- export const ActivityPill = memo(function ActivityPill({ useChat, useProjection, usePerformanceUsage, t }: StatPillProps) {
+@@ -172,7 +190,10 @@ function DialogPill({ stat, icon, label, text, title, titleValue, children }: Pi
+ export const ActivityPill = memo(function ActivityPill({ useProjection, usePerformanceUsage, t }: StatPillProps) {
    const mode = usePerformanceUsage(value => value)
-   const stats = useSessionStats(useChat, useProjection)
+   const stats = useProjection('sessionStats')
+-  if (stats === undefined || stats.steps === 0) return null
 +  const availability = useProjection('telemetryAvailability')
-+  const unknown = telemetryUnavailable(availability?.statistics)
-+  if (stats.steps === 0 && unknown) return <UnknownPill kind="statistics" t={t} />
++  if (stats === undefined || stats.steps === 0) {
++    return telemetryUnavailable(availability?.statistics) ? <UnknownPill kind="statistics" t={t} /> : null
++  }
    const speed = stats.decodeMs > 0 ? decodeSpeed(stats, t) : null
    const icon = <IconGaugeOutlineRegular />
-   if (mode === 'compact') return speed === null ? null : <PlainPill stat="activity" icon={icon} {...reading(speed, null)} />
-@@ -296,24 +317,53 @@ export const ActivityPill = memo(function ActivityPill({ useChat, useProjection,
+   if (mode === 'compact') {
+@@ -218,24 +239,53 @@ export const ActivityPill = memo(function ActivityPill({ useProjection, usePerfo
  /** Whole-log token total and cache hit; Compact keeps only the cache hit. */
  export const UsagePill = memo(function UsagePill({ useProjection, usePerformanceUsage, t }: StatPillProps) {
    const mode = usePerformanceUsage(value => value)
@@ -357,7 +352,7 @@ index 857651eaa524a28a367a5cba11f185ead133cd4e..ce1ff10d842c6c9bc54af7f2a6dbad25
        title={t('stats.dialog.usageTitle')}
        titleValue={exactCount(total, t)}
      >
-@@ -323,12 +373,14 @@ export const UsagePill = memo(function UsagePill({ useProjection, usePerformance
+@@ -245,12 +295,14 @@ export const UsagePill = memo(function UsagePill({ useProjection, usePerformance
            session that never wrote cache drops the row, as the per-turn panel
            drops its absent fields. */}
        <dl className={dialogCss.details} data-session-stats-usage>
@@ -374,7 +369,7 @@ index 857651eaa524a28a367a5cba11f185ead133cd4e..ce1ff10d842c6c9bc54af7f2a6dbad25
          <dt>{t('message.turnUsage.input')}</dt>
          <dd>{exactCount(usage.uncachedInputTokens, t)}</dd>
          <dt>{t('message.turnUsage.cacheRead')}</dt>
-@@ -341,6 +393,7 @@ export const UsagePill = memo(function UsagePill({ useProjection, usePerformance
+@@ -263,6 +315,7 @@ export const UsagePill = memo(function UsagePill({ useProjection, usePerformance
          )}
          <dt>{t('message.turnUsage.output')}</dt>
          <dd>{exactCount(usage.outputTokens, t)}</dd>
@@ -1009,7 +1004,7 @@ index 0000000000000000000000000000000000000000..cd87f7bdf2f1da8485552bb413d609b9
 +  return count(input) && count(cached) && cached <= input ? { cached, input } : undefined
 +}
 diff --git a/packages/client/ui-chat/src/client/index.ts b/packages/client/ui-chat/src/client/index.ts
-index 0a1614aa73a37f73697410764de1e4426904a7af..9bcc64e069ccc229adcf0a535caa2436502bed47 100644
+index 6e242daba0a76b7a8a6d877c24b54860ec406f9a..e7684dc4343f1b2bb5dcbebd71cedcbe44cd7c5c 100644
 --- a/packages/client/ui-chat/src/client/index.ts
 +++ b/packages/client/ui-chat/src/client/index.ts
 @@ -48,6 +48,8 @@ export type {
@@ -1028,7 +1023,7 @@ index 0a1614aa73a37f73697410764de1e4426904a7af..9bcc64e069ccc229adcf0a535caa2436
 +
 +export type { ExternalTurnAnswer, ExternalTurnAnswerProjection } from './contract/external-turn-answer.ts'
 diff --git a/packages/client/ui-chat/src/client/locale.ts b/packages/client/ui-chat/src/client/locale.ts
-index 4a677998f1927549b32cf5d9042e9bd631fcf9ad..fc37a288df13362dc99bead92a60a6b8795255cc 100644
+index bf50dc7f0032240beea23cf9f10cf03642f3fe35..1a60b45054d75376d8e8c22ba49966964eef48de 100644
 --- a/packages/client/ui-chat/src/client/locale.ts
 +++ b/packages/client/ui-chat/src/client/locale.ts
 @@ -82,9 +82,34 @@ export const zh = {
@@ -1332,8 +1327,8 @@ index 4a677998f1927549b32cf5d9042e9bd631fcf9ad..fc37a288df13362dc99bead92a60a6b8
  
  /** Russian dictionary, checked against the English keys. */
 @@ -1586,6 +1818,45 @@ export const ru = {
-   'json.truncated': '… усечено, всего символов {total}',
-   'clock.md': '{m}/{d}',
+   'json.truncated': '… усечено, всего символов: {total}',
+   'clock.md': '{d}.{m}',
    'clock.ymd': '{y}-{m}-{d}',
 +  // CLI Worker additions: English until translated.
 +  'stats.unknown.statistics': 'Session statistics —',
@@ -1422,7 +1417,7 @@ index 4a677998f1927549b32cf5d9042e9bd631fcf9ad..fc37a288df13362dc99bead92a60a6b8
 +  'message.turnUsage.orchestrationCacheRead': 'Orchestration cached input',
  } satisfies Record<keyof typeof en, string>
 diff --git a/packages/client/ui-chat/tests/chat-view.client.spec.tsx b/packages/client/ui-chat/tests/chat-view.client.spec.tsx
-index 7e31d04877ef9390225691101c45aab373420f92..421dccdafae5a2acc77132648c3c7ae081103914 100644
+index 58e309356953c8ede494d022a1b2d445cb360f98..56488786ca2dbc26639a010a5cd95bf48c53f845 100644
 --- a/packages/client/ui-chat/tests/chat-view.client.spec.tsx
 +++ b/packages/client/ui-chat/tests/chat-view.client.spec.tsx
 @@ -1,5 +1,6 @@
@@ -1432,7 +1427,7 @@ index 7e31d04877ef9390225691101c45aab373420f92..421dccdafae5a2acc77132648c3c7ae0
  
  import { ChatViewport } from '../src/client/chat/use-chat-viewport.ts'
  import type { ProcessGroupData } from '../src/client/contract/process-groups.ts'
-@@ -627,6 +628,7 @@ function makeHarness(
+@@ -628,6 +629,7 @@ function makeHarness(
      set, setSession: session.set, setChat: chatSource.set, ChatView, props,
      setConnection: (state: ConnectionState) => { connection.set(state) },
      openFile, openUserFile, loadOlder, consumeOlder, prepareOlder, loadThrough, openView,
@@ -1440,7 +1435,7 @@ index 7e31d04877ef9390225691101c45aab373420f92..421dccdafae5a2acc77132648c3c7ae0
      setOutline: (value: unknown) => { outlineValue = value },
      chatScroll, forkAt, openCompaction, toolOwners, fenceCalls, asideRenders, userActionOwners,
      setCompactionPreview: (available: boolean) => { compactionPreview.set(available) },
-@@ -5144,6 +5146,129 @@ describe('ChatView', () => {
+@@ -5163,6 +5165,129 @@ describe('ChatView', () => {
        .map(element => element.closest<HTMLElement>('[data-chat-node-key]')?.dataset.chatNodeKey)
      expect(rows).toEqual(['fixture:steering:3'])
    })
@@ -1572,10 +1567,10 @@ index 7e31d04877ef9390225691101c45aab373420f92..421dccdafae5a2acc77132648c3c7ae0
  const fileDrag = { prepare: vi.fn(async () => ({ start: () => true, release: () => {} })), reportFailure: vi.fn() }
 diff --git a/packages/client/ui-chat/tests/external-status.client.spec.tsx b/packages/client/ui-chat/tests/external-status.client.spec.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..a51ddf5f62235d698672794b5c08b1cd4d957be0
+index 0000000000000000000000000000000000000000..cfca1a312c015ec89bce61c8d0fc95de16020c37
 --- /dev/null
 +++ b/packages/client/ui-chat/tests/external-status.client.spec.tsx
-@@ -0,0 +1,109 @@
+@@ -0,0 +1,117 @@
 +// @vitest-environment jsdom
 +// Synthetic projection fixtures; no provider or model is started.
 +import { afterEach, expect, it } from 'vitest'
@@ -1612,7 +1607,6 @@ index 0000000000000000000000000000000000000000..a51ddf5f62235d698672794b5c08b1cd
 +})
 +function stats(values: Record<string, unknown> = {}, mode = 'detailed') {
 +  const props: any = { t, usePerformanceUsage: (s: (x: string) => unknown) => s(mode),
-+    useChat: (s: (x: unknown) => unknown) => s({ legacy: { nodes: [] } }),
 +    useProjection: (key: string) => values[key] }
 +  return render(<StatsPills {...props} />)
 +}
@@ -1629,6 +1623,15 @@ index 0000000000000000000000000000000000000000..a51ddf5f62235d698672794b5c08b1cd
 +})
 +it.each(['detailed', 'compact'])('retains native empty behavior without optional sources (%s)', mode => {
 +  expect(stats({}, mode).container.textContent).toBe('')
++})
++it.each(['detailed', 'compact'])('keeps zero-step activity hidden unless explicitly unavailable (%s)', mode => {
++  const sessionStats = { turns: 1, steps: 0, decodeMs: 0 }
++  const native = stats({ sessionStats }, mode)
++  expect(native.container.textContent).toBe('')
++  native.unmount()
++  const external = stats({ sessionStats, telemetryAvailability: { statistics: unavailable } }, mode)
++  expect(external.getByRole('button', { name: '会话统计 —' })).toBeTruthy()
++  expect(external.container.textContent).not.toContain('1 轮')
 +})
 +it('prefers real receipt and settled statistics over optional unknown declarations', () => {
 +  const view = stats({ telemetryAvailability: { statistics: pending, tokenUsage: unavailable },
@@ -2005,10 +2008,10 @@ index 0000000000000000000000000000000000000000..a2a3282f871d819313c7ccac594f205f
 +})
 diff --git a/packages/client/ui-chat/tests/external-usage-report.client.spec.tsx b/packages/client/ui-chat/tests/external-usage-report.client.spec.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..7397d261a5ae4d5b6d225c3916fdb46452817a4d
+index 0000000000000000000000000000000000000000..499fa12c44c1f40799f9879de4bb8514de505414
 --- /dev/null
 +++ b/packages/client/ui-chat/tests/external-usage-report.client.spec.tsx
-@@ -0,0 +1,211 @@
+@@ -0,0 +1,210 @@
 +// @vitest-environment jsdom
 +// Explicit simulated external CLI receipts rendered by the real native components.
 +import { afterEach, describe, expect, it } from 'vitest'
@@ -2030,7 +2033,6 @@ index 0000000000000000000000000000000000000000..7397d261a5ae4d5b6d225c3916fdb464
 +const partial: ExternalUsageReport = { totalTokens: 3901, inputBasis: 'inclusive', inputTokens: 3897, outputTokens: 4 }
 +function stats(externalUsage: unknown, metadata = {}, mode = 'detailed') {
 +  const props: any = { t, usePerformanceUsage: (selector: (value: string) => unknown) => selector(mode),
-+    useChat: (selector: (value: any) => unknown) => selector({ legacy: { nodes: [] } }),
 +    useProjection: (key: string) => key === 'tokenUsage' ? { ...native, externalUsage, ...metadata } : undefined,
 +  }
 +  return render(<StatsPills {...props} />)
@@ -2222,10 +2224,10 @@ index 0000000000000000000000000000000000000000..7397d261a5ae4d5b6d225c3916fdb464
 +})
 diff --git a/packages/client/ui-chat/tests/external-usage-source.client.spec.tsx b/packages/client/ui-chat/tests/external-usage-source.client.spec.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..bc76a1a42fbc40d4ebf83bbd71b02376ea380c06
+index 0000000000000000000000000000000000000000..df6db0ec34a119b57cc9af8ecaf57b0a86764d57
 --- /dev/null
 +++ b/packages/client/ui-chat/tests/external-usage-source.client.spec.tsx
-@@ -0,0 +1,43 @@
+@@ -0,0 +1,42 @@
 +// @vitest-environment jsdom
 +import { afterEach, expect, it } from 'vitest'
 +import { cleanup, fireEvent, render } from '@testing-library/react'
@@ -2239,7 +2241,6 @@ index 0000000000000000000000000000000000000000..bc76a1a42fbc40d4ebf83bbd71b02376
 +const buckets = { uncachedInputTokens: 12, outputTokens: 8, cacheReadTokens: 20, cacheWriteTokens: 3 }
 +function fixture(metadata: Record<string, unknown>) {
 +  const props: any = { t, usePerformanceUsage: (selector: (value: string) => unknown) => selector('detailed'),
-+    useChat: (selector: (value: any) => unknown) => selector({ legacy: { nodes: [] } }),
 +    useProjection: (key: string) => key === 'tokenUsage' ? { ...buckets, ...metadata } : undefined,
 +  }
 +  const view = render(<UsagePill {...props} />)
@@ -2270,7 +2271,7 @@ index 0000000000000000000000000000000000000000..bc76a1a42fbc40d4ebf83bbd71b02376
 +  expect(dialog.textContent).toContain('43 tok')
 +})
 diff --git a/packages/client/ui-chat/tests/reasoning-row.client.spec.tsx b/packages/client/ui-chat/tests/reasoning-row.client.spec.tsx
-index 6494ce61c5a6fa809804f44c98dbf87dd22ae4c9..c242af18d29c8a5d3d792254caf86798218381b2 100644
+index 431b209b0dc260bb9c1dd945cb2beac6c37d9b01..ffe2d751e32fc7c60f0b8c2072740731050a736b 100644
 --- a/packages/client/ui-chat/tests/reasoning-row.client.spec.tsx
 +++ b/packages/client/ui-chat/tests/reasoning-row.client.spec.tsx
 @@ -134,6 +134,31 @@ describe('AssistantMarkdown reasoning blocks', () => {
@@ -2306,7 +2307,7 @@ index 6494ce61c5a6fa809804f44c98dbf87dd22ae4c9..c242af18d29c8a5d3d792254caf86798
      const calls = vi.fn()
      const extension: AssistantMarkdownProps['renderSlot'] = (key, owner, options) => {
 diff --git a/packages/client/ui-conversation/src/client/apply.ts b/packages/client/ui-conversation/src/client/apply.ts
-index fb8b1a587bcc4f4bef61554523cd016c7f9f2ed1..9313f393e32289c31be592d524da3adae290c6e4 100644
+index 51bd13862d69d16344cd8a90179eb16bac3f6a87..a5a5c1882f1e052fc3ac0ca9c8b89fcc220fdb28 100644
 --- a/packages/client/ui-conversation/src/client/apply.ts
 +++ b/packages/client/ui-conversation/src/client/apply.ts
 @@ -557,10 +557,10 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
@@ -2403,10 +2404,10 @@ index 0000000000000000000000000000000000000000..faaa0610ff5fa5378df1526f97dfa4c6
 +    ? state as TelemetryUnavailable : undefined
 +}
 diff --git a/packages/client/ui-conversation/src/client/contract/slots.ts b/packages/client/ui-conversation/src/client/contract/slots.ts
-index ea9c71386ef09244787d70b292ea7af3b80ae803..415ed6e07624033f1b377efac0d979ddfda0a921 100644
+index 40258300d97dc1f4206805f6cbf4bd3824fcd6a8..a18e39ecf073c146f4f1c47524615019929c291a 100644
 --- a/packages/client/ui-conversation/src/client/contract/slots.ts
 +++ b/packages/client/ui-conversation/src/client/contract/slots.ts
-@@ -586,6 +586,12 @@ export interface ComposerBarOwnerProps {
+@@ -637,6 +637,12 @@ export interface ComposerBarOwnerProps {
    variant: 'hero' | 'composer'
    /** Conversation content occurrence rendering this composer; an unaddressed document paste reaches the main one. */
    occurrence: ConversationContentInputProps['variant']
@@ -2419,7 +2420,7 @@ index ea9c71386ef09244787d70b292ea7af3b80ae803..415ed6e07624033f1b377efac0d979dd
    /** A feature-owned reason that makes message input inert while leaving model selection live. */
    blocked?: { readonly reason: string }
    /** Lock all message actions while preserving the resident composer surface. */
-@@ -639,7 +645,7 @@ export interface ComposerBarInjected {
+@@ -690,7 +696,7 @@ export interface ComposerBarInjected {
    resolveDraftAttachments: ((ids: readonly DraftAttachmentId[]) => readonly ComposerAttachment[]) | undefined
    /** Restart one failed file upload; absent without a session. */
    retryFileUpload: ((id: DraftAttachmentId) => void) | undefined
@@ -2428,7 +2429,7 @@ index ea9c71386ef09244787d70b292ea7af3b80ae803..415ed6e07624033f1b377efac0d979dd
    stop: (() => void) | undefined
    /**
     * Submit empty input to retry the displayed failed generation.
-@@ -743,6 +749,12 @@ export interface ConversationContentInputProps {
+@@ -807,6 +813,12 @@ export interface ConversationContentInputProps {
    onWorkspaceSelected: WorkspaceSelectedHandler
    /** Text the blank-session Hero shows instead of its default headline and preview badge. */
    headline?: string | undefined
@@ -2442,7 +2443,7 @@ index ea9c71386ef09244787d70b292ea7af3b80ae803..415ed6e07624033f1b377efac0d979dd
  
  /** Values passed from shared content to its occurrence-selected width controls. */
 diff --git a/packages/client/ui-conversation/src/client/index.ts b/packages/client/ui-conversation/src/client/index.ts
-index 1b98077a4be14b085af27eee4acf388db77e6364..5450466f26166d2a4b35f39adb75f80aa59ba6d2 100644
+index 2ba63d6820c89296997aa38d190414617c78af1e..4a0f8f994b30438f3cf3f79f3aeb51adab473147 100644
 --- a/packages/client/ui-conversation/src/client/index.ts
 +++ b/packages/client/ui-conversation/src/client/index.ts
 @@ -119,3 +119,4 @@ declare module '@deepseek-ai/cordis' {
@@ -2451,7 +2452,7 @@ index 1b98077a4be14b085af27eee4acf388db77e6364..5450466f26166d2a4b35f39adb75f80a
  export type { ConversationInteractionRegistry } from './conversation/interaction-registry.ts'
 +export type { TelemetryUnavailable, TelemetryAvailability, ExternalRequestState } from './contract/external-status.ts'
 diff --git a/packages/client/ui-conversation/src/client/locales.ts b/packages/client/ui-conversation/src/client/locales.ts
-index 7781523d7ced6dbdb98f82beb46affe8c7ad6c26..eff44de82222f2fab36e797ef94d0b1996632173 100644
+index 64774be7a09c2eb73b614709530d0e525faefea8..6384b9751f2a9a0487a7e43577612c06295c345d 100644
 --- a/packages/client/ui-conversation/src/client/locales.ts
 +++ b/packages/client/ui-conversation/src/client/locales.ts
 @@ -69,7 +69,19 @@ export const zh = {
@@ -2474,7 +2475,7 @@ index 7781523d7ced6dbdb98f82beb46affe8c7ad6c26..eff44de82222f2fab36e797ef94d0b19
    'context.system': '系统提示词',
    'context.tools': '工具定义',
    'context.messages': '对话消息',
-@@ -494,7 +506,19 @@ export const en = {
+@@ -491,7 +503,19 @@ export const en = {
    'file.notStaged': 'The file has not finished uploading; re-add it and try again',
    'file.label': 'File',
    'context.aria': '{percent} of context used',
@@ -2494,7 +2495,7 @@ index 7781523d7ced6dbdb98f82beb46affe8c7ad6c26..eff44de82222f2fab36e797ef94d0b19
    'context.system': 'System prompt',
    'context.tools': 'Tool definitions',
    'context.messages': 'Messages',
-@@ -1276,6 +1300,19 @@ export const ja = {
+@@ -1267,6 +1291,19 @@ export const ja = {
    'terminal.expandRest': '… 残り{n}行',
    'terminal.sendInput': '(入力を送信)',
    'terminal.session': 'ターミナル {sessionId}',
@@ -2514,7 +2515,7 @@ index 7781523d7ced6dbdb98f82beb46affe8c7ad6c26..eff44de82222f2fab36e797ef94d0b19
  } satisfies Record<keyof typeof en, string>
  
  /** Spanish dictionary, checked against the English keys. */
-@@ -1700,6 +1737,19 @@ export const es = {
+@@ -1688,6 +1725,19 @@ export const es = {
    'detail.schedule.active': 'Habilitado',
    'detail.schedule.paused': 'Pausada',
    'detail.schedule.ended': 'Finalizada',
@@ -2534,7 +2535,7 @@ index 7781523d7ced6dbdb98f82beb46affe8c7ad6c26..eff44de82222f2fab36e797ef94d0b19
  } satisfies Record<keyof typeof en, string>
  
  /** French dictionary, checked against the English keys. */
-@@ -2124,6 +2174,19 @@ export const fr = {
+@@ -2109,6 +2159,19 @@ export const fr = {
    'detail.schedule.active': 'Activé',
    'detail.schedule.paused': 'Suspendue',
    'detail.schedule.ended': 'Terminée',
@@ -2554,7 +2555,7 @@ index 7781523d7ced6dbdb98f82beb46affe8c7ad6c26..eff44de82222f2fab36e797ef94d0b19
  } satisfies Record<keyof typeof en, string>
  
  /** German dictionary, checked against the English keys. */
-@@ -2548,6 +2611,19 @@ export const de = {
+@@ -2530,6 +2593,19 @@ export const de = {
    'detail.schedule.active': 'Aktiviert',
    'detail.schedule.paused': 'Pausiert',
    'detail.schedule.ended': 'Beendet',
@@ -2574,8 +2575,8 @@ index 7781523d7ced6dbdb98f82beb46affe8c7ad6c26..eff44de82222f2fab36e797ef94d0b19
  } satisfies Record<keyof typeof en, string>
  
  /** Russian dictionary, checked against the English keys. */
-@@ -2972,6 +3048,19 @@ export const ru = {
-   'detail.schedule.active': 'Включено',
+@@ -2951,6 +3027,19 @@ export const ru = {
+   'detail.schedule.active': 'Включена',
    'detail.schedule.paused': 'Приостановлена',
    'detail.schedule.ended': 'Завершена',
 +  // CLI Worker additions: English until translated.
@@ -2594,7 +2595,7 @@ index 7781523d7ced6dbdb98f82beb46affe8c7ad6c26..eff44de82222f2fab36e797ef94d0b19
  } satisfies Record<keyof typeof en, string>
  
  /** Portuguese dictionary, checked against the English keys. */
-@@ -3396,4 +3485,17 @@ export const pt = {
+@@ -3372,4 +3461,17 @@ export const pt = {
    'detail.schedule.active': 'Habilitado',
    'detail.schedule.paused': 'Pausada',
    'detail.schedule.ended': 'Concluída',
@@ -2613,10 +2614,10 @@ index 7781523d7ced6dbdb98f82beb46affe8c7ad6c26..eff44de82222f2fab36e797ef94d0b19
 +  'context.compositionInvalid': 'This record cannot provide valid context composition proportions.',
  } satisfies Record<keyof typeof en, string>
 diff --git a/packages/client/ui-conversation/src/client/skeleton/ContextMeter.module.css b/packages/client/ui-conversation/src/client/skeleton/ContextMeter.module.css
-index 9c7cf9c31dbad90b5f1a344c618644af22d03eac..eb5a463dce6ba008eae546688e69c8e16ef9e16d 100644
+index 8fad901b3493e7db659150b6b2dc258cf8ba3abb..a10c3eedd655d12b3d3b3f988753d88ef58d29e6 100644
 --- a/packages/client/ui-conversation/src/client/skeleton/ContextMeter.module.css
 +++ b/packages/client/ui-conversation/src/client/skeleton/ContextMeter.module.css
-@@ -118,7 +118,7 @@
+@@ -116,7 +116,7 @@
  .bar {
    display: flex;
    gap: 1px;
@@ -2625,7 +2626,7 @@ index 9c7cf9c31dbad90b5f1a344c618644af22d03eac..eb5a463dce6ba008eae546688e69c8e1
    height: 4px;
    border-radius: 999px;
    corner-shape: round;
-@@ -157,7 +157,7 @@
+@@ -155,7 +155,7 @@
  }
  
  .rows {
@@ -2801,10 +2802,10 @@ index 37a761a4d650b64623dcf6d0b9fe5bcc9d855925..61f8df78cd10971383dfa6f73e36bba1
                ))}
              </dl>
 diff --git a/packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx b/packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx
-index 9ba7c151c08efa14118a35b9ddb11f326df0f6ca..71702c09fdd220e83f4bc96ca5bb5bf459fa34d8 100644
+index 8ddbba868846f1357b2cb8a1a68729fc6464d122..e739f5ed837bb79dd5b0662b05514fdc601285f0 100644
 --- a/packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx
 +++ b/packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx
-@@ -172,6 +172,9 @@ export function ConversationContent(props: ConversationContentProps) {
+@@ -159,6 +159,9 @@ export function ConversationContent(props: ConversationContentProps) {
    const inputBar = renderSlot('conversation.composer.bar', {
      variant: hero ? 'hero' : 'composer',
      occurrence: props.variant,
@@ -2815,10 +2816,10 @@ index 9ba7c151c08efa14118a35b9ddb11f326df0f6ca..71702c09fdd220e83f4bc96ca5bb5bf4
        ? {
          disabled: true,
 diff --git a/packages/client/ui-conversation/src/client/skeleton/InputBar.tsx b/packages/client/ui-conversation/src/client/skeleton/InputBar.tsx
-index 9ccf870eedf4e513f3c0ee99657595c8f05187c1..b66184af668571fce1faa8fda018a30f6099a913 100644
+index bea761a6e3148a56306b3efd359ae487b2fb9dc3..cc379e9e67d4a60c5f8cc0aa19ef281131eefca4 100644
 --- a/packages/client/ui-conversation/src/client/skeleton/InputBar.tsx
 +++ b/packages/client/ui-conversation/src/client/skeleton/InputBar.tsx
-@@ -52,6 +52,7 @@ export const InputBar = memo(function InputBar({
+@@ -43,6 +43,7 @@ export const InputBar = memo(function InputBar({
    renderSlot, renderSlotChain, useBusyEnter, useFileUploads, useNotices, useLexicon, useMenuLauncher, useStopShortcut,
    useAccess, useMobile, useDocumentPortal,
    useProjection, sessionId, variant, occurrence, disabled: inert = false, blocked,
@@ -2826,16 +2827,16 @@ index 9ccf870eedf4e513f3c0ee99657595c8f05187c1..b66184af668571fce1faa8fda018a30f
    workspacePickerOpen = false, onRequestWorkspace,
    placeholder, accessory,
  }: InputBarProps) {
-@@ -69,7 +70,7 @@ export const InputBar = memo(function InputBar({
-   const uploadDenied = useAccess('fileUploads/upload') === false
+@@ -61,7 +62,7 @@ export const InputBar = memo(function InputBar({
+   const resumeQueueDenied = useAccess('session/resumeQueue') === false
    const stopAction = cancelDenied ? undefined : stop
    void useLexicon // hook seat stays bound by the inject compartment; text-ref decoration rides the shell's editor transforms
 -  const commandMenuOpen = useMenuLauncher(source => source === 'command')
 +  const commandMenuOpen = useMenuLauncher(source => source === (commandSource ?? 'command'))
    const [activity, setActivity] = useState(false)
+   const [resumingQueue, setResumingQueue] = useState(false)
    useEffect(() => { setActivity(false) }, [sessionId])
-   const promptError = useSession(s => s.promptError) ?? null
-@@ -242,6 +243,9 @@ export const InputBar = memo(function InputBar({
+@@ -229,6 +230,9 @@ export const InputBar = memo(function InputBar({
      return installDraftWheel(scrollRef)
    }, [])
  
@@ -2845,7 +2846,7 @@ index 9ccf870eedf4e513f3c0ee99657595c8f05187c1..b66184af668571fce1faa8fda018a30f
    // Intake pre-check: an addition that would break a projected image limit is
    // refused as a whole batch, announced immediately, and never enters the
    // rail. Only the image subset is limit-checked: generic files carry no
-@@ -249,8 +253,7 @@ export const InputBar = memo(function InputBar({
+@@ -236,8 +240,7 @@ export const InputBar = memo(function InputBar({
    // The host enforces the same image limits at submit for callers that bypass
    // this composer.
    const intakeFiles = useCallback((files: readonly File[], directories?: ReadonlySet<File>): void => {
@@ -2855,7 +2856,7 @@ index 9ccf870eedf4e513f3c0ee99657595c8f05187c1..b66184af668571fce1faa8fda018a30f
      const rejected = ((): string | null => {
        // Child prompts support images, but not generic file receipts or the
        // Desktop path-reference fallback. Refuse mixed batches before intake.
-@@ -276,9 +279,7 @@ export const InputBar = memo(function InputBar({
+@@ -263,9 +266,7 @@ export const InputBar = memo(function InputBar({
        return addFiles(files, directories)
      })()
      if (rejected !== null) showToast(rejected)
@@ -2866,7 +2867,7 @@ index 9ccf870eedf4e513f3c0ee99657595c8f05187c1..b66184af668571fce1faa8fda018a30f
  
    const fileInputRef = useRef<HTMLInputElement | null>(null)
    const onPickFiles = (e: ChangeEvent<HTMLInputElement>): void => {
-@@ -355,7 +356,8 @@ export const InputBar = memo(function InputBar({
+@@ -342,7 +343,8 @@ export const InputBar = memo(function InputBar({
      // leaves focus on the button, and restoring it afterwards would re-track an
      // empty draft and close the menu again.
      if (editor !== null) focusDraftEditor(editor, revealSelection)
@@ -2877,18 +2878,18 @@ index 9ccf870eedf4e513f3c0ee99657595c8f05187c1..b66184af668571fce1faa8fda018a30f
  
    // The no-session Workspace trigger: the resident editable div acts as the
 diff --git a/packages/client/ui-conversation/tests/apply-inject.client.spec.tsx b/packages/client/ui-conversation/tests/apply-inject.client.spec.tsx
-index bcaca92663677b89bd4d2d2b556b39efa129876c..afca053cf2c509a503bc077aa567882f7407b564 100644
+index df53c12742c02b54a262cd7b6ee6412cf34d6fbb..a6e9e83c6c1502e6e9067012bf2a76ec9e334a6f 100644
 --- a/packages/client/ui-conversation/tests/apply-inject.client.spec.tsx
 +++ b/packages/client/ui-conversation/tests/apply-inject.client.spec.tsx
 @@ -5,6 +5,7 @@ import { render, cleanup } from '@testing-library/react'
  import { $getRoot, $isTextNode, PASTE_COMMAND } from 'lexical'
  import { createUserTextFixture } from './user-text-component-fixture.client.tsx'
  import { registerComposerKeymap } from '../src/client/input/editor/keymap.ts'
-+import { InputTriggerService } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
++import { InputTriggerService } from '@deepseek-ai/dsh-client-input-trigger/client'
  import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
  import { describe, expect, it, onTestFinished, vi } from 'vitest'
- import type { CommandContribution, CommandUiContract } from '@deepseek-ai/dsh-client-ui-commands/client'
-@@ -685,6 +686,29 @@ describe('Conversation inject API', () => {
+ import type { CommandContribution, CommandUi } from '@deepseek-ai/dsh-client-commands/client'
+@@ -695,6 +696,29 @@ describe('Conversation inject API', () => {
      }
    })
  
@@ -2919,7 +2920,7 @@ index bcaca92663677b89bd4d2d2b556b39efa129876c..afca053cf2c509a503bc077aa567882f
      const b = await bench()
      const entry = b.entryOf('conversation.composer.bar')
 diff --git a/packages/client/ui-conversation/tests/context-meter.client.spec.tsx b/packages/client/ui-conversation/tests/context-meter.client.spec.tsx
-index 336bd73b49f4085bf08e4df5f61d5b015ed37191..981a6ad83fea1404d74a8f17cc60f84192a1458e 100644
+index 336bd73b49f4085bf08e4df5f61d5b015ed37191..db83790acaf238d5de06ebacf379b18db7360511 100644
 --- a/packages/client/ui-conversation/tests/context-meter.client.spec.tsx
 +++ b/packages/client/ui-conversation/tests/context-meter.client.spec.tsx
 @@ -6,7 +6,7 @@ import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
@@ -2961,16 +2962,18 @@ index 336bd73b49f4085bf08e4df5f61d5b015ed37191..981a6ad83fea1404d74a8f17cc60f841
  const t = makeTranslate(zh, commonZh) as ContextMeterProps['t']
  const tEn = makeTranslate(en, commonEn) as ContextMeterProps['t']
  
-@@ -34,7 +57,7 @@ function meter(values: Record<string, unknown>, translate: ContextMeterProps['t'
+@@ -34,7 +57,9 @@ function meter(values: Record<string, unknown>, translate: ContextMeterProps['t'
  describe('ContextMeter', () => {
    it('computes occupancy only when both a numerator and capacity are known', () => {
      expect(contextOccupancy({ pressureTokens: 32_000, projectedTokens: 6_000, contextWindow: 128_000 }))
 -      .toEqual({ percent: 5, usedTokens: 6_000, contextWindow: 128_000 })
 +      .toEqual({ percent: 4.6875, usedTokens: 6_000, contextWindow: 128_000 })
++    const view = meter({ contextPressure: { pressureTokens: 32_000, projectedTokens: 6_000, contextWindow: 128_000 } })
++    expect(view.getByRole('button', { name: '上下文已用 5%' })).toBeTruthy()
      expect(contextOccupancy({ pressureTokens: 32_000, contextWindow: 128_000 }))
        .toEqual({ percent: 25, usedTokens: 32_000, contextWindow: 128_000 })
      expect(contextOccupancy({ pressureTokens: 32_000 })).toBeNull()
-@@ -115,6 +138,7 @@ describe('ContextMeter', () => {
+@@ -115,6 +140,7 @@ describe('ContextMeter', () => {
      // `.segment` carries a min-width, so a zero-width part would still paint a
      // filled sliver over an empty context.
      expect(panel.getElementsByClassName(segmentClass)).toHaveLength(0)
@@ -2978,7 +2981,7 @@ index 336bd73b49f4085bf08e4df5f61d5b015ed37191..981a6ad83fea1404d74a8f17cc60f841
      expect(panel.textContent).toContain('~0 / 128K')
    })
  
-@@ -184,4 +208,158 @@ describe('ContextMeter', () => {
+@@ -184,4 +210,158 @@ describe('ContextMeter', () => {
      fireEvent.keyDown(document, { key: 'Escape' })
      expect(view.queryByRole('dialog')).toBeNull()
    })
@@ -3138,10 +3141,10 @@ index 336bd73b49f4085bf08e4df5f61d5b015ed37191..981a6ad83fea1404d74a8f17cc60f841
 +
  })
 diff --git a/packages/client/ui-conversation/tests/input-bar.client.spec.tsx b/packages/client/ui-conversation/tests/input-bar.client.spec.tsx
-index e21852bf6e086cbdaa0312708a0fc0f2a09021ad..291ebf7c6df9cb148f50b7a6119911e8f6fce77d 100644
+index 2c7d03dd2e808449291fb27179b4c22bd9b96385..52828815b557f5b0b0e637b20c73fbac2fb8878f 100644
 --- a/packages/client/ui-conversation/tests/input-bar.client.spec.tsx
 +++ b/packages/client/ui-conversation/tests/input-bar.client.spec.tsx
-@@ -99,6 +99,9 @@ interface BenchOptions {
+@@ -101,6 +101,9 @@ interface BenchOptions {
    variant?: 'hero' | 'composer'
    occurrence?: 'main' | 'embedded'
    registerFileIntake?: ComposerFileIntake
@@ -3151,7 +3154,7 @@ index e21852bf6e086cbdaa0312708a0fc0f2a09021ad..291ebf7c6df9cb148f50b7a6119911e8
    placeholder?: string
    renderSlotChain?: InputBarProps['renderSlotChain']
    t?: InputBarProps['t']
-@@ -117,7 +120,7 @@ interface BenchOptions {
+@@ -119,7 +122,7 @@ interface BenchOptions {
    addFiles?: (files: readonly File[], directories?: ReadonlySet<File>) => string | null
    commandMenuOpen?: boolean
    busyEnter?: 'queue' | 'steer'
@@ -3160,7 +3163,7 @@ index e21852bf6e086cbdaa0312708a0fc0f2a09021ad..291ebf7c6df9cb148f50b7a6119911e8
    /** The page's `useMobile` answer (absent = a desktop device). */
    mobile?: boolean
  }
-@@ -241,6 +244,9 @@ function bench(over?: BenchOptions) {
+@@ -245,6 +248,9 @@ function bench(over?: BenchOptions) {
      renderSlotChain: over?.renderSlotChain ?? ((_key, _owner, options) => options?.fallback),
      variant: over?.variant ?? 'composer',
      occurrence: over?.occurrence ?? 'main',
@@ -3170,7 +3173,7 @@ index e21852bf6e086cbdaa0312708a0fc0f2a09021ad..291ebf7c6df9cb148f50b7a6119911e8
      ...(over?.inert === true ? { disabled: true } : {}),
      ...(over?.blocked !== undefined ? { blocked: over.blocked } : {}),
      ...(over?.workspacePickerOpen !== undefined ? { workspacePickerOpen: over.workspacePickerOpen } : {}),
-@@ -1519,6 +1525,83 @@ describe('running and lock semantics', () => {
+@@ -1580,6 +1586,83 @@ describe('running and lock semantics', () => {
      expect(empty.view.queryByRole('button', { name: '发送消息' })).toBeNull()
    })
  
@@ -3254,7 +3257,7 @@ index e21852bf6e086cbdaa0312708a0fc0f2a09021ad..291ebf7c6df9cb148f50b7a6119911e8
    it.each([
      ['active plan', { plan: { active: true, pending: false } }],
      ['active goal', { goal: { phase: 'active' as const, objective: 'inspect files' } }],
-@@ -2222,6 +2305,21 @@ describe('command launcher chrome and control seats', () => {
+@@ -2283,6 +2366,21 @@ describe('command launcher chrome and control seats', () => {
      expect(view.queryByLabelText('Model')).toBeNull()
    })
  
@@ -3277,13 +3280,13 @@ index e21852bf6e086cbdaa0312708a0fc0f2a09021ad..291ebf7c6df9cb148f50b7a6119911e8
      const toggleCommandMenu = vi.fn()
      const { view, shell, menuLauncher } = bench({ draft: 'draft text', toggleCommandMenu })
 diff --git a/packages/client/ui-conversation/tests/skeleton.client.spec.tsx b/packages/client/ui-conversation/tests/skeleton.client.spec.tsx
-index 61660ba22e2fb7177eeeefc92e2527b9f43c4437..f479b706cd72cbb4cf473ae4513ae7f2a5eb68d6 100644
+index 4796759fef1196ecf598d87bd143cb583019c8cc..d868abcba9e82778da822cc02d867af456dbbbff 100644
 --- a/packages/client/ui-conversation/tests/skeleton.client.spec.tsx
 +++ b/packages/client/ui-conversation/tests/skeleton.client.spec.tsx
-@@ -146,6 +146,10 @@ function mount(
-     nestedSubagent?: boolean
-     /** A composer block another plugin raised for this session. */
+@@ -148,6 +148,10 @@ function mount(
      composerBlock?: { reason: string }
+     /** What a registered mark of the workspace control renders; absent while no mark is registered. */
+     workspaceMark?: ReactNode
 +    /** Explicit occurrence-level presentation forwarded to the real InputBar. */
 +    composerPresentation?: 'default' | 'main'
 +    commandSource?: string
@@ -3291,7 +3294,7 @@ index 61660ba22e2fb7177eeeefc92e2527b9f43c4437..f479b706cd72cbb4cf473ae4513ae7f2
      /** Mutable view ledger used by registration-order regressions. */
      viewTabs?: ViewTab[]
      /** Persisted ids of unpinned View tabs. */
-@@ -213,7 +217,7 @@ function mount(
+@@ -217,7 +221,7 @@ function mount(
    const setPinned = vi.fn<(id: string, pinned: boolean) => void>()
    const renderSlot = ((key: string, owner: object, opts?: { only?: string; fallback?: ReactNode; children?: ReactNode }) => {
      slotCalls.push(key)
@@ -3300,20 +3303,22 @@ index 61660ba22e2fb7177eeeefc92e2527b9f43c4437..f479b706cd72cbb4cf473ae4513ae7f2
        seatOwners.push({ key, owner })
      }
      if (key === 'conversation.hero.workspace') { pickerOwner = owner; return null }
-@@ -395,7 +399,11 @@ function mount(
-     )) as ConversationContentProps['useFactorySlot']
+@@ -405,7 +409,13 @@ function mount(
      return (
        <FactoryViewsTestContext.Provider value={common}>
--        <ConversationContent {...({ ...common, ...runtimeProps, ...input, useFactorySlot })} />
-+        <ConversationContent {...({ ...common, ...runtimeProps, ...input, useFactorySlot,
-+          ...(options.composerPresentation === undefined ? {} : { composerPresentation: options.composerPresentation }),
-+          ...(options.commandSource === undefined ? {} : { commandSource: options.commandSource }),
-+          ...(options.childImageUploads === undefined ? {} : { childImageUploads: options.childImageUploads }),
-+        })} />
+         <ConversationContent
+-          {...({ ...common, ...runtimeProps, ...input, ...options.embedded === true && { variant: 'embedded' as const }, useFactorySlot })}
++          {...({
++            ...common, ...runtimeProps, ...input, useFactorySlot,
++            ...(options.embedded === true && { variant: 'embedded' as const }),
++            ...(options.composerPresentation === undefined ? {} : { composerPresentation: options.composerPresentation }),
++            ...(options.commandSource === undefined ? {} : { commandSource: options.commandSource }),
++            ...(options.childImageUploads === undefined ? {} : { childImageUploads: options.childImageUploads }),
++          })}
+         />
        </FactoryViewsTestContext.Provider>
      )
-   }) as ConversationSlotProps['renderFactorySlot']
-@@ -434,6 +442,24 @@ function mount(
+@@ -445,6 +455,24 @@ function mount(
    }
  }
  
@@ -3395,7 +3400,7 @@ index 0000000000000000000000000000000000000000..8ad9b35004b02b73cecc0c0a8d6fb5ce
 +  expect(view.queryByRole('button', { name: '上下文 —' })).toBeNull()
 +})
 diff --git a/packages/client/ui-session/README.i18n.yaml b/packages/client/ui-session/README.i18n.yaml
-index 1ca425e341140c08f77402fcf7ae99268c17e460..38bca55b144e976ae7a76ec5be9e1cb783db125c 100644
+index 06dee6acb81044f973d7e8db859db8737d8b2331..4a718ddb69787d7f2667229998fb3628a7c8fdb0 100644
 --- a/packages/client/ui-session/README.i18n.yaml
 +++ b/packages/client/ui-session/README.i18n.yaml
 @@ -9,8 +9,8 @@
@@ -3410,7 +3415,7 @@ index 1ca425e341140c08f77402fcf7ae99268c17e460..38bca55b144e976ae7a76ec5be9e1cb7
    en: 2abfd2105ed73a78
    zh: 042ec2f41ac7d1b6
 diff --git a/packages/client/ui-session/README.md b/packages/client/ui-session/README.md
-index f3a39e7803cd2c8e4f7fa2212c85d3f1113ad14a..8bb0c099e51ec747ea92afc95f29ce90995d2b50 100644
+index 82a93d43ed773d28c3c56b06f83f8b568a5eeeaa..21b73c8aaeed5a8a4b2a14bfeae29a1c31e2f7a3 100644
 --- a/packages/client/ui-session/README.md
 +++ b/packages/client/ui-session/README.md
 @@ -12,6 +12,8 @@ Use this package to expose the Session catalog and retain information through st
@@ -3423,7 +3428,7 @@ index f3a39e7803cd2c8e4f7fa2212c85d3f1113ad14a..8bb0c099e51ec747ea92afc95f29ce90
  
  - [Access Hooks](#access-hooks)
 diff --git a/packages/client/ui-session/README.zh.md b/packages/client/ui-session/README.zh.md
-index 1934621dddc969d8c14b47ae3f263e4a61ce6106..2809ef5bc631aba954feccc8773724fda3a4b53e 100644
+index bbec4b5c834ecff367f2da2987683001a296f657..bdb42ee4bfc544789d095b24231910539b2dd171 100644
 --- a/packages/client/ui-session/README.zh.md
 +++ b/packages/client/ui-session/README.zh.md
 @@ -12,6 +12,8 @@ kind: "package-reference"
@@ -3436,7 +3441,7 @@ index 1934621dddc969d8c14b47ae3f263e4a61ce6106..2809ef5bc631aba954feccc8773724fd
  
  - [访问 Hook](#access-hooks)
 diff --git a/packages/client/ui-session/src/client/index.ts b/packages/client/ui-session/src/client/index.ts
-index b64d9ab9912024290c0057207f9c0dbc2c67a486..1e52b7cf555bec7a4165968e68062d6abe72924e 100644
+index a9518a1e692b374b17b3b88e806891e262ce93e9..dbe4b82c4348d86ef64bb515583849bad8c6704d 100644
 --- a/packages/client/ui-session/src/client/index.ts
 +++ b/packages/client/ui-session/src/client/index.ts
 @@ -4,6 +4,7 @@ import type {

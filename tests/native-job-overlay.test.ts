@@ -12,7 +12,7 @@ const bounds = (left: number, right: number, top = 0, bottom = 900) => ({
 
 // Synthetic geometry matches the native rc.2 tree measured in the isolated
 // Harness UI. The real menu click/hit-test is verified separately in that UI.
-function fixture() {
+function fixture(row = '[data-session-panel-project] [data-row-part="content"]') {
   let menuOpen = true
   let workerVisible = true
   let workerMounted = true
@@ -117,7 +117,10 @@ function fixture() {
       return style
     },
     querySelectorAll: (selector: string) => {
-      if (selector.includes('[data-session-panel-project]')) return projectOpen ? [tooltip] : []
+      if (selector.includes('[data-session-panel-project]'))
+        return projectOpen && selector.includes(row + ' > [role="tooltip"]:not([data-portal])')
+          ? [tooltip]
+          : []
       if (selector.includes('.cwn')) {
         worker.css.display = workerVisible ? 'block' : 'none'
         return workerMounted ? [worker] : []
@@ -179,6 +182,19 @@ function fixture() {
 }
 
 const projectLayer = 'data-cwn-project-tooltip-layer'
+
+it.each([
+  '[data-session-panel-project]',
+  '[data-session-panel-folder] [data-row-part="content"]',
+  '[data-session-panel-environment] [data-row-part="content"]',
+])('protects a non-portal tooltip on the simulated Workspace row %s', (row) => {
+  const f = fixture(row)
+  const dispose = installNativeJobOverlay(f.doc)
+  f.projectOpen(true)
+  expect(f.aside.getAttribute(projectLayer)).toBe('')
+  dispose()
+  expect(f.aside.getAttribute(projectLayer)).toBeNull()
+})
 
 it('raises only the native chat aside while the fixed project tooltip overlaps a visible dock', () => {
   const f = fixture()

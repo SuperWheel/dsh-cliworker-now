@@ -11,7 +11,7 @@ export type { SubagentHeaderLineageProps } from './SubagentHeaderLineage.tsx';
 export type { SubagentRowActionsInjected, SubagentRowActionsProps } from './SubagentRowActions.tsx';
 export type { SubagentReadOnlyComposerProps, SubagentReadOnlyMatch, } from './SubagentReadOnlyComposer.tsx';
 /**
- * Required services for subagent presentation and navigation. `uiSession.sessionStatus` provides the
+ * Required services for subagent presentation and navigation. `uiSession:sessionStatus` provides the
  * `useSessionStatus` hook the lineage header and the activity source read from, so the plugin unloads and
  * reloads with it.
  */

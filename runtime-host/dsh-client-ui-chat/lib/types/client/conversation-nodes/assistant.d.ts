@@ -22,7 +22,6 @@ interface AssistantState {
     readonly visibleBlocks: number;
     readonly firstVisibleSeq: number | undefined;
     readonly firstVisibleTime: number | undefined;
-    readonly firstTokenTime: number | undefined;
     readonly final: ConversationMatch | undefined;
     readonly usage: unknown;
 }

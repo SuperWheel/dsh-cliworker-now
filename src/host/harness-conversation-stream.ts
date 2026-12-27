@@ -32,7 +32,7 @@ import {
   receiptToolName,
 } from './harness-observed-tools.ts'
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'cliworker-continuation': { kind: 'cliworker-continuation'; form: 'notice'; summary: string }
     'cliworker-steering': { kind: 'cliworker-steering'; form: 'notice'; summary: string }

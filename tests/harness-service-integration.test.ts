@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { AgentRegistry } from '@deepseek-ai/dsh-agent'
 import { LlmRuntime } from '@deepseek-ai/dsh-llm'
+import { scopeTarget } from '@deepseek-ai/dsh-scope'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { SubagentRuntime } from '@deepseek-ai/dsh-subagent'
 import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
@@ -252,6 +253,9 @@ async function launchFirst(
     meta: { cwd: directory },
     agentOptions: { provider: 'unavailable-real-provider', model: 'must-not-call' },
   })
+  // Simulate the Remote answerer being mounted before the Worker service.
+  const remoteApproval = vi.fn(async () => 'allowed-once' as const)
+  ctx.on('approval/request', remoteApproval)
   await ctx.plugin(CliWorkerService, {
     stateDirectory: join(directory, 'workers'),
     maxConcurrent: 1,
@@ -305,6 +309,7 @@ async function launchFirst(
     releaseFirst,
     root,
     modelQuestions,
+    remoteApproval,
   }
 }
 
@@ -396,6 +401,29 @@ it('lists live PTC bindings for the Worker and runs them under child approval an
     releaseFirst.resolve()
     await jobRuns[0].done
     await child.whenIdle()
+  }
+})
+
+it('routes a Worker approval before an already installed Remote answerer', async () => {
+  const { ctx, child, service, remoteApproval, releaseFirst, jobRuns } = await launchFirst()
+  try {
+    const answer = vi.spyOn(service['host'], 'answerHarnessApproval').mockResolvedValueOnce('rejected')
+    const request = { agent: child, toolName: 'simulated' } as never
+    const ask = () =>
+      ctx.waterfall(
+        scopeTarget(child, child),
+        'approval/request',
+        request,
+        async () => 'unavailable' as const,
+      )
+    expect(await ask()).toBe('rejected')
+    expect(answer).toHaveBeenCalledOnce()
+    expect(remoteApproval).not.toHaveBeenCalled()
+    expect(await ask()).toBe('allowed-once')
+    expect(remoteApproval).toHaveBeenCalledOnce()
+  } finally {
+    releaseFirst.resolve()
+    await jobRuns[0].done
   }
 })
 

@@ -14,15 +14,21 @@ export declare function workspaceLabel(cwd: string): string;
  * the first message the workspace stays switchable — picking another one
  * moves the New Session flow to that workspace's blank session. Without a
  * label the chip renders its placeholder state: closed folder + the
- * "Choose workspace" call to action.
+ * "Choose workspace" call to action. Marks sit before the folder, inside the
+ * same button, and their text starts the button's accessible name; without
+ * marks the button is the same element it is without them.
  * @param props.label - chip label (see {@link workspaceLabel}); omitted → placeholder.
+ * @param props.renderSlot - authorized renderer, which renders the marks inside the button.
+ * @param props.marked - true while a mark is registered, which the caller derives; the button renders the list then.
  * @param props.menuOpen - menu expansion echo.
  * @param props.onClick - menu toggle.
  * @returns the chip button element.
  */
-export declare function WorkspaceChip({ buttonRef, label, menuOpen, onClick, t }: {
+export declare function WorkspaceChip({ buttonRef, label, renderSlot, marked, menuOpen, onClick, t }: {
     buttonRef?: Ref<HTMLButtonElement>;
     label?: string | undefined;
+    renderSlot: ConversationContentProps['renderSlot'];
+    marked?: boolean;
     menuOpen?: boolean;
     onClick?: () => void;
     t: HeroTranslate;
@@ -31,10 +37,15 @@ export declare function WorkspaceChip({ buttonRef, label, menuOpen, onClick, t }
 export interface HeroShellProps {
     /** The owner's locale seat, passed down as a plain prop. */
     t: HeroTranslate;
-    /** Authorized renderer for the hero brand-mark slot. */
+    /** Authorized renderer for the hero brand-mark and headline slots. */
     renderSlot: ConversationContentProps['renderSlot'];
     /** Text shown instead of the default headline and preview badge. */
     headline?: string | undefined;
+    /**
+     * True for the standalone, non-embedded home, whose default headline text passes through the headline slot while
+     * the preview badge stays outside it; omitted, the text renders directly.
+     */
+    standalone?: boolean;
     /** Overlay content after the stack (modals). */
     children?: ReactNode;
 }
@@ -43,6 +54,6 @@ export interface HeroShellProps {
  * @param props - see {@link HeroShellProps}.
  * @returns the centered hero element tree.
  */
-export declare function HeroShell({ t, renderSlot, headline, children }: HeroShellProps): import("react").JSX.Element;
+export declare function HeroShell({ t, renderSlot, headline, standalone, children }: HeroShellProps): import("react").JSX.Element;
 export {};
 //# sourceMappingURL=EmptyHero.d.ts.map

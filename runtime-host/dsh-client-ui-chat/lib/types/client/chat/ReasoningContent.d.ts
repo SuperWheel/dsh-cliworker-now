@@ -5,7 +5,7 @@ type ReasoningBodyProps = PropsRuntime<'conversation.chat.reasoning.body'> & Pro
  * @param props - display text, streaming state, optional localized labels, and the Factory's locale seat; no Session is required.
  * @returns the standard reasoning content; supplied labels are used without merging defaults.
  */
-export declare const ReasoningContent: import("react").MemoExoticComponent<({ text, running, labels, t }: FactoryComponentPropsOf<"conversation.chat.reasoning.content">) => import("react").JSX.Element>;
+export declare const ReasoningContent: import("react").MemoExoticComponent<({ text, running, labels, t }: FactoryComponentPropsOf<'conversation.chat.reasoning.content'>) => import("react").JSX.Element>;
 /**
  * Render the default Body through the same Factory available to third-party wrappers.
  * @param props - display-ready reasoning and the framework's Factory renderer.
