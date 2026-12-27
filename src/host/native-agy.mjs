@@ -10,8 +10,20 @@ import { createToolOutcomes } from './native-tool-outcomes.mjs'
 const object = (value) => value && typeof value === 'object' && !Array.isArray(value)
 const string = (value) => typeof value === 'string' && value.trim().length > 0
 const fail = (message) => new Error(`Antigravity stream-json: ${message}`)
-// agy 1.4.x: the account cannot use auto, or the host has no terminal sandbox (Windows, 2026-10-30).
-const autoUnavailable = /warning: --mode auto is not available (for this account|because the terminal sandbox is not available on this host); continuing in the default mode\./
+/**
+ * Why agy refused `--mode auto`, or undefined without a complete warning on stderr. The wording
+ * differs by version: 1.4.x has two fixed texts; 1.6.x gives `is not available: <reason>;`
+ * (Windows 23H2, agy 1.6.3, 2026-12-27). Skipping confirmations relies on the terminal sandbox,
+ * so only the known account text counts as a host that has one; any other reason never does.
+ */
+export function agyAutoRefusal(stderr) {
+  const reason = /--mode auto\b([^\r\n]*?)(?:[;,]? *continuing in the default mode|[\r\n])/.exec(stderr)?.[1]
+  if (reason === undefined) return undefined
+  if (/^ is not available for this account$/.test(reason)) return 'account'
+  return /sandbox(?:ing)?\b.*(?:not (?:available|supported)|unavailable|requires|disabled)/i.test(reason) ? 'sandbox' : 'unknown'
+}
+const refusalText = sandboxless => sandboxless === 'unknown' ? 'Antigravity 报告自动审批不可用，原因未能识别'
+  : sandboxless ? '此主机没有终端沙箱，Antigravity 不能自动审批' : 'Antigravity 账号不支持自动审批'
 
 /**
  * `--help` lists auto even when the account cannot use it; agy then warns on stderr and
@@ -41,13 +53,13 @@ async function openAgyInput(config, io, modes) {
         if (permission.mode !== 'auto' || unavailable) return
         const output = stderr + chunk.toString('utf8')
         stderr = output.slice(-8192)
-        const warning = autoUnavailable.exec(output)
-        if (!warning) return
+        const refusal = agyAutoRefusal(output)
+        if (!refusal) return
         unavailable = true
-        sandboxless ||= warning[1] !== 'for this account'
+        sandboxless ||= refusal !== 'account' && refusal
         ready()
         if (sent) {
-          lateError = fail(`${sandboxless ? '此主机没有终端沙箱，Antigravity 不能自动审批' : 'Antigravity 账号不支持自动审批'}，本轮已停止且未自动重试，请重新派遣`)
+          lateError = fail(`${refusalText(sandboxless)}，本轮已停止且未自动重试，请重新派遣`)
           void stop().catch(() => {})
         }
       },
@@ -76,7 +88,7 @@ async function openAgyInput(config, io, modes) {
         },
         send(value) {
           // This check and the first write must have no asynchronous gap.
-          if (unavailable) throw fail(`${sandboxless ? '此主机没有终端沙箱，Antigravity 不能自动审批' : 'Antigravity 账号不支持自动审批'}，输入尚未发送，请重新派遣`)
+          if (unavailable) throw fail(`${refusalText(sandboxless)}，输入尚未发送，请重新派遣`)
           sent = true
           return peer.send(value)
         },
@@ -98,7 +110,8 @@ async function openAgyInput(config, io, modes) {
  * For ACP, which reports no sandbox state: start the stream entry with `--mode auto` and
  * never write input. agy's pre-input report is the same evidence the stream fallback acts
  * on: an account warning or a plain `init` means the host check passed ('available'); the
- * host warning means no terminal sandbox ('unavailable'); neither in time is undefined.
+ * host warning means no terminal sandbox ('unavailable'); an unknown reason, or neither in
+ * time, is undefined and never skips confirmations.
  */
 export async function probeAgyHostSandbox(config, io) {
   const modes = await probeAgyModes(config, io.signal)
@@ -110,11 +123,14 @@ export async function probeAgyHostSandbox(config, io) {
   let settle, stderr = '', initTimer
   const report = new Promise(resolve => { settle = resolve })
   const peer = await io.openStdio(nativeAgyArgv(probe, modes), { env: config.env, cwd: config.project, reportStderr: false,
-    onMessage(value) { if (value?.event === 'init') initTimer ??= setTimeout(() => settle('available'), 50) },
+    onMessage(value) {
+      // A warning about auto that is still incomplete is not proof of a sandbox.
+      if (value?.event === 'init') initTimer ??= setTimeout(() => settle(stderr.includes('--mode auto') ? undefined : 'available'), 50)
+    },
     onStderr(chunk) {
       stderr = (stderr + chunk.toString('utf8')).slice(-8192)
-      const warning = autoUnavailable.exec(stderr)
-      if (warning) settle(warning[1] === 'for this account' ? 'available' : 'unavailable')
+      const refusal = agyAutoRefusal(stderr)
+      if (refusal) settle(refusal === 'account' ? 'available' : refusal === 'sandbox' ? 'unavailable' : undefined)
     },
   })
   const timer = setTimeout(() => settle(undefined), Math.min(10000, Math.max(1, config.timeoutMs / 4)))
@@ -133,7 +149,7 @@ export async function probeAgyHostSandbox(config, io) {
   return found
 }
 
-/** `sandboxless`: agy reported that this host has no terminal sandbox. */
+/** `sandboxless`: agy reported no terminal sandbox ('sandbox') or gave an unrecognized reason ('unknown'). */
 export function agyPermissionMode(config, modes, { sandboxless = false } = {}) {
   const plan = config.mode === 'plan' || config.access === 'read-only'
   const full = !plan && config.access === 'danger-full-access'
@@ -146,7 +162,7 @@ export function agyPermissionMode(config, modes, { sandboxless = false } = {}) {
       // Without it, legacy headless stream has no supported approval channel.
       skip = !sandboxless
       notice = sandboxless
-        ? 'Antigravity 原生自动审批在此主机不可用（没有终端沙箱），本轮仅工作区编辑，旧版 stream 没有命令审批通道，命令可能被原生拒绝；升级至支持 ACP 的 agy 后重试'
+        ? `Antigravity 原生自动审批在此主机不可用（${sandboxless === 'unknown' ? '原因未能识别' : '没有终端沙箱'}），本轮仅工作区编辑，旧版 stream 没有命令审批通道，命令可能被原生拒绝；升级至支持 ACP 的 agy 后重试`
         : 'Antigravity 原生自动审批不可用，本轮按仅工作区编辑运行'
     } else if (!plan && modes.includes('plan')) {
       mode = 'plan'

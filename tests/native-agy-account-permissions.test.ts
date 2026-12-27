@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { agyArguments } from '../src/host/process.ts'
-import { runNativeAgy } from '../src/host/native-agy.mjs'
+import { agyAutoRefusal, runNativeAgy } from '../src/host/native-agy.mjs'
 import { createNativeIO } from '../src/host/native-transport.mjs'
 
 // 模拟 CLI 和会话；只运行本地 Node 夹具，不登录或调用真实模型。
@@ -22,6 +22,10 @@ const out = value => process.stdout.write(JSON.stringify(value) + '\\n');
 const init = () => out({ event: 'init', conversation_id: id, init: { model: 'simulated-flash' } });
 const warning = process.env.WARNING === 'host'
   ? 'warning: --mode auto is not available because the terminal sandbox is not available on this host; continuing in the default mode.\\n'
+  : process.env.WARNING === 'host-16'
+  ? 'warning: --mode auto is not available: sandboxing on Windows requires Windows 11 24H2 or later: process security environments are not supported.; continuing in the default mode.\\n'
+  : process.env.WARNING === 'unknown'
+  ? 'warning: --mode auto is not available: simulated new reason; continuing in the default mode.\\n'
   : 'warning: --mode auto is not available for this account; continuing in the default mode.\\n';
 audit({ event: 'start', argv: process.argv.slice(2) });
 process.on('SIGTERM', () => { audit({ event: 'stopped' }); process.exit(143); });
@@ -100,8 +104,25 @@ it.each(['early', 'early-no-init'])('模拟：%s 输入前分块警告先清理�
   expect(frames.at(-1)).toMatchObject({ status: 'SUCCESS' })
 })
 
-it('模拟：主机没有终端沙箱（Windows）时按仅工作区编辑重启，不跳过确认', async () => {
-  const f = await setup('early', 'host'), { frames, error } = await run(await f.task())
+// The two 1.6.x lines were read from agy 1.6.3 (Windows 23H2 run and its binary's templates).
+it.each([
+  ['warning: --mode auto is not available for this account; continuing in the default mode.', 'account'],
+  ['warning: --mode auto is not available because the terminal sandbox is not available on this host; continuing in the default mode.', 'sandbox'],
+  ['warning: --mode auto is not available: sandboxing on Windows requires Windows 11 24H2 or later with the August 2026 or later update: process security environments are not supported: The specified module could not be found.; continuing in the default mode.', 'sandbox'],
+  ['warning: --mode auto is not available because the terminal sandbox is unavailable (AppArmor); continuing in the default mode.', 'sandbox'],
+  ['warning: --mode auto is not available: admin controls disallow Auto mode without sandbox or could not be verified; continuing in the default mode.', 'unknown'],
+  ['warning: --mode auto is not available for this account or this host; continuing in the default mode.', 'unknown'],
+  ['warning: --mode auto was changed in some later version\r\n', 'unknown'],
+  ['warning: --mode auto is not available: sandboxing on Win', undefined],
+  ['unrelated startup log\n', undefined],
+])('自动审批警告「%s」判为 %s', (line, reason) => {
+  expect(agyAutoRefusal(line)).toBe(reason)
+})
+
+it.each([
+  ['host', '没有终端沙箱'], ['host-16', '没有终端沙箱'], ['unknown', '原因未能识别'],
+])('模拟：主机没有终端沙箱（Windows）时按仅工作区编辑重启，不跳过确认（%s）', async (warning, reason) => {
+  const f = await setup('early', warning), { frames, error } = await run(await f.task())
   expect(error).toBeUndefined()
   const rows = await f.rows(), starts = rows.filter(row => row.event === 'start')
   expect(starts.map(row => row.mode)).toEqual(['auto', 'accept-edits'])
@@ -109,7 +130,7 @@ it('模拟：主机没有终端沙箱（Windows）时按仅工作区编辑重启
   // Without a terminal sandbox, skipping confirmations would run commands unconfined.
   expect(starts[1].argv).toContain('--sandbox')
   expect(starts[1].argv).not.toContain('--dangerously-skip-permissions')
-  expect(frames.some(frame => frame.event?.text === 'Antigravity 原生自动审批在此主机不可用（没有终端沙箱），本轮仅工作区编辑，旧版 stream 没有命令审批通道，命令可能被原生拒绝；升级至支持 ACP 的 agy 后重试')).toBe(true)
+  expect(frames.some(frame => frame.event?.text === `Antigravity 原生自动审批在此主机不可用（${reason}），本轮仅工作区编辑，旧版 stream 没有命令审批通道，命令可能被原生拒绝；升级至支持 ACP 的 agy 后重试`)).toBe(true)
   expect(frames.at(-1)).toMatchObject({ status: 'SUCCESS' })
 })
 
