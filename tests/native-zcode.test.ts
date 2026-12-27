@@ -547,7 +547,7 @@ describe('Native ZCode app-server (simulated native processes)', () => {
   })
   it.each([['two', 2], ['four', 4]] as const)('模拟：恢复大会话的 %s 分片快照通过首尾验证', async (variant, count) => {
     const { result, records } = await fixture(`plan-wire-${variant}`, true, { mode: 'plan' })
-    expect(result.status).toBe('SUCCESS')
+    expect(result.status, JSON.stringify(result).slice(0, 600)).toBe('SUCCESS')
     expect(records.filter(row => row.simulatedSnapshotFragments).map(row => row.simulatedSnapshotFragments)).toEqual([count, count])
     expect(records.filter(row => row.method === 'session/send')).toHaveLength(1)
     expect(records.filter(row => row.method === 'v4/conversation/unsubscribe')).toHaveLength(2)
