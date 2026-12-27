@@ -115,7 +115,9 @@ it.each([
   ['warning: --mode auto is not available for this account or this host; continuing in the default mode.', 'unknown'],
   ['warning: --mode auto was changed in some later version\r\n', 'unknown'],
   ['warning: --mode auto is not available for this account\r\n', 'unknown'],
+  ['WARN: --mode auto disabled: sandboxing on Windows requires Windows 11 24H2 or later\r\n', 'sandbox'],
   ['debug: args --mode auto --sandbox\r\n', undefined],
+  ['warning: config file not found\n', undefined],
   ['unrelated startup log\n', undefined],
 ])('自动审批警告「%s」判为 %s', (line, reason) => {
   const whole = createAgyAutoWarnings()
@@ -137,10 +139,28 @@ it('自动审批警告：明确的无沙箱原因优先于账号原因，未写�
     expect(warnings.refusal).toBe('sandbox')
   }
   for (const [text, pending] of [['', false], ['log\n', false], ['loading', false], ['warn', true], ['log\nwarning: --mode ', true],
-    ['warning: --mode auto is not available: sandboxing on Win', true], [host, false]] as const) {
+    ['warning: --mode auto is not available: sandboxing on Win', true], [host, false],
+    ['warning: config file not found', false]] as const) {
     const warnings = createAgyAutoWarnings()
     warnings.push(Buffer.from(text))
     expect([text, warnings.pending]).toEqual([text, pending])
+  }
+})
+
+it('自动审批警告：错误输出结束时没换行的内容也计入，超长行不丢警告开头', () => {
+  const account = 'warning: --mode auto is not available for this account; continuing in the default mode.'
+  for (const [chunks, reason] of [
+    [[`${account}\n`, `${'x'.repeat(9000)}\n`, 'warning: --mode auto is not available: sandboxing on Windows requires Windows 11 24H2'], 'sandbox'],
+    [[`${account}\n`, 'warning: --mode au'], 'unknown'],
+    [['warning: --mode auto is n'], 'unknown'],
+    [[account], 'account'],
+    [[account.slice(0, -1)], 'account'],
+    [['warning: config file not found'], undefined],
+    [['x'.repeat(65530), 'warning: --mode ', 'auto is not available: sandboxing on Windows requires Windows 11 24H2; continuing in the default mode.\r\n'], 'sandbox'],
+  ] as const) {
+    const warnings = createAgyAutoWarnings()
+    for (const chunk of chunks) warnings.push(Buffer.from(chunk))
+    expect(warnings.finish()).toBe(reason)
   }
 })
 

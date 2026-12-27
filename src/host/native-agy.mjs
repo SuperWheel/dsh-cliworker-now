@@ -11,31 +11,45 @@ const object = (value) => value && typeof value === 'object' && !Array.isArray(v
 const string = (value) => typeof value === 'string' && value.trim().length > 0
 const fail = (message) => new Error(`Antigravity stream-json: ${message}`)
 const refusalRank = ['account', 'unknown', 'sandbox']
+const autoWarning = 'warning: --mode auto'
 /**
  * Reads agy's stderr for why it refused `--mode auto`. The wording differs by version: 1.4.x has
  * two fixed texts; 1.6.x gives `is not available: <reason>;` (Windows 23H2, agy 1.6.3,
  * 2026-12-27). Skipping confirmations relies on the terminal sandbox, so only the exact account
- * text counts as a host that has one, and any stronger refusal overrides it. Lines are read
- * before anything is dropped; `pending` means the last line may be an unfinished warning.
+ * text counts as a host that has one, and any stronger refusal overrides it.
  */
 export function createAgyAutoWarnings() {
   let tail = '', refusal
   const read = line => {
-    if (!/--mode auto\b/.test(line) || !/\bwarning\b|not available|unavailable|default mode/i.test(line)) return
+    // An argument echo alone is no refusal; any refusal wording is, whatever its label.
+    if (!/--mode[ =]auto\b/.test(line) || !/\bwarn(?:ing)?\b|not (?:available|supported)|unavailable|disabled|requires|default mode/i.test(line)) return false
     const found = /^\s*warning: --mode auto is not available for this account; continuing in the default mode\.?\s*$/.test(line) ? 'account'
-      : /sandbox(?:ing)?\b.*(?:not (?:available|supported)|unavailable|requires|disabled)/i.test(line) ? 'sandbox' : 'unknown'
+      : /sandbox(?:ing)?\b.*(?:not (?:available|supported)|unavailable|disabled|requires)/i.test(line) ? 'sandbox' : 'unknown'
     if (refusalRank.indexOf(found) > refusalRank.indexOf(refusal)) refusal = found
+    return true
   }
   return {
     push(chunk) {
       const lines = (tail + chunk.toString('utf8')).split(/[\r\n]+/)
       tail = lines.pop()
-      lines.forEach(read)
-      if (/continuing in the default mode\./.test(tail) || tail.length > 65536) { read(tail); tail = '' }
+      for (const line of lines) read(line)
+      if (/continuing in the default mode\./.test(tail)) { read(tail); tail = '' }
+      // Bound a line without an end, keeping enough to complete a warning that has just begun.
+      if (tail.length > 65536) { read(tail); tail = tail.slice(-4096) }
       return refusal
     },
+    /** The last line may still become a refusal. */
+    get pending() {
+      const text = tail.toLowerCase().replace(/^.*(?=warn(?:ing)?\b)/, '').trimStart().replace(/^warn:/, 'warning:')
+      return text !== '' && (autoWarning.startsWith(text) || text.startsWith(autoWarning))
+    },
     get refusal() { return refusal },
-    get pending() { return /warning\b/i.test(tail) || (tail.trim() !== '' && 'warning:'.startsWith(tail.trim().toLowerCase())) },
+    /** stderr has ended: an unfinished refusal is still a refusal, for an unknown reason at least. */
+    finish() {
+      if (!read(tail) && this.pending && refusal !== 'sandbox') refusal = 'unknown'
+      tail = ''
+      return refusal
+    },
   }
 }
 const refusalText = refusal => refusal === 'account' ? 'Antigravity 账号不支持自动审批'
@@ -93,7 +107,8 @@ async function openAgyInput(config, io, modes) {
       if (permission.mode === 'auto' && warnings.pending) unavailable = true
       if (unavailable) {
         await stop()
-        sandboxless ||= warnings.refusal !== 'account' && (warnings.refusal ?? 'unknown')
+        const refusal = warnings.finish() ?? 'unknown'
+        sandboxless ||= refusal !== 'account' && refusal
         modes = modes.filter(mode => mode !== 'auto')
         continue
       }
@@ -142,14 +157,14 @@ export async function probeAgyHostSandbox(config, io) {
   const report = new Promise(resolve => { settle = resolve })
   const peer = await io.openStdio(nativeAgyArgv(probe, modes), { env: config.env, cwd: config.project, reportStderr: false,
     onMessage(value) { if (value?.event === 'init') initTimer ??= setTimeout(() => settle(true), 50) },
-    onStderr(chunk) { if (warnings.push(chunk)) settle(false) },
+    onStderr(chunk) { if (warnings.push(chunk)) settle(true) },
   })
   const timer = setTimeout(() => settle(false), Math.min(10000, Math.max(1, config.timeoutMs / 4)))
   const abort = () => settle(false)
   io.signal?.addEventListener('abort', abort, { once: true })
   void peer.done.then(() => settle(false), () => settle(false))
-  let initialized
-  try { initialized = await report }
+  let reported
+  try { reported = await report }
   finally {
     clearTimeout(timer)
     clearTimeout(initTimer)
@@ -158,8 +173,10 @@ export async function probeAgyHostSandbox(config, io) {
   }
   io.signal?.throwIfAborted()
   // Decide only after the process closed, so a warning still in the pipe overrides `init`.
-  if (warnings.refusal) return { account: 'available', sandbox: 'unavailable' }[warnings.refusal]
-  return initialized && !warnings.pending ? 'available' : undefined
+  // Without a report in time, nothing read while closing can prove a sandbox.
+  const refusal = warnings.finish()
+  if (refusal === 'sandbox') return 'unavailable'
+  return reported && refusal !== 'unknown' ? 'available' : undefined
 }
 
 /** `sandboxless`: agy reported no terminal sandbox ('sandbox') or gave an unrecognized reason ('unknown'). */
