@@ -38,7 +38,8 @@ if(scenario==='missing-effort')thought.options=[{value:'enabled'}];
 const available=[{modelId:'auto',name:'Auto'},{modelId:'native-model',name:'Native model'}];
 if(scenario==='per-model'||scenario==='model-option-error'){model.options.push({value:'meta-model'});available.push({modelId:'meta-model',name:'Meta model',_meta:{effortOptions:['low','max']}});}
 const state={sessionId,models:{availableModels:available},configOptions:[model,mode,thought]};
-let ready=false,pending;
+// stdin and the ready socket are separate channels: a request may be read before the ack that preceded it.
+let ready=false,announced=false,pending;const waiting=[];
 audit({fixture:'模拟',pid:process.pid,argv:process.argv.slice(2),bootstrap:env.CODEBUDDY_SIDECAR_CREDENTIAL_BOOTSTRAP_SOCKET,readyPath:env.CODEBUDDY_SIDECAR_READY_SOCKET,
  configDir:env.CODEBUDDY_CONFIG_DIR,sameRoot:env.CODEBUDDY_CONFIG_DIR===env.WORKBUDDY_CONFIG_DIR,
  proxyRemoved:!Object.keys(env).some(key=>/^(https?_proxy|all_proxy|no_proxy)$/i.test(key)),
@@ -60,14 +61,16 @@ const bootstrap=createServer(socket=>{
    if(scenario==='ready-timeout')return;
    const client=createConnection(env.CODEBUDDY_SIDECAR_READY_SOCKET);
    client.on('error',()=>{});
-   client.once('connect',()=>client.write(JSON.stringify({jsonrpc:'2.0',id:'ready',method:'session.ready',params:{protocolVersion:1,token:env.CODEBUDDY_SIDECAR_READY_TOKEN,sessionId:env.CODEBUDDY_SIDECAR_READY_SESSION_ID,pid:scenario==='wrong-pid'?process.pid+1:process.pid,port:45678}})+'\n'));
-   client.on('data',chunk=>{if(JSON.parse(chunk.toString()).result?.ok)ready=true;});
+   client.once('connect',()=>{announced=true;client.write(JSON.stringify({jsonrpc:'2.0',id:'ready',method:'session.ready',params:{protocolVersion:1,token:env.CODEBUDDY_SIDECAR_READY_TOKEN,sessionId:env.CODEBUDDY_SIDECAR_READY_SESSION_ID,pid:scenario==='wrong-pid'?process.pid+1:process.pid,port:45678}})+'\n');});
+   client.on('data',chunk=>{if(JSON.parse(chunk.toString()).result?.ok){ready=true;for(const line of waiting.splice(0))onLine(line);}});
   });
  });
 });
 bootstrap.listen(env.CODEBUDDY_SIDECAR_CREDENTIAL_BOOTSTRAP_SOCKET);
-createInterface({input:process.stdin}).on('line',line=>{
- const request=JSON.parse(line);audit(request);
+const onLine=line=>{
+ const request=JSON.parse(line);
+ if(request.method&&!ready&&announced){waiting.push(line);return;}
+ audit(request);
  if(!request.method){
   if(pending){
    const allowed=['allow','allow_always'].includes(request.result?.outcome?.optionId);
@@ -117,7 +120,8 @@ createInterface({input:process.stdin}).on('line',line=>{
  }
  if(request.method==='session/cancel'){audit({cancelled:true});if(pending)reply(pending,{stopReason:'cancelled'});pending=undefined;return;}
  reject(request,'simulated unknown request');
-}).on('close',()=>{bootstrap.close();});
+};
+createInterface({input:process.stdin}).on('line',onLine).on('close',()=>{bootstrap.close();});
 `
 
 async function fixture(scenario = 'success', options: any = {}) {
