@@ -1,4 +1,5 @@
 import { installHeaderAgentNames } from './header-agent-names.ts'
+import { HarnessTokenTotals, installHarnessTokenTotals } from './harness-token-totals.ts'
 import { DshConversation } from './dsh-subagents.tsx'
 import type { Context } from '@deepseek-ai/cordis'
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
@@ -114,6 +115,8 @@ function installClient(ctx: Context): void {
     const harnessServices = { sessions: scope.sessions }
     const bindings = new HarnessBindingRegistry()
     scope.effect(() => () => bindings.clear())
+    const tokenTotals = new HarnessTokenTotals()
+    scope.effect(() => installHarnessTokenTotals(scope.uiSession, tokenTotals))
     scope.effect(() => installHarnessControlGuards(scope, bindings, api))
     scope.effect(() => installHarnessWorkerGoal(scope, bindings, api))
     const features: HarnessCommandFeatures = {}
@@ -333,6 +336,7 @@ function installClient(ctx: Context): void {
       const { snapshot, connecting } = useWorkers(api, parentSessionId)
       useLayoutEffect(() => {
         if (connecting) return
+        tokenTotals.publish(snapshot.tokenTotals)
         for (const worker of snapshot.workers) {
           if (worker.parentSessionId !== parentSessionId || !worker.harnessConversation) continue
           try {

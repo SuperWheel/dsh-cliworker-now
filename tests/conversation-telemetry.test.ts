@@ -8,7 +8,7 @@ import type { SubprocessHandle } from '@deepseek-ai/dsh-subprocess'
 import { WorkerRuntime } from '../src/host/runtime.ts'
 import { WorkerStorage } from '../src/host/storage.ts'
 import { DEFAULT_CONFIG, type ProcessBackend } from '../src/host/process.ts'
-import { addSessionUsage, captureConversationTelemetry, withConversationTelemetry } from '../src/host/conversation-telemetry.ts'
+import { addSessionUsage, captureConversationTelemetry, withConversationTelemetry, workerTokenTotal } from '../src/host/conversation-telemetry.ts'
 import type { TokenUsage } from '../src/shared/telemetry.ts'
 import type { Worker } from '../src/shared/types.ts'
 
@@ -251,5 +251,38 @@ describe('usage across sessions of one task after an account change', () => {
     expect(current.contextUsed).toBe(45)
     f.worker.previousSessionUsage = { total: -1 } as TokenUsage
     expect(withConversationTelemetry(f.worker, { replies: {}, usage: usage() }).usage).toEqual(usage())
+  })
+})
+
+describe('token totals for the native subagent lists', () => {
+  const bound = (worker: Worker, sessionId: string): Worker => ({
+    ...worker,
+    harnessConversation: { parentSessionId: worker.parentSessionId, sessionId, mode: 'continuable' } as Worker['harnessConversation'],
+  })
+  const receipt = (cli: 'codex' | 'claude', scope: 'session' | 'run', counts: object, worker: Worker) => ({
+    policy: 1 as const, cli, conversationId: worker.conversationId!, runId: worker.runId,
+    usage: { ...counts, scope } as never,
+  })
+
+  it('uses the cumulative receipt, else the last run, and never invents a zero', () => {
+    const { worker } = fixture()
+    const codex: Worker = { ...worker, preference: { ...worker.preference, cli: 'codex' } }
+    const counts = { total: 314_719, input: 313_707, output: 1_012, cacheRead: 276_306, cacheWrite: 0, reasoning: 0 }
+    expect(workerTokenTotal({ ...codex, conversationTelemetry: receipt('codex', 'session', counts, codex) })).toBe(314_719)
+    const claude: Worker = { ...worker, preference: { ...worker.preference, cli: 'claude' } }
+    const run = { total: 60, input: 10, output: 5, cacheRead: 40, cacheWrite: 5 }
+    expect(workerTokenTotal({ ...claude, lastRunUsageSnapshot: receipt('claude', 'run', run, claude) })).toBe(60)
+    // Another CLI session's receipt is not this Worker's usage.
+    expect(workerTokenTotal({ ...codex, conversationId: 'other', conversationTelemetry: receipt('codex', 'session', counts, codex) })).toBeUndefined()
+    expect(workerTokenTotal(codex)).toBeUndefined()
+  })
+
+  it('publishes known and unknown totals by child Session, including deleted Workers', () => {
+    const f = fixture()
+    f.storage.save({ ...bound(f.worker, 'child-known'), conversationTelemetry: { policy: 1, cli: 'antigravity',
+      conversationId: f.worker.conversationId!, runId: f.worker.runId, usage: usage() } })
+    f.storage.save({ ...bound(f.worker, 'child-unknown'), id: randomUUID(), archivedAt: '2026-10-16T00:00:00.000Z' })
+    // AGY reports cached input apart from its own total.
+    expect(f.runtime.snapshot(f.worker.parentSessionId).tokenTotals).toEqual({ 'child-known': 147, 'child-unknown': null })
   })
 })

@@ -385,6 +385,8 @@ export interface WorkerSnapshot {
   telemetry?: Telemetry
   workers: Worker[]
   archivedWorkers?: Worker[]
+  /** Settled token totals by native child Session; null means the CLI reported none. */
+  tokenTotals?: Record<string, number | null>
   selected?: Worker
   /** Safe selected-Worker admission information; never exposes account identities. */
   resumeBlockedReason?: string

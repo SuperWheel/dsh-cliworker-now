@@ -31,3 +31,9 @@
 - 写入种子时把 `request/header`、`request/context`、`model/selection` 的私有路由改为分支自身；助手消息来源保留源 Worker。不伪造上下文容量。
 - 修复前已建出的坏分支不自动修补，从源 Worker 重新分支即可。
 - 复测又发现分支没有带上源 Worker 的 `level`，「询问」会变成跟随主对话的「自动审批」。分支是同一对话的延续，改为一并继承用户所选档位（含完全权限，用户已在源 Worker 确认过）；没选过的仍跟随主对话。
+
+## 命令文字残留与列表 Token 为 0
+
+- 宿主把返回 `handled` 的命令文字交给命令来源清除。`/model` 等弹窗在选择后清除；`/fork`、`/goal`、`/feedback` 立即执行却没有清除。改为执行前发送宿主的 `slash/input-consume-token` 事件，由宿主核对文字未变后删除；命令不可用时不清。分支请求随后失败时文字已清，错误仍由分支控制器提示。
+- 切换列表与活动列表读取宿主 `tokenUsage` 投影。CLI 的用量不写入宿主会话日志，所以所有 Worker 都是 0，不限于分支。Host 按已保存的回执算出总数，随现有 Worker 快照下发，不增加连接；随包 ui-session 新增 `provideTokenTotals`，ui-subagent 优先采用，值为 null 时不显示。不向宿主日志补写用量，避免重复计账。
+- 只有单次运行回执的 CLI（如 Claude Code、Grok、ZCode、MiMo、TRAE CN）显示最近一次运行，与会话内统计一致；运行中显示上次结算值。

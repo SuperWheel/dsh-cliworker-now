@@ -3441,7 +3441,7 @@ index bbec4b5c834ecff367f2da2987683001a296f657..bdb42ee4bfc544789d095b2423191053
  
  - [访问 Hook](#access-hooks)
 diff --git a/packages/client/ui-session/src/client/index.ts b/packages/client/ui-session/src/client/index.ts
-index a9518a1e692b374b17b3b88e806891e262ce93e9..dbe4b82c4348d86ef64bb515583849bad8c6704d 100644
+index a9518a1e692b374b17b3b88e806891e262ce93e9..e93982b4b030f03283bed9678a9c2b71112b14a5 100644
 --- a/packages/client/ui-session/src/client/index.ts
 +++ b/packages/client/ui-session/src/client/index.ts
 @@ -4,6 +4,7 @@ import type {
@@ -3452,7 +3452,7 @@ index a9518a1e692b374b17b3b88e806891e262ce93e9..dbe4b82c4348d86ef64bb515583849ba
    SessionReference,
    SessionRetainInfo,
    SessionSnapshot,
-@@ -35,6 +36,11 @@ export type SessionSnapshotSelector = SnapshotSelectorHook<SessionSnapshot>
+@@ -35,6 +36,15 @@ export type SessionSnapshotSelector = SnapshotSelectorHook<SessionSnapshot>
  /** Public name for the Session lifecycle selector hook. */
  export type UseSession = SessionSnapshotSelector
  
@@ -3461,10 +3461,14 @@ index a9518a1e692b374b17b3b88e806891e262ce93e9..dbe4b82c4348d86ef64bb515583849ba
 +  readonly [Key in keyof SessionProjectionMap]?: HostObservable<SessionProjectionMap[Key] | undefined>
 +}
 +
++/** Token totals by Session; null means the owner knows the Session but not its usage. */
++export type SessionTokenTotals = ReadonlyMap<string, number | null>
++const NO_TOKEN_TOTALS: SessionTokenTotals = new Map()
++
  /** Common identity carried by every Session-scoped pending interaction. */
  export interface SessionPendingInteractionBase {
    /** Opaque request identity; a replacement request must use a new key. */
-@@ -273,6 +279,7 @@ export class UiSession extends Service {
+@@ -273,6 +283,7 @@ export class UiSession extends Service {
      BUILTIN_SOURCE,
    ]
    private readonly bindings = new WeakMapWithValues<SessionBinding, MaterializedBinding>()
@@ -3472,7 +3476,24 @@ index a9518a1e692b374b17b3b88e806891e262ce93e9..dbe4b82c4348d86ef64bb515583849ba
    private readonly absent: BindingSource
    private readonly current: BindingSource
    private readonly pendingDomains: RuntimePendingDomain[] = []
-@@ -388,6 +395,57 @@ export class UiSession extends Service {
+@@ -292,6 +303,16 @@ export class UiSession extends Service {
+       return () => { this.pendingListeners.delete(listener) }
+     },
+   }
++  private tokenTotalsSource: HostObservable<SessionTokenTotals> | undefined
++  private readonly tokenTotalsListeners = new Set<() => void>()
++  /** Totals that replace the durable usage projection for externally executed Sessions; empty without a provider. */
++  readonly tokenTotals: HostObservable<SessionTokenTotals> = {
++    getSnapshot: () => this.tokenTotalsSource?.getSnapshot() ?? NO_TOKEN_TOTALS,
++    subscribe: (listener) => {
++      this.tokenTotalsListeners.add(listener)
++      return () => { this.tokenTotalsListeners.delete(listener) }
++    },
++  }
+   /** Renderer-facing adapter for `session` and `session-maybe` scopes. */
+   readonly adapter: SlotScopeAdapter
+ 
+@@ -388,6 +409,80 @@ export class UiSession extends Service {
      return () => { void dispose() }
    }
  
@@ -3518,6 +3539,29 @@ index a9518a1e692b374b17b3b88e806891e262ce93e9..dbe4b82c4348d86ef64bb515583849ba
 +    return () => { void dispose() }
 +  }
 +
++  /**
++   * Supply token totals for Sessions whose model requests run outside DSH.
++   * Session lists read them instead of the durable usage projection.
++   * @param source - totals by Session; its snapshot must be stable between changes.
++   * @returns disposer; caller teardown also restores the projection values.
++   * @throws when another provider is active.
++   */
++  provideTokenTotals(source: HostObservable<SessionTokenTotals>): () => void {
++    const changed = (): void => { notifySubscribers(this.tokenTotalsListeners, '[ui-session] token totals') }
++    const dispose = this.ctx.effect(() => {
++      if (this.tokenTotalsSource !== undefined) throw new Error('uiSession.provideTokenTotals: already provided')
++      this.tokenTotalsSource = source
++      const off = source.subscribe(changed)
++      changed()
++      return () => {
++        off()
++        this.tokenTotalsSource = undefined
++        changed()
++      }
++    }, 'uiSession.provideTokenTotals()')
++    return () => { void dispose() }
++  }
++
 +  private publishProjectionBinding(owner: SessionBinding): void {
 +    if (!this.active) return
 +    const record = this.bindings.get(owner)
@@ -3530,7 +3574,7 @@ index a9518a1e692b374b17b3b88e806891e262ce93e9..dbe4b82c4348d86ef64bb515583849ba
    /**
     * Register one pending-interaction domain and return its publication function.
     * Domain teardown first removes its visible values, then delegates and awaits
-@@ -517,6 +575,11 @@ export class UiSession extends Service {
+@@ -517,6 +612,11 @@ export class UiSession extends Service {
        copyDeclared('keyed hook', keyedHooks, descriptor.keyedHooks, contribution.keyedHooks, finalProps)
        copyDeclared('prop', props, descriptor.props, contribution.props, finalProps)
      }
@@ -3543,7 +3587,7 @@ index a9518a1e692b374b17b3b88e806891e262ce93e9..dbe4b82c4348d86ef64bb515583849ba
        key: binding.sessionId,
        ctx: binding.ctx,
 diff --git a/packages/client/ui-session/tests/ui-session.client.spec.ts b/packages/client/ui-session/tests/ui-session.client.spec.ts
-index 97cacbfb54b857c06fecf4ca047a02c5be31771b..0d64f2308efd18f77b92d9560f44666778e54017 100644
+index 97cacbfb54b857c06fecf4ca047a02c5be31771b..1d81b460fe15fb7aff14fbe972ce2539ba8a13e2 100644
 --- a/packages/client/ui-session/tests/ui-session.client.spec.ts
 +++ b/packages/client/ui-session/tests/ui-session.client.spec.ts
 @@ -38,6 +38,13 @@ const sessionId = (value: string): SessionId => value as SessionId
@@ -3560,7 +3604,7 @@ index 97cacbfb54b857c06fecf4ca047a02c5be31771b..0d64f2308efd18f77b92d9560f446667
  function createSessionsBench(ctx: Context): SessionsBench {
    roots.push(ctx)
    const list = createSnapshotStore<SessionListState>({
-@@ -175,6 +182,136 @@ function createUiSession(ctx: Context, bench: SessionsBench): UiSession {
+@@ -175,6 +182,157 @@ function createUiSession(ctx: Context, bench: SessionsBench): UiSession {
    return new UiSession(ctx, bench.sessions)
  }
  
@@ -3622,6 +3666,27 @@ index 97cacbfb54b857c06fecf4ca047a02c5be31771b..0d64f2308efd18f77b92d9560f446667
 +    expect(source.getSnapshot().keyedHooks.projection?.('externalCount')).not.toBe(count)
 +    expect(source.getSnapshot().keyedHooks.projection?.('externalCapacity')).toBe(capacity)
 +    releaseCapacity()
++  })
++
++  it('publishes external token totals and restores the empty map with the caller fiber', async () => {
++    const ctx = new Context()
++    const service = createUiSession(ctx, createSessionsBench(ctx))
++    const totals = createSnapshotStore<ReadonlyMap<string, number | null>>(new Map([['child', 7]]))
++    const changed = vi.fn()
++    service.tokenTotals.subscribe(changed)
++    const plugin = ctx.plugin({
++      inject: ['uiSession'],
++      apply(scope: Context) { scope.uiSession.provideTokenTotals(totals) },
++    })
++    await plugin.await()
++    expect(service.tokenTotals.getSnapshot().get('child')).toBe(7)
++    expect(() => service.provideTokenTotals(totals)).toThrow('already provided')
++    totals.set(new Map([['child', null]]))
++    expect(service.tokenTotals.getSnapshot().get('child')).toBeNull()
++    expect(changed).toHaveBeenCalledTimes(2)
++    await plugin.dispose()
++    expect(service.tokenTotals.getSnapshot().size).toBe(0)
++    expect(changed).toHaveBeenCalledTimes(3)
 +  })
 +
 +  it('releases contributions with their caller fiber', async () => {
@@ -3698,7 +3763,7 @@ index 97cacbfb54b857c06fecf4ca047a02c5be31771b..0d64f2308efd18f77b92d9560f446667
    await Promise.all(roots.splice(0).map(ctx => ctx.fiber.dispose()))
    vi.restoreAllMocks()
 diff --git a/packages/client/ui-subagent/src/client/SubagentCatalog.tsx b/packages/client/ui-subagent/src/client/SubagentCatalog.tsx
-index 48c8a8377c62a357c6399dd621ad0fcb860e0aa4..3e7a1e12959cdd10929b48429848181dc1a747dd 100644
+index 48c8a8377c62a357c6399dd621ad0fcb860e0aa4..2a21857cd704ea0b5740aa0eb9028965aa970c18 100644
 --- a/packages/client/ui-subagent/src/client/SubagentCatalog.tsx
 +++ b/packages/client/ui-subagent/src/client/SubagentCatalog.tsx
 @@ -1,5 +1,5 @@
@@ -3708,17 +3773,22 @@ index 48c8a8377c62a357c6399dd621ad0fcb860e0aa4..3e7a1e12959cdd10929b48429848181d
  import type {
    SessionListState, SessionProjectionMap, SessionProjectionSnapshot, SessionSummary,
  } from '@deepseek-ai/dsh-api-session-controller/client'
-@@ -10,7 +10,7 @@ import {
+@@ -10,7 +10,8 @@ import {
    IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconRefreshOutlineRegular, StateDot, Tooltip,
  } from '@deepseek-ai/dsh-client-ui-primitives/client'
  import type { SessionPanelActivityItem } from '@deepseek-ai/dsh-client-ui-session-panel/client'
 -import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 +import type { HostObservable, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
++import type { SessionTokenTotals } from '@deepseek-ai/dsh-client-ui-session/client'
  import type { NS } from './locales.ts'
  import type {} from '@deepseek-ai/dsh-token-meter/client'
  import css from './SubagentCatalog.module.css'
-@@ -33,7 +33,27 @@ export type SubagentCatalogInjected = {
+@@ -31,9 +32,31 @@ export type SubagentCatalogInjected = {
+   refreshProjection: (parentSessionId: SessionId) => void
+   /** Read this catalog and its direct children after explicit activation or retry. */
    prepareCatalog: (parentSessionId: SessionId) => Promise<void>
++  /** Totals of externally executed children; absent leaves every row on its projection. */
++  tokenTotals?: HostObservable<SessionTokenTotals> | undefined
  }
  
 -interface CatalogRowsProps {
@@ -3742,11 +3812,28 @@ index 48c8a8377c62a357c6399dd621ad0fcb860e0aa4..3e7a1e12959cdd10929b48429848181d
 +  return useSyncExternalStore(store?.subscribe ?? noSubscription, store?.getSnapshot ?? absentNames, absentNames)
 +}
 +
-+interface CatalogRowsProps extends HeaderNameProps {
++interface CatalogRowsProps extends HeaderNameProps, Pick<SubagentCatalogInjected, 'tokenTotals'> {
    parentSessionId: SessionId
    currentSessionId: SessionId | undefined
    catalog: SubagentCatalogSnapshot
-@@ -205,19 +225,21 @@ function completedEntry(entry: SubagentCatalogSnapshot['entries'][number], summa
+@@ -77,6 +100,16 @@ function tokenTotal(
+       + usage.cacheReadTokens + usage.cacheWriteTokens
+ }
+ 
++/** An external total wins, and an unknown one stays unknown instead of reading as zero. */
++function sessionTokens(
++  id: string,
++  summary: SessionSummary | undefined,
++  totals: SessionTokenTotals | undefined,
++): number | undefined {
++  const external = totals?.get(id)
++  return external === undefined ? tokenTotal(summary?.projectionValues?.tokenUsage) : external ?? undefined
++}
++
+ /** Exact whole-second active-turn duration for one catalog row. */
+ function activityDuration(
+   summary: SessionSummary | undefined,
+@@ -205,19 +238,21 @@ function completedEntry(entry: SubagentCatalogSnapshot['entries'][number], summa
   * @param entry - catalog entry.
   * @param summary - the child's Session list row, when the Client has one.
   * @param t - subagent dictionary translator.
@@ -3769,19 +3856,20 @@ index 48c8a8377c62a357c6399dd621ad0fcb860e0aa4..3e7a1e12959cdd10929b48429848181d
    let modeLabel: string
    if (entry.mode === 'external') modeLabel = t('mode.external')
    else if (entry.mode === 'unknown') modeLabel = t('mode.unknown')
-@@ -245,9 +267,10 @@ function entryActivityLabel(
+@@ -245,9 +280,11 @@ function entryActivityLabel(
  
  /** Render one catalog level and recurse only through explicitly expanded rows. */
  function CatalogRows({
 -  parentSessionId, currentSessionId, catalog, catalogs, summaries, expanded, level,
-+  parentSessionId, currentSessionId, catalog, catalogs, summaries, expanded, level, cliworkerHeaderNames,
++  parentSessionId, currentSessionId, catalog, catalogs, summaries, expanded, level, cliworkerHeaderNames, tokenTotals,
    openChild, openChildAside, refreshProjection, toggleBranch, closeCatalog, t,
  }: CatalogRowsProps & { t: TranslateNS<typeof NS> }) {
 +  const names = useCatalogNames(cliworkerHeaderNames, parentSessionId)
++  const totals = useSyncExternalStore(tokenTotals?.subscribe ?? noSubscription, tokenTotals?.getSnapshot ?? absentNames, absentNames)
    const [now, setNow] = useState(() => Date.now())
    const running = catalog.entries.some(entry => entry.activity === 'running')
    useEffect(() => {
-@@ -287,7 +310,7 @@ function CatalogRows({
+@@ -287,13 +324,13 @@ function CatalogRows({
          const canExpand = canExpandCatalog(entry, catalogs, summaries)
          const isExpanded = canExpand && expanded.has(entry.id)
          const summary = summaries[entry.id]
@@ -3790,42 +3878,68 @@ index 48c8a8377c62a357c6399dd621ad0fcb860e0aa4..3e7a1e12959cdd10929b48429848181d
          const completed = completedEntry(entry, summary)
          const activity = entryActivityLabel(external, entry.activity === 'running', completed, t)
          const secondary = [secondaryLabel, mode, activity]
-@@ -428,6 +451,7 @@ function CatalogRows({
+           .filter(value => value !== undefined)
+           .join(' · ')
+-        const totalTokens = tokenTotal(summary?.projectionValues?.tokenUsage)
++        const totalTokens = sessionTokens(entry.id, summary, totals)
+         const durationMs = activityDuration(
+           summary,
+           entry.activity,
+@@ -428,6 +465,8 @@ function CatalogRows({
              {childCatalog !== undefined && isExpanded && (
                <div role="group" className={css.children}>
                  <CatalogRows
 +                  cliworkerHeaderNames={cliworkerHeaderNames}
++                  tokenTotals={tokenTotals}
                    parentSessionId={entry.id}
                    currentSessionId={currentSessionId}
                    catalog={childCatalog}
-@@ -596,7 +620,7 @@ export function levelPreparer(prepareCatalog: SubagentCatalogInjected['prepareCa
+@@ -486,6 +525,7 @@ export function subagentActivities(
+   options: {
+     readonly openHandler: (address: SubagentAddress) => () => void
+     readonly t: TranslateNS<typeof NS>
++    readonly tokenTotals?: SessionTokenTotals
+   },
+ ): SessionPanelActivityItem[] {
+   const { openHandler, t } = options
+@@ -520,7 +560,7 @@ export function subagentActivities(
+           ? timing.settledMs
+           : timing.settledMs + Math.max(0, timing.active.through - timing.active.since)
+       }
+-      const totalTokens = external ? undefined : tokenTotal(summary?.projectionValues?.tokenUsage)
++      const totalTokens = external ? undefined : sessionTokens(entry.id, summary, options.tokenTotals)
+       const hasUsage = totalTokens !== undefined || stoppedDurationMs !== undefined
+       const description: string[] = []
+       if (secondaryLabel !== undefined) description.push(t('hover.name', { name: secondaryLabel }))
+@@ -596,7 +636,7 @@ export function levelPreparer(prepareCatalog: SubagentCatalogInjected['prepareCa
  }
  
  /** Props of one subagent tree. */
 -export interface CatalogTreeProps {
-+export interface CatalogTreeProps extends HeaderNameProps {
++export interface CatalogTreeProps extends HeaderNameProps, Pick<SubagentCatalogInjected, 'tokenTotals'> {
    /** Session whose direct catalog roots the tree. */
    rootSessionId: SessionId
    /** Selected descendant highlighted in the tree. */
-@@ -623,7 +647,7 @@ export interface CatalogTreeProps {
+@@ -623,7 +663,7 @@ export interface CatalogTreeProps {
   * @returns the tree.
   */
  export function CatalogTree({
 -  rootSessionId, currentSessionId, catalog, catalogs, summaries,
-+  rootSessionId, currentSessionId, catalog, catalogs, summaries, cliworkerHeaderNames,
++  rootSessionId, currentSessionId, catalog, catalogs, summaries, cliworkerHeaderNames, tokenTotals,
    openChild, openChildAside, prepareLevel, onOpened, focusFirst = false, t,
  }: CatalogTreeProps) {
    const [expanded, setExpanded] = useState<ReadonlySet<SessionId>>(() => new Set())
-@@ -669,6 +693,7 @@ export function CatalogTree({
+@@ -669,6 +709,8 @@ export function CatalogTree({
    return (
      <div ref={treeRef} role="tree" aria-label={t('tree.aria')} onKeyDown={navigate}>
        <CatalogRows
 +        cliworkerHeaderNames={cliworkerHeaderNames}
++        tokenTotals={tokenTotals}
          parentSessionId={rootSessionId}
          currentSessionId={currentSessionId}
          catalog={catalog}
 diff --git a/packages/client/ui-subagent/src/client/SubagentHeaderLineage.tsx b/packages/client/ui-subagent/src/client/SubagentHeaderLineage.tsx
-index 913415efa36b2d5a78034b43802b7119791b14a1..f1098459dc3ad46d6fa1735304f56f6eebc2ab0e 100644
+index 913415efa36b2d5a78034b43802b7119791b14a1..6be806a3543f6c636d98fe59d4cc234894e2fe7a 100644
 --- a/packages/client/ui-subagent/src/client/SubagentHeaderLineage.tsx
 +++ b/packages/client/ui-subagent/src/client/SubagentHeaderLineage.tsx
 @@ -6,7 +6,7 @@ import type { GlobalStandardProps, InjectFace, PropsLocale, PropsRuntime, Transl
@@ -3860,7 +3974,7 @@ index 913415efa36b2d5a78034b43802b7119791b14a1..f1098459dc3ad46d6fa1735304f56f6e
   */
  function Switcher({
 -  rootSessionId, currentSessionId, displayTitle, openTitle,
-+  rootSessionId, currentSessionId, displayTitle, openTitle, cliworkerHeaderNames,
++  rootSessionId, currentSessionId, displayTitle, openTitle, cliworkerHeaderNames, tokenTotals,
    useSessions, useSessionStatus, openChild, openChildAside, prepareCatalog, t, Portal,
  }: SwitcherProps) {
    const projections = useSessions(state => state.projectionsBySession)
@@ -3874,31 +3988,97 @@ index 913415efa36b2d5a78034b43802b7119791b14a1..f1098459dc3ad46d6fa1735304f56f6e
    const shown = open !== 'closed'
  
    const cancelHover = useCallback((): void => {
-@@ -192,6 +193,7 @@ function Switcher({
+@@ -192,6 +193,8 @@ function Switcher({
          >
            <div className={css.menuBody}>
              <CatalogTree
 +              cliworkerHeaderNames={cliworkerHeaderNames}
++              tokenTotals={tokenTotals}
                rootSessionId={rootSessionId}
                currentSessionId={currentSessionId}
                catalog={catalog}
-@@ -218,7 +220,7 @@ function Switcher({
+@@ -218,7 +221,7 @@ function Switcher({
   * @returns A title-and-chevron sibling switcher, or nothing on a root session.
   */
  export function SubagentHeaderLineage({
 -  lineageSessionId, displayTitle, openTitle,
-+  lineageSessionId, displayTitle, openTitle, cliworkerHeaderNames,
++  lineageSessionId, displayTitle, openTitle, cliworkerHeaderNames, tokenTotals,
    useSessions, useSession, useSessionStatus, openChild, openChildAside, refreshProjection, prepareCatalog, t, useDocumentPortal,
  }: SubagentHeaderLineageProps) {
    const Portal = useDocumentPortal()
-@@ -234,6 +236,7 @@ export function SubagentHeaderLineage({
+@@ -234,6 +237,8 @@ export function SubagentHeaderLineage({
    if (parentId === undefined) return null
    return (
      <Switcher
 +      cliworkerHeaderNames={cliworkerHeaderNames}
++      tokenTotals={tokenTotals}
        key={`switcher:${lineageSessionId}`}
        rootSessionId={parentId}
        currentSessionId={lineageSessionId}
+diff --git a/packages/client/ui-subagent/src/client/index.ts b/packages/client/ui-subagent/src/client/index.ts
+index 564c37e43b99a0af6664694b37835a2127b5857c..9431fc2d97d0efe003525c12fd7bf3b6fe0efc35 100644
+--- a/packages/client/ui-subagent/src/client/index.ts
++++ b/packages/client/ui-subagent/src/client/index.ts
+@@ -15,7 +15,8 @@ import { registerSidebarChat, subagentChatAddress } from './sidebar-chat/index.t
+ import type {} from '@deepseek-ai/dsh-client-locale/client'
+ import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
+ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+-import type {} from '@deepseek-ai/dsh-client-ui-session/client'
++import type { SessionTokenTotals } from '@deepseek-ai/dsh-client-ui-session/client'
++import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
+ import type { SessionPanelActivityItem } from '@deepseek-ai/dsh-client-ui-session-panel/client'
+ import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
+ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+@@ -66,6 +67,7 @@ function SubagentActivityIcon(): ReactNode {
+ export function apply(ctx: ClientContext): void {
+   ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-subagent: dictionaries')
+   const t = ctx.locale.bind(NS)
++  const totals: HostObservable<SessionTokenTotals> | undefined = ctx.uiSession.tokenTotals
+   // The Session panel provides the service; the entries below do not wait for it.
+   ctx.inject(['sessionPanelActivities'], (scope) => {
+     scope.effect(() => scope.sessionPanelActivities.register({
+@@ -77,6 +79,7 @@ export function apply(ctx: ClientContext): void {
+         let cachedList: ReturnType<typeof ctx.sessions.list.getSnapshot> | undefined
+         let cachedStatus: ReturnType<typeof ctx.uiSession.sessionStatus.getSnapshot> | undefined
+         let cachedRevision = -1
++        let cachedTotals: SessionTokenTotals | undefined
+         let cached: readonly SessionPanelActivityItem[] = []
+         const openHandlers = new Map<string, () => void>()
+         const openHandler = (address: SubagentAddress): () => void => {
+@@ -93,11 +96,15 @@ export function apply(ctx: ClientContext): void {
+             const list = ctx.sessions.list.getSnapshot()
+             const status = ctx.uiSession.sessionStatus.getSnapshot()
+             const revision = ctx.locale.getSnapshot().revision
+-            if (list !== cachedList || status !== cachedStatus || revision !== cachedRevision) {
++            const tokenTotals = totals?.getSnapshot()
++            if (list !== cachedList || status !== cachedStatus || revision !== cachedRevision || tokenTotals !== cachedTotals) {
+               cachedList = list
+               cachedStatus = status
+               cachedRevision = revision
+-              cached = subagentActivities(list.projectionsBySession, list.byId, status, sessionId, { openHandler, t })
++              cachedTotals = tokenTotals
++              cached = subagentActivities(list.projectionsBySession, list.byId, status, sessionId, {
++                openHandler, t, ...(tokenTotals === undefined ? {} : { tokenTotals }),
++              })
+             }
+             return cached
+           },
+@@ -106,6 +113,7 @@ export function apply(ctx: ClientContext): void {
+               ctx.sessions.list.subscribe(listener),
+               ctx.uiSession.sessionStatus.subscribe(listener),
+               ctx.locale.subscribe(listener),
++              ...(totals === undefined ? [] : [totals.subscribe(listener)]),
+             ]
+             return () => {
+               for (const off of offs) off()
+@@ -129,6 +137,7 @@ export function apply(ctx: ClientContext): void {
+       ctx.uiWorkspace.openSession(address)
+     },
+     openChildAside,
++    tokenTotals: totals,
+     async prepareCatalog(parentSessionId: SessionId) {
+       await ctx.sessions.refreshProjections(parentSessionId)
+       const parent = ctx.sessions.list.getSnapshot().projectionsBySession[parentSessionId]
 diff --git a/packages/client/ui-subagent/src/client/sidebar-chat/index.tsx b/packages/client/ui-subagent/src/client/sidebar-chat/index.tsx
 index d181230ae8ab85c56d75a440397b46c3d2a90f75..54a3c081fe2ed74d0932ca2bbd32d3a9cdb36bda 100644
 --- a/packages/client/ui-subagent/src/client/sidebar-chat/index.tsx
@@ -3949,10 +4129,18 @@ index d181230ae8ab85c56d75a440397b46c3d2a90f75..54a3c081fe2ed74d0932ca2bbd32d3a9
    })
  }
 diff --git a/packages/client/ui-subagent/tests/conversation-ui.client.spec.tsx b/packages/client/ui-subagent/tests/conversation-ui.client.spec.tsx
-index 72d5286c86538d60a87213d9c2fb7bd00bb82601..5019ef8283e95414b119e5cfd9b681977f8d3a73 100644
+index 72d5286c86538d60a87213d9c2fb7bd00bb82601..4bec77abc897e891fe75fa6bd235e954df03f3f0 100644
 --- a/packages/client/ui-subagent/tests/conversation-ui.client.spec.tsx
 +++ b/packages/client/ui-subagent/tests/conversation-ui.client.spec.tsx
-@@ -254,6 +254,67 @@ describe('SubagentHeaderLineage', () => {
+@@ -207,6 +207,7 @@ function Section({ dismissOverlay, ...props }: Omit<HeaderCatalogProps, 'lineage
+       openChild={props.openChild}
+       openChildAside={props.openChildAside}
+       prepareLevel={levelPreparer(props.prepareCatalog)}
++      tokenTotals={props.tokenTotals}
+       onOpened={dismissOverlay ?? vi.fn()}
+       t={props.t}
+     />
+@@ -254,6 +255,96 @@ describe('SubagentHeaderLineage', () => {
      expect(input.openChild).toHaveBeenCalledExactlyOnceWith({ parentSessionId: PARENT, childSessionId: CHILD, mode: 'continuable' })
    })
  
@@ -4017,9 +4205,50 @@ index 72d5286c86538d60a87213d9c2fb7bd00bb82601..5019ef8283e95414b119e5cfd9b68197
 +    expect(input.openChildAside).toHaveBeenCalledExactlyOnceWith({ parentSessionId: CHILD, childSessionId: GRANDCHILD, mode: 'continuable' })
 +  })
 +
++  it('shows external totals over the durable projection, hides unknown ones and follows changes', () => {
++    const zero = { uncachedInputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }
++    const native = 'native-child' as SessionId
++    const ids = [CHILD, GRANDCHILD, native]
++    const input = props(catalog({
++      entries: ids.map(id => ({ id, name: id, label: '', mode: 'continuable' as const, activity: 'inactive' as const })),
++    }), {}, Object.fromEntries(ids.map(id => [id, {
++      ...summary(id, 1), projectionValues: { tokenUsage: id === native ? { ...zero, outputTokens: 2_500 } : zero },
++    }])))
++    let totals: ReadonlyMap<string, number | null> = new Map([[CHILD, 315_000], [GRANDCHILD, null]])
++    const listeners = new Set<() => void>()
++    const view = render(<HeaderCatalog {...input} tokenTotals={{
++      getSnapshot: () => totals,
++      subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } },
++    }} />)
++    const row = (id: SessionId) => screen.getByRole('treeitem', { name: new RegExp(`^${id}`) })
++    expect(row(CHILD).textContent).toContain('315K tok')
++    expect(row(GRANDCHILD).textContent).not.toContain('tok')
++    expect(row(native).textContent).toContain('2.5K tok')
++    act(() => {
++      totals = new Map([[CHILD, 316_000], [GRANDCHILD, 12]])
++      listeners.forEach(listener => { listener() })
++    })
++    expect(row(CHILD).textContent).toContain('316K tok')
++    expect(row(GRANDCHILD).textContent).toContain('12 tok')
++    view.unmount()
++    expect(listeners.size).toBe(0)
++  })
++
    it('leaves Escape from outside focus alone', () => {
      const input = props(catalog())
      render(<><textarea aria-label="Composer" /><HeaderCatalog {...input} /></>)
+@@ -1405,6 +1496,11 @@ describe('CatalogTree', () => {
+     expect(rows[1]!.details?.usage).toEqual({ tokens: undefined, durationMs: 4_000 })
+     expect(rows[2]!.details?.usage).toEqual({ tokens: undefined, durationMs: 2_600 })
+     expect(rows[3]!.details?.usage).toEqual({ tokens: undefined, durationMs: 1_500 })
++    const external = subagentActivities(projections, summaries, new Map(), PARENT, {
++      openHandler, t: makeTranslate(en), tokenTotals: new Map([[runningId, null], [doneId, 9_000]]),
++    })
++    expect(external[0]!.details?.usage).toBeUndefined()
++    expect(external[1]!.details?.usage).toEqual({ tokens: 9_000, durationMs: 4_000 })
+     if (rows[0]!.action?.kind === 'goto') rows[0]!.action.onClick()
+     expect(opened).toEqual([{ parentSessionId: PARENT, childSessionId: runningId, mode: 'continuable' }])
+   })
 diff --git a/packages/client/ui-subagent/tests/sidebar-chat.client.spec.tsx b/packages/client/ui-subagent/tests/sidebar-chat.client.spec.tsx
 index dcadfbb016e27f4d82a9548b7aef28904a01279c..eb11770d06c035f2acfac4597ec6c0fe4dd7ef90 100644
 --- a/packages/client/ui-subagent/tests/sidebar-chat.client.spec.tsx

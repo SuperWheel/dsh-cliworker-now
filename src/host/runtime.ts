@@ -69,6 +69,7 @@ import {
   captureConversationTelemetry,
   captureLastRunUsageSnapshot,
   withConversationTelemetry,
+  workerTokenTotals,
 } from './conversation-telemetry.ts'
 import { captureContextTelemetry, withContextTelemetry, withoutContextTelemetry } from './context-telemetry.ts'
 import { NativeSupplementalContextReader } from './native-supplemental-context.ts'
@@ -1744,6 +1745,7 @@ export class WorkerRuntime {
           : undefined,
       workers,
       archivedWorkers,
+      tokenTotals: workerTokenTotals(owned),
       selected: worker,
       selectedBusy: worker ? !!this.busyReason(worker) : false,
       selectedBusyReason: worker ? this.busyReason(worker) : undefined,

@@ -12,7 +12,7 @@ import type { InputTriggerSource } from '@deepseek-ai/dsh-client-input-trigger/c
 import type { HarnessConversationBinding, Worker } from '../src/shared/types.ts'
 import type { API, Snapshot } from '../src/client/workers.ts'
 import { HarnessBindingRegistry } from '../src/client/harness-binding-registry.ts'
-import { installHarnessNativeCommands } from '../src/client/harness-native-commands.ts'
+import { installHarnessNativeCommands, type HarnessCommandFeatures } from '../src/client/harness-native-commands.ts'
 import { installHarnessNativeCommandMenu } from '../src/client/harness-native-command-menu.tsx'
 
 // Glyph stubs and a subsequence ranking; the real primitives bundle needs a browser.
@@ -109,7 +109,7 @@ const catalog = {
     { id: 'second', label: 'Second', efforts: ['medium'], variants: { medium: 'second-medium' } },
   ],
 }
-function fixture() {
+function fixture(features: HarnessCommandFeatures = {}) {
   const sources: InputTriggerSource[] = []
   const consume = vi.fn(() => true),
     focus = vi.fn()
@@ -125,8 +125,10 @@ function fixture() {
     truncated: false,
   }
   let address = { parentSessionId: 'parent', childSessionId: 'child', mode: 'continuable' }
+  const bail = vi.fn(() => true)
   const scope = {
     ctx: {
+      bail,
       effect: (run: () => () => void) => {
         const effect = run()
         const dispose = () => {
@@ -202,7 +204,7 @@ function fixture() {
       },
     },
   }
-  const dispose = installHarnessNativeCommands(ctx as any, bindings, api as unknown as API)
+  const dispose = installHarnessNativeCommands(ctx as any, bindings, api as unknown as API, undefined, features)
   cleanups.push(dispose, () => popup.dispose())
   const trigger = new InputTriggerController({
     actx: { bail: vi.fn(() => true) },
@@ -224,6 +226,7 @@ function fixture() {
     popup,
     trigger,
     consume,
+    bail,
     focus,
     streams,
     effects,
@@ -328,6 +331,33 @@ describe('owned CLI commands through actual native trigger and Popup controllers
     await f.popup.select(1)
     expect(f.consume.mock.calls[0]?.[0]).toMatchObject({ via: 'menu', span: { draftRev: 7 } })
     expect(f.focus).toHaveBeenCalledOnce()
+  })
+  it.each(['fork', 'feedback', 'goal'])('clears its own text when /%s acts at once, by Enter and by menu pick', async (name) => {
+    const act = vi.fn()
+    const f = fixture({ fork: act, openFeedback: act })
+    f.bindings.publish({ ...binding, capabilities: { ...binding.capabilities, fork: true, feedback: true, goal: true } }, worker)
+    await f.trigger.adjudicate(`/${name}`, new AbortController().signal, { attachments: 0 })
+    expect(f.bail).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ bail: f.bail }),
+      'slash/input-consume-token',
+      { guard: { kind: 'bare-token', token: `/${name}` } },
+    )
+    f.trigger.track(`/${name}`, name.length + 1, { tier: 'plain' }, 7)
+    await vi.waitFor(() => expect(f.trigger.menu.getSnapshot().groups[0]?.status).toBe('ready'))
+    f.trigger.arbitrate('enter', false)
+    expect(f.bail).toHaveBeenLastCalledWith(expect.anything(), 'slash/input-consume-token', {
+      guard: { kind: 'span', span: expect.objectContaining({ draftRev: 7 }) },
+    })
+    expect(f.bail).toHaveBeenCalledTimes(2)
+    if (name !== 'goal') expect(act.mock.calls).toEqual([['child'], ['child']])
+  })
+  it('keeps the text of a command that cannot run now', async () => {
+    const fork = vi.fn()
+    const f = fixture({ fork, forkReason: () => 'busy' })
+    f.bindings.publish({ ...binding, capabilities: { ...binding.capabilities, fork: true, feedback: true, goal: true } }, worker)
+    await f.trigger.adjudicate('/fork', new AbortController().signal, { attachments: 0 })
+    expect(fork).not.toHaveBeenCalled()
+    expect(f.bail).not.toHaveBeenCalled()
   })
   it('preserves true model/effort identities and lets the native popup single-flight selection and token CAS settle', async () => {
     const f = fixture()

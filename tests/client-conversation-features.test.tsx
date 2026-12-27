@@ -125,7 +125,7 @@ function commandFixture(next = binding) {
     forkReason: vi.fn(() => undefined as string | undefined),
   }
   const bindings = registry(next)
-  const scope = {}
+  const scope = { ctx: { bail: vi.fn(() => true) } }
   const sessions = {
     subagentAddress: () => ({ parentSessionId: 'parent', childSessionId: 'child' }),
     binding: () => scope,

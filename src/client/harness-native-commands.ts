@@ -57,6 +57,8 @@ function isPicker(
 
 type Command = 'model' | 'permission' | 'plan' | 'goal' | 'feedback' | 'fork'
 type SettingCommand = 'model' | 'permission' | 'plan'
+const isSetting = (command: Command): command is SettingCommand =>
+  command === 'model' || command === 'permission' || command === 'plan'
 export interface HarnessCommandFeatures {
   openFeedback?: (sessionId: string) => void
   fork?: (sessionId: string) => void
@@ -374,10 +376,20 @@ export function installHarnessNativeCommands(
   const execute = (session: ClientSessionContext, command: Command, segment: TokenSegment) => {
     const binding = owned(session)
     if (!binding || reasonFor(binding, command)) return
+    // DSH leaves a handled command's own text to its source. The popup consumes it after
+    // a selection; commands that act at once consume it here, as DSH's action commands do.
+    if (!isSetting(command)) {
+      const actx = ctx.sessions.binding(session.sessionId)!.ctx
+      actx.bail(actx, 'slash/input-consume-token', {
+        guard: segment.via === 'menu'
+          ? { kind: 'span', span: segment.span }
+          : { kind: 'bare-token', token: segment.token },
+      })
+    }
     if (command === 'goal') openHarnessWorkerGoal(bindings, binding.sessionId)
     else if (command === 'feedback') features.openFeedback?.(binding.sessionId)
     else if (command === 'fork') features.fork?.(binding.sessionId)
-    else open(session, command, segment)
+    else if (isSetting(command)) open(session, command, segment)
   }
   const source: InputTriggerSource = {
     trigger: '/',
