@@ -359,6 +359,16 @@ describe('owned CLI commands through actual native trigger and Popup controllers
     expect(fork).not.toHaveBeenCalled()
     expect(f.bail).not.toHaveBeenCalled()
   })
+  it('keeps /goal while DSH has not mounted its goal bar', async () => {
+    let ready = false
+    const f = fixture({ goalReady: () => ready })
+    f.bindings.publish({ ...binding, capabilities: { ...binding.capabilities, goal: true } }, worker)
+    await f.trigger.adjudicate('/goal', new AbortController().signal, { attachments: 0 })
+    expect(f.bail).not.toHaveBeenCalled()
+    ready = true
+    await f.trigger.adjudicate('/goal', new AbortController().signal, { attachments: 0 })
+    expect(f.bail).toHaveBeenCalledOnce()
+  })
   it('preserves true model/effort identities and lets the native popup single-flight selection and token CAS settle', async () => {
     const f = fixture()
     await f.open()

@@ -285,4 +285,12 @@ describe('token totals for the native subagent lists', () => {
     // AGY reports cached input apart from its own total.
     expect(f.runtime.snapshot(f.worker.parentSessionId).tokenTotals).toEqual({ 'child-known': 147, 'child-unknown': null })
   })
+
+  it('reads the run log of a Worker settled before receipts were stored', () => {
+    const f = fixture()
+    f.storage.save(bound(f.worker, 'child-old'))
+    expect(f.runtime.snapshot(f.worker.parentSessionId).tokenTotals).toEqual({ 'child-old': null })
+    f.raw(f.worker)
+    expect(f.runtime.snapshot(f.worker.parentSessionId).tokenTotals).toEqual({ 'child-old': 147 })
+  })
 })

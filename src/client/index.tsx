@@ -1,5 +1,5 @@
 import { installHeaderAgentNames } from './header-agent-names.ts'
-import { HarnessTokenTotals, installHarnessTokenTotals } from './harness-token-totals.ts'
+import { HarnessTokenTotals, headerListOwners, installHarnessTokenTotals } from './harness-token-totals.ts'
 import { DshConversation } from './dsh-subagents.tsx'
 import type { Context } from '@deepseek-ai/cordis'
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
@@ -119,7 +119,9 @@ function installClient(ctx: Context): void {
     scope.effect(() => installHarnessTokenTotals(scope.uiSession, tokenTotals))
     scope.effect(() => installHarnessControlGuards(scope, bindings, api))
     scope.effect(() => installHarnessWorkerGoal(scope, bindings, api))
-    const features: HarnessCommandFeatures = {}
+    const features: HarnessCommandFeatures = {
+      goalReady: () => scope.slots.entries('conversation.input.dock').some((entry) => entry.options.id === 'goal'),
+    }
     let forks: HarnessWorkerFork | undefined
     const forkListeners = new Set<() => void>()
     const subscribeForks = (listener: () => void) => { forkListeners.add(listener); return () => { forkListeners.delete(listener) } }
@@ -328,15 +330,23 @@ function installClient(ctx: Context): void {
       ),
     )
     scope.effect(() => installHarnessNativeContent(scope))
-    function Header({ sessionId, useSession }: PropsRuntime<'conversation.session.header.utilities'>) {
+    function ListTotals({ parentSessionId }: { parentSessionId: string }) {
+      const { snapshot, connecting } = useWorkers(api, parentSessionId)
+      useLayoutEffect(() => {
+        if (!connecting) tokenTotals.publish(parentSessionId, snapshot.tokenTotals)
+      }, [snapshot, connecting, parentSessionId])
+      return null
+    }
+    function Header({ sessionId, useSession, useSessions }: PropsRuntime<'conversation.session.header.utilities'>) {
       useT()
       const workerForks = useSyncExternalStore(subscribeForks, getForks)
       const address = useSession((session) => session.subagent?.address)
       const parentSessionId = address?.parentSessionId ?? sessionId
+      const listOwners = useSessions((state) => headerListOwners(state.byId, sessionId, parentSessionId).join('\n'))
       const { snapshot, connecting } = useWorkers(api, parentSessionId)
       useLayoutEffect(() => {
         if (connecting) return
-        tokenTotals.publish(snapshot.tokenTotals)
+        tokenTotals.publish(parentSessionId, snapshot.tokenTotals)
         for (const worker of snapshot.workers) {
           if (worker.parentSessionId !== parentSessionId || !worker.harnessConversation) continue
           try {
@@ -367,6 +377,7 @@ function installClient(ctx: Context): void {
       }, [snapshot, address])
       return (
         <>
+          {listOwners && listOwners.split('\n').map((id) => <ListTotals key={id} parentSessionId={id} />)}
           <HarnessNativeSessionSupports bindings={bindings} conversation={scope.conversation} forks={workerForks} api={api} />
           {workerForks && <HarnessForkNotice forks={workerForks} />}
           <Tooltip label={t('打开 CLI Worker')} side="bottom" portal>

@@ -309,6 +309,7 @@ export const en = {
   '添加': 'Add',
   '指令': 'Commands',
   'Harness 反馈服务尚未就绪': 'The Harness feedback service is not ready yet',
+  'Harness 目标服务尚未就绪': 'The Harness goal service is not ready yet',
   'CLI 分支入口尚未就绪': 'The CLI branch action is not ready yet',
   '当前 CLI 未返回可用的模型和思考强度': 'This CLI returned no usable models or reasoning efforts',
   '当前任务暂不可修改权限': 'Permissions cannot be changed for this task right now',

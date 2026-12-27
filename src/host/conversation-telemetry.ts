@@ -150,9 +150,14 @@ function currentConversationTelemetry(worker: Worker, current: RunTelemetry): Ru
 }
 
 /** The settled total the Worker's own statistics show; unknown and unbilled stay absent, never zero. */
-export function workerTokenTotal(worker: Worker): number | undefined {
+export function workerTokenTotal(
+  worker: Worker,
+  receipts?: (worker: Worker) => RunTelemetry | undefined,
+): number | undefined {
   const cli = cliOf(worker.preference)
-  const { usage } = withConversationTelemetry(worker, { replies: {} })
+  // Workers settled before receipts were stored still have them in their run log.
+  const recorded = matchingCheckpoint(worker) || matchingLastRunSnapshot(worker, { replies: {} })
+  const { usage } = withConversationTelemetry(worker, (!recorded && receipts?.(worker)) || { replies: {} })
   const buckets = nativeTokenUsage(cli, usage)
   const total = buckets
     ? buckets.uncachedInputTokens + buckets.outputTokens + buckets.cacheReadTokens + buckets.cacheWriteTokens
@@ -161,11 +166,14 @@ export function workerTokenTotal(worker: Worker): number | undefined {
 }
 
 /** Totals by native child Session; null marks a Worker whose usage is unknown. */
-export function workerTokenTotals(workers: readonly Worker[]): Record<string, number | null> {
+export function workerTokenTotals(
+  workers: readonly Worker[],
+  receipts?: (worker: Worker) => RunTelemetry | undefined,
+): Record<string, number | null> {
   return Object.fromEntries(
     workers.flatMap((worker) => {
       const id = worker.harnessConversation?.sessionId
-      return id ? [[id, workerTokenTotal(worker) ?? null]] : []
+      return id ? [[id, workerTokenTotal(worker, receipts) ?? null]] : []
     }),
   )
 }

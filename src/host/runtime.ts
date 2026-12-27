@@ -1745,7 +1745,9 @@ export class WorkerRuntime {
           : undefined,
       workers,
       archivedWorkers,
-      tokenTotals: workerTokenTotals(owned),
+      tokenTotals: workerTokenTotals(owned, (item) =>
+        this.busyReason(item) ? undefined : this.runTelemetry(item, item.runId),
+      ),
       selected: worker,
       selectedBusy: worker ? !!this.busyReason(worker) : false,
       selectedBusyReason: worker ? this.busyReason(worker) : undefined,

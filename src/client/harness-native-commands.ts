@@ -60,6 +60,7 @@ type SettingCommand = 'model' | 'permission' | 'plan'
 const isSetting = (command: Command): command is SettingCommand =>
   command === 'model' || command === 'permission' || command === 'plan'
 export interface HarnessCommandFeatures {
+  goalReady?: () => boolean
   openFeedback?: (sessionId: string) => void
   fork?: (sessionId: string) => void
   forkReason?: (sessionId: string) => string | undefined
@@ -187,6 +188,7 @@ export function installHarnessNativeCommands(
   }
   const reasonFor = (binding: OwnedBinding, command: Command) =>
     harnessFeatureReason(binding, command) ||
+    (command === 'goal' && features.goalReady?.() === false ? t('Harness 目标服务尚未就绪') : undefined) ||
     (command === 'feedback' && !features.openFeedback ? t('Harness 反馈服务尚未就绪') : undefined) ||
     (command === 'fork' ? features.forkReason?.(binding.sessionId) || (!features.fork ? t('CLI 分支入口尚未就绪') : undefined) : undefined)
   const open = (session: ClientSessionContext, command: SettingCommand, segment: TokenSegment) => {

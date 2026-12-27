@@ -281,12 +281,19 @@ it('keeps CLI child runs in the native child conversation without automatically 
     snapshot: { workers: [{ id: 'worker', runId: 'active', status: 'running' }] },
   } as any)
   await f.start()
+  const useSessions = (select: any) =>
+    select({ byId: {
+      grandparent: {},
+      parent: { origin: 'subagent', parentId: 'grandparent' },
+      child: { origin: 'subagent', parentId: 'parent' },
+    } })
   const Header = f.core.entries('conversation.session.header.utilities')[0]!.component as any
   let renderer!: ReactTestRenderer
   await act(async () => {
     renderer = create(
       createElement(Header, {
         sessionId: 'child',
+        useSessions,
         useSession: (select: any) =>
           select({
             subagent: {
@@ -301,11 +308,16 @@ it('keeps CLI child runs in the native child conversation without automatically 
     )
   })
   expect(openTab).not.toHaveBeenCalled()
+  // The breadcrumb also opens the lists of the child itself and of the ancestors.
+  expect(new Set(vi.mocked(useWorkers).mock.calls.map(([, session]) => session))).toEqual(
+    new Set(['parent', 'child', 'grandparent']),
+  )
   current = 'parent'
   await act(async () =>
     renderer.update(
       createElement(Header, {
         sessionId: 'parent',
+        useSessions,
         useSession: (select: any) => select({ subagent: null }),
       }),
     ),
