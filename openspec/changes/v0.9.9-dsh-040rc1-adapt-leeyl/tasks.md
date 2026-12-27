@@ -28,13 +28,18 @@
   - Codex gpt-6.3-astra high 只读复核，1 条 P1：子会话归档等待工作区写队列可死锁。已改为后台归档，补 2 条用例，旧代码上均失败、修复后通过；关联 5 文件 119 通过、1 跳过。修复后未再复核。
 - [x] 3.3 隔离 Web 宿主加载核对。
   - 隔离构建包 `pkg/dsh-cliworker-now-0.9.9.tgz`，官方 dsh 0.4.0-rc.1：6 个组件运行中，面板与设置弹窗正常，Host 日志无错误。热停用、启用三轮均恢复；停用 0 次、启用 1 次 `session-maybe` 异常，与 v0.9.6 记录的已知限制相同。未在此环境派遣。
-- [ ] 3.4 Mac Desktop 0.4.0-rc.1：加载、派遣、续聊、停止。
+- [x] 3.4 Mac Desktop 0.4.0-rc.1：加载、派遣、续聊、停止。
   - 第一轮（`eb497ad9`，报告 `desktop-mac/report.md`）：6 组件运行；Codex 派遣与续聊产物 `codex.txt` 为 first、second；「询问」档审批只在主对话出现，拒绝后无文件，允许一次后 `ask.txt` 为 ask；Antigravity 停止 2.242 秒显示已停止，未续派，无 `late.txt`；命令菜单、归档与取消归档通过。被停止的 Worker 无 Token 用量。
   - 第一轮分支失败：`/fork` 后报 `MODEL_SWITCH_COMPACTION_FAILED`，根因见 design，修复提交 `3d2cd545`，新增用例在旧代码上失败、修复后通过。
-  - 待完成：Desktop 尚未重启到修复后的构建，分支、分支的分支、较早一轮分支未复测。旧进程因坏分支有排队消息弹出退出确认框，未强杀。
+  - 第二轮（`3d2cd545`，`desktop-mac/round2/report-2.md`）：从最新轮、从分支再分支、从较早一轮分支均创建成功并能续聊，`fork.txt` 内容核对为 fork；源 Worker 独立续聊。发现分支丢失「询问」档，修复提交 `5ebd7937`，新增 4 条用例；全量 9,489 通过、18 跳过、0 失败，lint 0 error。
+  - 第三轮（`5ebd7937`，`desktop-mac/round3/report.md`）：新分支 `rc040-fork-4` 显示「询问」，落盘 `level: ask`；写工作区外文件先出现审批，拒绝后文件不存在。
+  - 已知小问题，未改：`/fork` 成功后源会话输入框残留 `/fork`；分支 Token 在子 Agent 切换列表显示 0，侧栏正常；被停止的 Worker 无 Token 用量。
+  - 未验证：分支修复没有独立复核；Windows Desktop、Codex 与 Antigravity 之外的真实 CLI 在 0.4.0-rc.1 上未跑，留到发布验收。
+  - 清理：`rc040/`、`outside/` 测试文件已删，工作区原有 61 个文件哈希不变，Desktop 已正常重启；测试对话「派遣 RC040 创建指定文件」保留在 Desktop。
 
 ## 4. 版本与文档 〔后端｜1h｜前置 3〕
 
 - [x] 4.1 版本号改为 0.9.9，同步当前适配版本说明。
   - 6 处版本号、README 中英文徽章与要求、design 与协议说明已更新；「未发布」标记和下载链接留到发布时改。
-- [ ] 4.2 合并到本地 main。
+- [x] 4.2 合并到本地 main。
+  - 已合并到本地 main，未推送。
