@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { agyArguments } from '../src/host/process.ts'
-import { agyAutoRefusal, runNativeAgy } from '../src/host/native-agy.mjs'
+import { createAgyAutoWarnings, runNativeAgy } from '../src/host/native-agy.mjs'
 import { createNativeIO } from '../src/host/native-transport.mjs'
 
 // 模拟 CLI 和会话；只运行本地 Node 夹具，不登录或调用真实模型。
@@ -31,6 +31,7 @@ audit({ event: 'start', argv: process.argv.slice(2) });
 process.on('SIGTERM', () => { audit({ event: 'stopped' }); process.exit(143); });
 if (!['no-init', 'early-no-init', 'cancel'].includes(scenario)) init();
 if (scenario === 'readonly') process.stderr.write(warning);
+if (scenario === 'unfinished' && mode === 'auto') process.stderr.write(warning.slice(0, 35));
 if (scenario === 'early' || scenario === 'early-no-init') {
   setTimeout(() => {
     process.stderr.write(warning.slice(0, 35));
@@ -113,10 +114,43 @@ it.each([
   ['warning: --mode auto is not available: admin controls disallow Auto mode without sandbox or could not be verified; continuing in the default mode.', 'unknown'],
   ['warning: --mode auto is not available for this account or this host; continuing in the default mode.', 'unknown'],
   ['warning: --mode auto was changed in some later version\r\n', 'unknown'],
-  ['warning: --mode auto is not available: sandboxing on Win', undefined],
+  ['warning: --mode auto is not available for this account\r\n', 'unknown'],
+  ['debug: args --mode auto --sandbox\r\n', undefined],
   ['unrelated startup log\n', undefined],
 ])('自动审批警告「%s」判为 %s', (line, reason) => {
-  expect(agyAutoRefusal(line)).toBe(reason)
+  const whole = createAgyAutoWarnings()
+  whole.push(Buffer.from(line))
+  expect(whole.refusal).toBe(reason)
+  // One byte at a time, and with a burst of other diagnostics in the same chunk.
+  const split = createAgyAutoWarnings(), burst = createAgyAutoWarnings()
+  for (const byte of Buffer.from(line)) split.push(Buffer.from([byte]))
+  burst.push(Buffer.from(`startup log\n${line}\n${'x'.repeat(9000)}\n`))
+  expect([split.refusal, burst.refusal]).toEqual([reason, reason])
+})
+
+it('自动审批警告：明确的无沙箱原因优先于账号原因，未写完的警告保持待定', () => {
+  const account = 'warning: --mode auto is not available for this account; continuing in the default mode.\n'
+  const host = 'warning: --mode auto is not available because the terminal sandbox is not available on this host; continuing in the default mode.\n'
+  for (const text of [account + host, host + account]) {
+    const warnings = createAgyAutoWarnings()
+    warnings.push(Buffer.from(text))
+    expect(warnings.refusal).toBe('sandbox')
+  }
+  for (const [text, pending] of [['', false], ['log\n', false], ['loading', false], ['warn', true], ['log\nwarning: --mode ', true],
+    ['warning: --mode auto is not available: sandboxing on Win', true], [host, false]] as const) {
+    const warnings = createAgyAutoWarnings()
+    warnings.push(Buffer.from(text))
+    expect([text, warnings.pending]).toEqual([text, pending])
+  }
+})
+
+it('模拟：输入前警告没写完时先降级再发送，不在自动审批下发送任务', async () => {
+  const f = await setup('unfinished', 'host-16'), { error } = await run(await f.task())
+  expect(error).toBeUndefined()
+  const rows = await f.rows(), starts = rows.filter(row => row.event === 'start')
+  expect(starts.map(row => row.mode)).toEqual(['auto', 'accept-edits'])
+  expect(starts[1].argv).not.toContain('--dangerously-skip-permissions')
+  expect(rows.filter(row => row.event === 'input')).toMatchObject([{ mode: 'accept-edits' }])
 })
 
 it.each([

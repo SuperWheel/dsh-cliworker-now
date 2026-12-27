@@ -36,6 +36,7 @@ if(!process.argv.includes('acp')){
  else if(s==='host-sandboxless-16')process.stderr.write('warning: --mode auto is not available: sandboxing on Windows requires Windows 11 24H2 or later with the August 2026 or later update: process security environments are not supported: The specified module could not be found.; continuing in the default mode.\\n',()=>send({event:'init',conversation_id:id,init:{model:'simulated-low'}}));
  else if(s==='host-unknown')process.stderr.write('warning: --mode auto is not available: simulated new reason; continuing in the default mode.\\n',()=>send({event:'init',conversation_id:id,init:{model:'simulated-low'}}));
  else if(s==='host-partial')process.stderr.write('warning: --mode auto is not av',()=>send({event:'init',conversation_id:id,init:{model:'simulated-low'}}));
+ else if(s==='host-late'){process.stderr.write('warning: --mode ',()=>send({event:'init',conversation_id:id,init:{model:'simulated-low'}}));process.stdin.on('end',()=>process.stderr.write('auto is not available: sandboxing on Windows requires Windows 11 24H2 or later; continuing in the default mode.\\n'));}
  else if(s!=='probe-silent'){if(s==='account-auto')process.stderr.write('warning: --mode auto is not available for this account; continuing in the default mode.\\n');send({event:'init',conversation_id:id,init:{model:'simulated-low'}});}
  else process.stderr.write('SIMULATED probe-ready\\n');
 }
@@ -322,6 +323,7 @@ it.each([
   ['host-sandboxless-16', 'unavailable', false],
   ['host-unknown', undefined, false],
   ['host-partial', undefined, false],
+  ['host-late', 'unavailable', false],
   ['probe-silent', undefined, false],
 ] as const)('模拟：%s 的零输入沙箱报告决定自动审批是否跳过确认', async (scenario, report, skip) => {
   const f = setup(scenario, { conversationId: 'simulated-session' }), r = await run(f)
