@@ -1,5 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis';
-import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment';
+import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment/types';
 import type { PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client';
 import type { QueueAction } from '@deepseek-ai/dsh-api-session-controller/types';
 import type { MessageId } from '@deepseek-ai/dsh-llm/types';

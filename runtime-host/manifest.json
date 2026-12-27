@@ -2,13 +2,13 @@
   "schema": 1,
   "upstream": {
     "repository": "https://github.com/deepseek-ai/deepseek-harness.git",
-    "tag": "dsh-v0.3.0-rc.5",
-    "commit": "42235f1263a2e7bd2e07617d27f498dcbb77a261",
-    "version": "0.3.0-rc.5"
+    "tag": "dsh-v0.4.0-rc.1",
+    "commit": "a27af8b2726eccfcbdbffc1c79b5100248bb81bc",
+    "version": "0.4.0-rc.1"
   },
   "patch": {
     "path": "source.patch",
-    "sha256": "e8f3ba4f3674981824fa1add74b6358279829fe095e808b28adc8187f65b54a2"
+    "sha256": "5b87f9083bff72cfd61fec67c1ce77915a275572488893b4b475ef9cc06ba1ca"
   },
   "normalization": [
     "generated CSS region comments use repository-relative paths",
@@ -18,7 +18,7 @@
     {
       "id": "ui-session",
       "name": "@deepseek-ai/dsh-client-ui-session",
-      "version": "0.3.0-rc.5",
+      "version": "0.4.0-rc.1",
       "directory": "dsh-client-ui-session",
       "reviewedClientSha256": "06ef6e46f4308a1f96ebd649b6af4888a3cb3d9426a818dfde74458dd331af8f",
       "clientSha256": "4327faf7a0b98522c3711e81fd453c3d6290003c470f411edf3987341f3e121a",
@@ -30,10 +30,10 @@
     {
       "id": "ui-conversation",
       "name": "@deepseek-ai/dsh-client-ui-conversation",
-      "version": "0.3.0-rc.5",
+      "version": "0.4.0-rc.1",
       "directory": "dsh-client-ui-conversation",
-      "reviewedClientSha256": "b0e18f36bc898232f6d29eff0a4f0b016ba210b12f111b6bd78e1502ac15c108",
-      "clientSha256": "7d44effb326c3ba35d54f184c0740ac286be24c86f4d8e75b755f79f7d08b933",
+      "reviewedClientSha256": "792dc76890256e57f08cea12cccb5b5ad085ee34aecab4707f8badaf4cb1c7a6",
+      "clientSha256": "fb3ed76044dc107522781c4820e7a83a314dbbc18d9e5d1bfe177c89f109c503",
       "externalRequirements": {
         "react": "^19.3.1",
         "react-dom": "^19.3.1"
@@ -43,10 +43,10 @@
     {
       "id": "ui-subagent",
       "name": "@deepseek-ai/dsh-client-ui-subagent",
-      "version": "0.3.0-rc.5",
+      "version": "0.4.0-rc.1",
       "directory": "dsh-client-ui-subagent",
-      "reviewedClientSha256": "696530c0a5fbd9c05a1e8e746ba94a5c49f3dc1799983943b6db04983c658c4e",
-      "clientSha256": "7dd2e3fe1832fba7c4f2b4376be10ffb082e072ce14212efc517a42408e4418f",
+      "reviewedClientSha256": "65e1af2f7596a48227409b2d92eabecdefdabc101dc6a3c8694c5a23f6e7ae7e",
+      "clientSha256": "ca0b3eef8363fb081e9a2e777de5fa1970b5ccff47c4db00b0bd8ca0ddd3545f",
       "externalRequirements": {
         "react": "^19.3.1",
         "react-dom": "^19.3.1"
@@ -56,10 +56,10 @@
     {
       "id": "ui-chat",
       "name": "@deepseek-ai/dsh-client-ui-chat",
-      "version": "0.3.0-rc.5",
+      "version": "0.4.0-rc.1",
       "directory": "dsh-client-ui-chat",
-      "reviewedClientSha256": "689f47c516749d4caa2c54416c9c5f1f63f41aa3e8a134daa04653715ec14c58",
-      "clientSha256": "e232f23cced9e311f6daabf5fe1ddbbd0e6ea50cd30baf985b8caead6ed658ec",
+      "reviewedClientSha256": "8c53346c1696d6b0289f64bf19898af3b591a82c26a78e9df3a6d02f59d44e6f",
+      "clientSha256": "f6d52cd7ab500fea6dafac7c2c1963974be843ea4b1bac98a71f256e5c7e3ff0",
       "externalRequirements": {
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
@@ -72,7 +72,7 @@
     {
       "path": "README.md",
       "bytes": 892,
-      "sha256": "c8754ffdb0132f95b903d2722fc1326b2e178b167784a0f39b435b39f1718c47"
+      "sha256": "f4e91f6248620813f43ad6926aea0bc070ffe43580726e76db684af607c314af"
     },
     {
       "path": "dsh-client-ui-chat/LICENSE",
@@ -86,8 +86,8 @@
     },
     {
       "path": "dsh-client-ui-chat/lib/client.js",
-      "bytes": 573029,
-      "sha256": "e232f23cced9e311f6daabf5fe1ddbbd0e6ea50cd30baf985b8caead6ed658ec"
+      "bytes": 582692,
+      "sha256": "f6d52cd7ab500fea6dafac7c2c1963974be843ea4b1bac98a71f256e5c7e3ff0"
     },
     {
       "path": "dsh-client-ui-chat/lib/index.js",
@@ -97,7 +97,7 @@
     {
       "path": "dsh-client-ui-chat/lib/types/chat-settings.d.ts",
       "bytes": 5571,
-      "sha256": "01648f9de86d4a600eca072c5b1769dc79ecc48651662e168d9a5bb141fc1027"
+      "sha256": "0c20fdfef9e4dc1e24e910a8a7bc219fa7a97f633f4fa46c034a9d627caa8dc8"
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/apply.d.ts",
@@ -116,13 +116,13 @@
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/chat/AssistantNodeView.d.ts",
-      "bytes": 1411,
-      "sha256": "32ea5a1267bcae14a6decbb0be2ace12bcad291a7c06000cb5ce9e5b1f07d524"
+      "bytes": 1548,
+      "sha256": "82df110904c420af15b657163df5f339638e7bd30c2a8ae8a0d46f13d8bbf156"
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/chat/ChatAside.d.ts",
       "bytes": 605,
-      "sha256": "1ae12f3732ed82799592c33266489032592ae1bb28dfdc9185c6d53b61a23fac"
+      "sha256": "69ffdd7d9553aa6a76b3edaea593602f2ee604a7e16757fcd8ed42d84ea6d1a5"
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/chat/ChatFlow.d.ts",
@@ -141,13 +141,13 @@
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/chat/ChatView.d.ts",
-      "bytes": 646,
-      "sha256": "d80bae526d2814c15bf216f7fa95faae1aa777d8838678e032c81d456d86e27c"
+      "bytes": 633,
+      "sha256": "3314b799454b32b759abf7f6ad125ba75e3a9c64a984b990a0b4e45b5fe8c66f"
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/chat/CommandNodeView.d.ts",
       "bytes": 950,
-      "sha256": "db02852addd23c14c1261ef59797868d50dcba4b7f3ebc3e3ef658f062219634"
+      "sha256": "597041f071290e5d4eefbea9c17adda5b964504be3b794d710d33e770a973f61"
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/chat/CommandStatusRow.d.ts",
@@ -187,7 +187,7 @@
     {
       "path": "dsh-client-ui-chat/lib/types/client/chat/MessageItem.d.ts",
       "bytes": 4295,
-      "sha256": "af60856257bd9f53c055f5daab450fd6aa08f39169ba4fb3435a68ac9631a15e"
+      "sha256": "96da41d232f706032d15ad1fd5fe9b4cba097c3088bdf20b4422e9e752a130e3"
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/chat/QuotaNoticeHost.d.ts",
@@ -197,12 +197,12 @@
     {
       "path": "dsh-client-ui-chat/lib/types/client/chat/ReasoningContent.d.ts",
       "bytes": 1168,
-      "sha256": "4bcfe44d1cd2c27cde0afc62ca4df64b5bb41302f06dc4033e73d78996bf896f"
+      "sha256": "8adf4045cfa1505c9b38f20c85e5ed98074da4cdbd6e0d9de4530633de7c5229"
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/chat/ReasoningRow.d.ts",
       "bytes": 1623,
-      "sha256": "6f7b9527118b946e36a10f76040bb6e0b7967f4b37e4b5da4402fe438dfd388d"
+      "sha256": "8adf4e6637ecb2bacd342ce4f4e17786841309538ff8dfd6bbbc016a082c35f3"
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/chat/RunningStatus.d.ts",
@@ -216,13 +216,13 @@
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/chat/StatsPills.d.ts",
-      "bytes": 3629,
-      "sha256": "a086fc1c96ae80dfa23d2d1654cd045303928100a7c1bbbea0d6369d8e96ae64"
+      "bytes": 2238,
+      "sha256": "8d67d136b45d41a8834cd92cd590a93762ab0aaac1e183d544bbdfdd12c8ff14"
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/chat/SystemPromptRow.d.ts",
       "bytes": 1572,
-      "sha256": "691d1a772d91e06e3441c274139e00b63fd417f53aa1612ae2910cd02d473ede"
+      "sha256": "a6157a392eed257b926d15abed0e68f537efb47c690d618e364410072587ee81"
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/chat/TurnNavigator.d.ts",
@@ -232,7 +232,7 @@
     {
       "path": "dsh-client-ui-chat/lib/types/client/chat/TurnProcessNodeView.d.ts",
       "bytes": 364,
-      "sha256": "5c24a49b10006a49872ff24fd3a8df602e406d3a41c2731af5d16bacf9daa373"
+      "sha256": "11d14f3b0a0e36ed10326ae320a78653124d1121039740c60841ec8001d60679"
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/chat/TurnTailNodeView.d.ts",
@@ -296,13 +296,13 @@
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/chat/text-interaction.d.ts",
-      "bytes": 1226,
-      "sha256": "d6713ba4337c28d9c7745c0c69f2203e4f7231dbcf986e31abd73c483ee87dda"
+      "bytes": 1487,
+      "sha256": "1c5d003ba31065836e407b62bcea8caf5d58928256be95047ab14d6a4fd8d194"
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/chat/text-selection.d.ts",
-      "bytes": 1113,
-      "sha256": "6a4991aa8b960d9751ee40928079949a10f918ff329e422ca322dcbf46f09175"
+      "bytes": 2735,
+      "sha256": "4e6c4035d6a382638049a35051257b7d5c0ade628f8f932874ac57df35a7672f"
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/chat/token-format.d.ts",
@@ -346,8 +346,8 @@
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/chat/use-chat-viewport.d.ts",
-      "bytes": 14219,
-      "sha256": "37c95517fb88fe68f7cd1e9b8caeafa3849096a8c39d02d8c7c3689b67b71058"
+      "bytes": 13839,
+      "sha256": "863572d88eec2ee4aa2f8a38a6ec922425f4bf7739479bea7c212a5670c68c5d"
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/chat/use-disclosure.d.ts",
@@ -376,8 +376,8 @@
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/contract/chat-nodes.d.ts",
-      "bytes": 5469,
-      "sha256": "45b2329a3810006aab326b8deb60165d3e6789a7f38446b75026e0b36fc6f0d5"
+      "bytes": 5589,
+      "sha256": "c52c45715de848921331582ad47c246a3e0adc3713f5fa116e404842439ae793"
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/contract/chat-visibility.d.ts",
@@ -396,23 +396,18 @@
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/contract/slots.d.ts",
-      "bytes": 25304,
-      "sha256": "0e879e33f042bf2e41c240027b93104d588b79184cfdfe6d6d1bb8619939c3f3"
+      "bytes": 25310,
+      "sha256": "7a38d2e8a4a968312fc10d06cbbd7c58a3d67eff85bfc9b2bbd493c3b95c17cf"
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/contract/snapshot.d.ts",
-      "bytes": 6282,
-      "sha256": "c43f1f039e8ca917a73d0e92bf095c533a97081fb1440624b5100b209155edfd"
+      "bytes": 5684,
+      "sha256": "bf306533cfa1e2168cf4f84012efccdc33b27083c7cda2d3bc9e3ed5a02e3bb0"
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/contract/store.d.ts",
       "bytes": 591,
       "sha256": "7ff6c918d981a6a5a46881ed1fb65885a4e88008f1a690c424c9bd8cc0c30ef6"
-    },
-    {
-      "path": "dsh-client-ui-chat/lib/types/client/contract/turn-metrics.d.ts",
-      "bytes": 817,
-      "sha256": "4e07795a6742bbbdf2b9add51b1f6eaa438056c4ebd366a90a97294baab7f44d"
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/contract/turn-process.d.ts",
@@ -421,13 +416,13 @@
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/conversation-nodes/assistant.d.ts",
-      "bytes": 1678,
-      "sha256": "c3349e7876014f6452532f39e932ae4450dc5c75b18b1f24299d4f8d64d6563a"
+      "bytes": 1629,
+      "sha256": "3e32f59d4d7005b9e5b0db9e0eda139bcba5639a60e694ac0dba8ec9817e9fba"
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/conversation-nodes/chat-snapshot-builder.d.ts",
-      "bytes": 4971,
-      "sha256": "1219e169bb58968a75865353c9e276ca51fab219a9b8f39c3b742f5143d6efa3"
+      "bytes": 4942,
+      "sha256": "3e197b101f99a587045477ce0961f50b42a5bc1a9d842323e32b58644e08c06d"
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/conversation-nodes/command.d.ts",
@@ -446,8 +441,8 @@
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/conversation-nodes/event-projection.d.ts",
-      "bytes": 2767,
-      "sha256": "fd795dc550f55052c5b4405c421950a7aeb47e996eac3d2adc76cd4fdee7668d"
+      "bytes": 2494,
+      "sha256": "8e5cbe699753ae4b15fddb8a4fee9a50c5358e5a1ff289629850349d105d69b7"
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/conversation-nodes/fallback.d.ts",
@@ -546,13 +541,13 @@
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/file-path.d.ts",
-      "bytes": 604,
-      "sha256": "526b5dd6c0f4082a9030ffe2b9c0e3d924b8744edb16882cd8366200f7b90d95"
+      "bytes": 1093,
+      "sha256": "e9b19cd04150468a7c53a83e84cc8089ecd5c0a36a56602dc522d97e07a1cfe8"
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/index.d.ts",
-      "bytes": 3999,
-      "sha256": "90ad72d46b4e648c75bb318145e83da89e22624b99dec1b50b51660af18c303e"
+      "bytes": 3974,
+      "sha256": "810bf297b159dbcbf23c11d5de168c4ac744b9c4886b90ef3368ed4deaa9a95f"
     },
     {
       "path": "dsh-client-ui-chat/lib/types/client/locale.d.ts",
@@ -627,7 +622,7 @@
     {
       "path": "dsh-client-ui-chat/lib/types/index.d.ts",
       "bytes": 2592,
-      "sha256": "f9597ef97217b4b81d2c0b18a934c538cabf62f8f94f030995931b350bd6d62e"
+      "sha256": "f7e28822326f89f50e284630703802400e6c37084ef63f025665504f365700eb"
     },
     {
       "path": "dsh-client-ui-chat/locale/de.json",
@@ -661,8 +656,8 @@
     },
     {
       "path": "dsh-client-ui-chat/locale/ru.json",
-      "bytes": 262,
-      "sha256": "609b161cbaac3a04b01e0c4f96ba5c37d45ee3c9dc90c80d05d654b2c35d3f56"
+      "bytes": 266,
+      "sha256": "5678613b3eccb85bfe7bc87fc86ca2643529095da3c3dcc30eb10e4a20446347"
     },
     {
       "path": "dsh-client-ui-chat/locale/zh.json",
@@ -671,8 +666,8 @@
     },
     {
       "path": "dsh-client-ui-chat/package.json",
-      "bytes": 1663,
-      "sha256": "4cc713c383c5945058f352dddcab6ac85cd9bcf9a566d42fade91775d36fd505"
+      "bytes": 1660,
+      "sha256": "d1668b04cab9e6d0eea16df66b58c7986a87b375ca5a292149cfd52916b09647"
     },
     {
       "path": "dsh-client-ui-conversation/LICENSE",
@@ -681,8 +676,8 @@
     },
     {
       "path": "dsh-client-ui-conversation/lib/client.js",
-      "bytes": 745041,
-      "sha256": "7d44effb326c3ba35d54f184c0740ac286be24c86f4d8e75b755f79f7d08b933"
+      "bytes": 747078,
+      "sha256": "fb3ed76044dc107522781c4820e7a83a314dbbc18d9e5d1bfe177c89f109c503"
     },
     {
       "path": "dsh-client-ui-conversation/lib/index.js",
@@ -692,7 +687,7 @@
     {
       "path": "dsh-client-ui-conversation/lib/types/client/apply.d.ts",
       "bytes": 1034,
-      "sha256": "9d6e451b0300c9eed672a326810ae17eab48f01e79dc016e511f4c2ebeb1a2fd"
+      "sha256": "42e5c87725491717d2b053d27d0521a561a79b5b576f58e60239a2c758749b3a"
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/context-occupancy.d.ts",
@@ -721,8 +716,8 @@
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/contract/draft-editor.d.ts",
-      "bytes": 7160,
-      "sha256": "9b825d5b1486d2a34af83077ce8c0a67a902c2616109d888d913e4c74bb46643"
+      "bytes": 6693,
+      "sha256": "525152ad9e7b9d4d72d64130311398d42843a9c112ec5da690bc4badd4d8d7be"
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/contract/groups.d.ts",
@@ -731,13 +726,13 @@
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/contract/input.d.ts",
-      "bytes": 20297,
-      "sha256": "0013f04fde7c48869e61593ec6107ead6a4efa92cb895d523ce4781d4f5129f8"
+      "bytes": 17205,
+      "sha256": "c82676ca25dfc4eb5ef882574bb1cda8ad8fb08ddc6dbec60d01f7b86efe54e8"
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/contract/records.d.ts",
-      "bytes": 12203,
-      "sha256": "8804c57339226073c09caaa13a2c381bf92c077c1b733309fe2c18441d3afc2f"
+      "bytes": 12209,
+      "sha256": "01077f22eb46300b1384408fc3c4574543d70daa7a5d2bdb0bce4e6f16faf9f0"
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/contract/request-inspection.d.ts",
@@ -746,8 +741,8 @@
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/contract/slots.d.ts",
-      "bytes": 41768,
-      "sha256": "7f9e86a9e90bef554b14f603623ce3941262ad7b868eb7508adefcda988e7289"
+      "bytes": 45844,
+      "sha256": "a6ba8a6a721f850baaa07e5f0dbd384fcaf93fd9cf0baf55d7756a816aa8ad82"
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/contract/snapshot.d.ts",
@@ -781,8 +776,8 @@
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/conversation/assembly.d.ts",
-      "bytes": 7722,
-      "sha256": "69c627bdceefd2862f2b4d81407aa361815e8380f83ec7b7cda378bed7ddca48"
+      "bytes": 7728,
+      "sha256": "a8987bb6ee322da195c5076c625bb9bdfa45260740f2ddb9bacde871c8646f4c"
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/conversation/definition-registry.d.ts",
@@ -806,8 +801,8 @@
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/conversation/historical-images.d.ts",
-      "bytes": 2258,
-      "sha256": "1ca4e95b8a7a95ee20df0a437933284288911fe4665d17d022aa0beaa0f1027b"
+      "bytes": 2264,
+      "sha256": "53a68a98b5c2c1cd3268aff38076b3a86b5bdeaf9db470265e6df3a3db4fbb51"
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/conversation/interaction-registry.d.ts",
@@ -841,18 +836,18 @@
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/image-labels.d.ts",
-      "bytes": 1184,
-      "sha256": "ca2f199c62f3476a14953ff4c71b6cf935640a08627f2ac2abac8c98779a9a77"
+      "bytes": 1190,
+      "sha256": "a5af352fe72669717d784981fed0fde42f53a1f75c0e1c8038dd53959c44ec7d"
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/index.d.ts",
-      "bytes": 7257,
-      "sha256": "688b0373bebca19c2ec74bee02157d212ab7fa252feeb37376d9a4561f671506"
+      "bytes": 7299,
+      "sha256": "1c719d90a1c8ac9399ab26967950713c110c68a47e1b4747280b877d62f02af5"
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/input/blocks.d.ts",
-      "bytes": 1360,
-      "sha256": "5b7b8fe28a7f9e65fe05a368153186d815ffd6c4f0705a514fdb8b93cece10de"
+      "bytes": 943,
+      "sha256": "42fc9896ba126e960ac8bc03f9cedab921d6e224e73635756e56461fb2047918"
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/input/decorations.d.ts",
@@ -871,13 +866,13 @@
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/input/editor/DecoratorPortals.d.ts",
-      "bytes": 547,
-      "sha256": "9ab58b2481e3884a696e18f9cb86ad7194ee3548b87ab8064943926f21ffce30"
+      "bytes": 681,
+      "sha256": "1813c820a694f15ba282c74c19621fdabc4b323a80111f587f1501a52d9d0519"
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/input/editor/DraftEditor.d.ts",
-      "bytes": 1819,
-      "sha256": "b927b34ee822366dec68f6d46737b32e31d2afbd22c4015e9dd363663d4a51ed"
+      "bytes": 1925,
+      "sha256": "d142661f40883c388fcb0e0deb73cc6e9967cbfae26c457205c6812b1b8bcd3a"
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/input/editor/QuoteNode.d.ts",
@@ -886,13 +881,13 @@
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/input/editor/ReferenceChip.d.ts",
-      "bytes": 796,
-      "sha256": "d91f34b7a3e4c0f4ddb9ef11f9380b4876da9bd78511e4bd873b039ec770fbf7"
+      "bytes": 1211,
+      "sha256": "5ebfe2cbbc331a570a22d7f9907c3b45422c7a59b539ac5f4abffea3106b5796"
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/input/editor/chip-node.d.ts",
-      "bytes": 4755,
-      "sha256": "816035eaa7730ad5c57334f3a261ccf9529f1a27f72069fd012c587ab03f737f"
+      "bytes": 4776,
+      "sha256": "0770a8be62395dfba4b73eb9de5143459097a5ed1f8d4d4067502886027dad76"
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/input/editor/command-chip-node.d.ts",
@@ -901,13 +896,13 @@
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/input/editor/command-chip-selection.d.ts",
-      "bytes": 1105,
-      "sha256": "1eec31b5eaaa249d5c03d37091c3e9f8a4fcef89104a5b050f161418a2aa5a94"
+      "bytes": 647,
+      "sha256": "c7fce095eb04cd926d05fbc3cae70ef5e234e31c2f95f52c3d8f3640303531e1"
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/input/editor/keymap.d.ts",
-      "bytes": 2768,
-      "sha256": "04461f52f13ba81764d7c1c2b566c5caf917fe46aac8b27f675b56d20b35b12b"
+      "bytes": 2149,
+      "sha256": "59faf1539c8b91ffd6145a4c8c0a100ac0dd8724f87328a063ce0de45c3c1be2"
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/input/editor/projection.d.ts",
@@ -941,8 +936,8 @@
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/input/facade.d.ts",
-      "bytes": 19944,
-      "sha256": "d987377ae4f3eee5e1760f67432c5b934ec24c9ed8bbdcbc3da07777a9e35ee8"
+      "bytes": 19552,
+      "sha256": "75d6581f5947f89fc260f692cd1419e595251d70633ec7e2e6a195a4362da920"
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/input/file-intake.d.ts",
@@ -951,8 +946,8 @@
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/input/hub.d.ts",
-      "bytes": 5425,
-      "sha256": "bc4f01e2ba59b93334ca016499c5d3547cb86cf665980e5df0f745c73c1bb09c"
+      "bytes": 4999,
+      "sha256": "2a3aa7d7fbf17272071c545bda26bd6dfce957dca8f5fd41c5de50bd3ebc0ddf"
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/input/machine.d.ts",
@@ -976,18 +971,18 @@
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/locales.d.ts",
-      "bytes": 117813,
-      "sha256": "36d5820e61f8643242482294f2b35d0f443b7a2f61655405661821ef96d9b9d7"
+      "bytes": 116869,
+      "sha256": "eebbbe70961a63c62b50beb22e5cb319f3c4e7300f27681ebe6b643366e8c2ee"
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/queue/QueueDock.d.ts",
-      "bytes": 1931,
-      "sha256": "11a7c58ae4efd9b3dda65696b516e103c93be3b3bba54807aa9d782fea3b340e"
+      "bytes": 1937,
+      "sha256": "15309ce268c78674cd4c7b4785d71e34135c7bbe8fa9c3b1a8966dcf112aff93"
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/service.d.ts",
-      "bytes": 11320,
-      "sha256": "a7bcf35366259b3cbe61d90877f72a61f475124906867c014f722f9073d9fe19"
+      "bytes": 11700,
+      "sha256": "8e3b70ab5417b9c813bb6ebc26dac2b7c4efd58ac76daeeec477822535a2ca52"
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/settings/EnterBehaviorRow.d.ts",
@@ -1041,13 +1036,13 @@
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/skeleton/EmptyHero.d.ts",
-      "bytes": 2173,
-      "sha256": "df74a2a0c1dcf0b16368cf51d331eaf2fc1410030a77b779f20572e53bffd94c"
+      "bytes": 2923,
+      "sha256": "5e0343c7c887fe3c1250d400e8dbd041587843144fa3973a339e33e63c3b9654"
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/skeleton/InputBar.d.ts",
-      "bytes": 1581,
-      "sha256": "e3f47daddadd2bebbb8c425a4e76090edbd35251f7bd1e3188bfd4154fa45304"
+      "bytes": 1046,
+      "sha256": "5c6cebfbcc4a1f6d36032abc314c0587d2dd32b9d4858307f34129fa5fd4878f"
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/skeleton/TodoPanel.d.ts",
@@ -1056,8 +1051,8 @@
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/skeleton/control-row-layout.d.ts",
-      "bytes": 790,
-      "sha256": "9785c00db6c0ea3b0053453e9e64f688fbf2891420815938312c0d79421f5aae"
+      "bytes": 786,
+      "sha256": "72e15e43653ddd9e9564c5b7478c70378043ddb065129b8747422e3fe7356056"
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/client/skeleton/safari.d.ts",
@@ -1112,7 +1107,7 @@
     {
       "path": "dsh-client-ui-conversation/lib/types/submission-settings.d.ts",
       "bytes": 1622,
-      "sha256": "faae336feefcc5e4c740f5eabf3c7af35226b4f8d0a8c215e782b2a237444439"
+      "sha256": "27b7ab308fab0cbc97c51a5496b6a271d32b31e3b1c5ebbf144a5aeb368c2b6c"
     },
     {
       "path": "dsh-client-ui-conversation/lib/types/types.d.ts",
@@ -1151,8 +1146,8 @@
     },
     {
       "path": "dsh-client-ui-conversation/locale/ru.json",
-      "bytes": 292,
-      "sha256": "bdab55e2fd35cad6aacbae3c0b83a65bf49b7824551e2af69b6135e709a5836d"
+      "bytes": 276,
+      "sha256": "66c8c656b634854cb72c9d31f862691128c34a02bdb9cc985c686284c9c5b5a3"
     },
     {
       "path": "dsh-client-ui-conversation/locale/zh.json",
@@ -1161,8 +1156,8 @@
     },
     {
       "path": "dsh-client-ui-conversation/package.json",
-      "bytes": 1497,
-      "sha256": "8399b45982055824761591b3cdce0ef944131871b5f0ef771d1871a0c0376e3d"
+      "bytes": 1590,
+      "sha256": "aee1d867e68f52646e574600714b998b137619621c4cdf8613f8e927e452c7f9"
     },
     {
       "path": "dsh-client-ui-session/LICENSE",
@@ -1182,7 +1177,7 @@
     {
       "path": "dsh-client-ui-session/lib/types/client/index.d.ts",
       "bytes": 10956,
-      "sha256": "b5b9b94ad7448eb05f2517ddaabea75777306c49a1011261f200aeca5f73cff2"
+      "sha256": "d8d687859432672ffc81e5edf01691c89847868031af5298873baf6bf6d86751"
     },
     {
       "path": "dsh-client-ui-session/lib/types/client/session-provider.d.ts",
@@ -1226,8 +1221,8 @@
     },
     {
       "path": "dsh-client-ui-session/locale/ru.json",
-      "bytes": 247,
-      "sha256": "b2117a8ab8af911a48bc97fd8c0af037a39e1e482c591342ae12cdac16e98a44"
+      "bytes": 245,
+      "sha256": "89d08cb88d53bcb54ae230393c08b3f81c2183620d6befe33ff152fed7edb14c"
     },
     {
       "path": "dsh-client-ui-session/locale/zh.json",
@@ -1237,7 +1232,7 @@
     {
       "path": "dsh-client-ui-session/package.json",
       "bytes": 1018,
-      "sha256": "bf6732bdc87d035d315cac19ba86a55052fd103bf3a8f87cf051c12a4a83b998"
+      "sha256": "3192d617e57623a4e436cdd9a7a25156d5c3edf1a160eb3ad8bcd9dc5571f371"
     },
     {
       "path": "dsh-client-ui-subagent/LICENSE",
@@ -1246,8 +1241,8 @@
     },
     {
       "path": "dsh-client-ui-subagent/lib/client.js",
-      "bytes": 58942,
-      "sha256": "7dd2e3fe1832fba7c4f2b4376be10ffb082e072ce14212efc517a42408e4418f"
+      "bytes": 59101,
+      "sha256": "ca0b3eef8363fb081e9a2e777de5fa1970b5ccff47c4db00b0bd8ca0ddd3545f"
     },
     {
       "path": "dsh-client-ui-subagent/lib/index.js",
@@ -1277,12 +1272,12 @@
     {
       "path": "dsh-client-ui-subagent/lib/types/client/index.d.ts",
       "bytes": 1251,
-      "sha256": "7442534c845729099fced8f1593ae302b2bc64c59684668eba462b5234eba425"
+      "sha256": "3e5cd6e25ba6a208c917a8e8159269d82a358115820307afe2b35b27501c8b2f"
     },
     {
       "path": "dsh-client-ui-subagent/lib/types/client/locales.d.ts",
       "bytes": 10122,
-      "sha256": "ffb9f8f83f6b3219a8d94e9a51af32c9780c0e6a28a1716ea293f4f99362bd2d"
+      "sha256": "d82fbc2ca9f8c01bec6ab5676b2b697a950ab6c7a879b14de2b1c637bf751528"
     },
     {
       "path": "dsh-client-ui-subagent/lib/types/client/sidebar-chat/SessionDropZone.d.ts",
@@ -1331,8 +1326,8 @@
     },
     {
       "path": "dsh-client-ui-subagent/locale/ru.json",
-      "bytes": 310,
-      "sha256": "2a75216064174e6377634021ac5343a8511d898d166ca5728783f5fa04e3b9b2"
+      "bytes": 294,
+      "sha256": "7a21a1313a86f38a7cad828c9a954f74c54bcba8e1a45969bda778b3418febbf"
     },
     {
       "path": "dsh-client-ui-subagent/locale/zh.json",
@@ -1342,12 +1337,12 @@
     {
       "path": "dsh-client-ui-subagent/package.json",
       "bytes": 1433,
-      "sha256": "025b14b01d346da2560369d6bddfcaea8572c05faac9b66a0cb659fd5ce1d89b"
+      "sha256": "d99d37417d67a04e64df889446ec8826f5854c13ca5867c79d219dfa96f2d9c8"
     },
     {
       "path": "source.patch",
-      "bytes": 248276,
-      "sha256": "e8f3ba4f3674981824fa1add74b6358279829fe095e808b28adc8187f65b54a2"
+      "bytes": 248501,
+      "sha256": "5b87f9083bff72cfd61fec67c1ce77915a275572488893b4b475ef9cc06ba1ca"
     }
   ]
 }

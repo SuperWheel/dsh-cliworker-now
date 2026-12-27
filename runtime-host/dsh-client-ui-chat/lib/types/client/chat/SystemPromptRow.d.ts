@@ -22,5 +22,5 @@ export interface SystemPromptRowProps {
  */
 export declare function SystemPromptRow({ text, update, message, t }: SystemPromptRowProps): import("react").JSX.Element;
 /** System-prompt keyed Chat renderer. */
-export declare const SystemPromptNodeView: import("react").MemoExoticComponent<({ node, t, }: Pick<ChatNodeViewProps<"system-prompt">, "node" | "t">) => import("react").JSX.Element>;
+export declare const SystemPromptNodeView: import("react").MemoExoticComponent<({ node, t, }: Pick<ChatNodeViewProps<'system-prompt'>, 'node' | 't'>) => import("react").JSX.Element>;
 //# sourceMappingURL=SystemPromptRow.d.ts.map

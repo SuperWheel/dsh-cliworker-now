@@ -45,6 +45,12 @@ export interface IConversation {
      */
     updateQueue(itemId: MessageId, action: QueueAction): Promise<void>;
     /**
+     * Wake an idle Agent to consume its already-pending queued messages in original
+     * order without inserting a new prompt.
+     * @returns completion; failures reject with the Session RemoteError.
+     */
+    resumeQueue(): Promise<void>;
+    /**
      * Cancel the scoped session's in-flight turn while preserving its pending Queue.
      * @returns completion; failures reject as in send.
      */
@@ -177,6 +183,8 @@ export declare class ConversationController extends Service implements IConversa
     releaseDraftAttachments(attachments: readonly ComposerAttachment[]): void;
     /** Apply one operation to a pending queue occurrence. */
     updateQueue(itemId: MessageId, action: QueueAction): Promise<void>;
+    /** Wake an idle Agent to consume already-pending queued messages in original order. */
+    resumeQueue(): Promise<void>;
     /** Cancel the scoped session's in-flight turn while preserving Queue (failures land in promptError and reject, as in send). */
     cancel(): Promise<void>;
     /** Pull one older history page for the scoped Session. */
@@ -198,7 +206,7 @@ export declare class ConversationController extends Service implements IConversa
     private encodeImage;
 }
 /** Raster image MIME types accepted by draft image intake. */
-export declare const IMAGE_MEDIA_TYPES: readonly ["image/png", "image/jpeg", "image/webp", "image/gif"];
+export declare const IMAGE_MEDIA_TYPES: readonly ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 /**
  * Whether a browser-declared MIME selects the image draft path (all other files upload verbatim).
  * @param value - the browser's declared MIME type.

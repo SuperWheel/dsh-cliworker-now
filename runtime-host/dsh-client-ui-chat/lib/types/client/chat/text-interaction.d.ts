@@ -1,7 +1,10 @@
 import type { RefObject } from 'react';
+import type { MarkdownDelegateProviderProps } from '@deepseek-ai/dsh-client-ui-primitives/client';
 import type { TextInteractionGesture, TextInteractionSurface, TextInteractionTrigger } from '@deepseek-ai/dsh-client-ui-conversation/client';
 /** Current area-owned surface and its actions. */
 export interface TextInteractionBinding extends Omit<TextInteractionSurface, 'trigger'> {
+    /** Attach to the Markdown provider rendering this area's messages. */
+    readonly selectionRef: NonNullable<MarkdownDelegateProviderProps['selectionRef']>;
     readonly active: {
         readonly id: string;
         readonly trigger: TextInteractionTrigger;

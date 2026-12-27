@@ -1,5 +1,5 @@
 /** Chat-owned conversion from durable Session events to Chat view data. */
-import type { ContentBlock, StreamChunk } from '@deepseek-ai/dsh-llm/types';
+import type { ContentBlock } from '@deepseek-ai/dsh-llm/types';
 import type { AssistantBlock, ContextProducerView, KnownContextForm } from '@deepseek-ai/dsh-client-ui-conversation/client';
 /**
  * Read the target-supported presentation form from a durable message source.
@@ -54,10 +54,4 @@ export interface DisplayFailure {
  * @returns Sanitized message and optional stable provider code.
  */
 export declare function displayFailure(failure: unknown): DisplayFailure;
-/**
- * Whether a stream chunk carries visible model output for Chat timing.
- * @param chunk - Stream chunk to inspect.
- * @returns true for a non-empty text, reasoning, or Tool-call delta.
- */
-export declare function isTokenDelta(chunk: StreamChunk): boolean;
 //# sourceMappingURL=event-projection.d.ts.map

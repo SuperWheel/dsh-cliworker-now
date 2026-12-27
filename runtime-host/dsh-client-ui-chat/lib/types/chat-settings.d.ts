@@ -7,7 +7,7 @@ export declare const TRANSCRIPT_VIEW_FIELD = "transcriptView";
 /** Field carrying the independent work-details collapse timing. */
 export declare const COLLAPSE_TIMING_FIELD = "collapseTiming";
 /** Available points when a completed Turn returns to its historical presentation. */
-export declare const COLLAPSE_TIMINGS: readonly ["completion", "next-input"];
+export declare const COLLAPSE_TIMINGS: readonly ['completion', 'next-input'];
 /** When a completed Turn returns to its historical presentation. */
 export type CollapseTiming = typeof COLLAPSE_TIMINGS[number];
 /** Preserve completion-time folding when no timing preference is saved. */
@@ -15,13 +15,13 @@ export declare const DEFAULT_COLLAPSE_TIMING: CollapseTiming;
 /** Field carrying which Assistant replies stay visible in a folded Turn. */
 export declare const FOLDED_REPLIES_FIELD = "foldedReplies";
 /** Assistant replies kept visible while a completed Turn folds its process: every reply, or only the final answer. */
-export declare const FOLDED_REPLIES: readonly ["all", "final"];
+export declare const FOLDED_REPLIES: readonly ['all', 'final'];
 /** Which Assistant replies stay visible while a completed Turn folds its process. */
 export type FoldedReplies = typeof FOLDED_REPLIES[number];
 /** Keep every Assistant reply visible when no folded-reply preference is saved. */
 export declare const DEFAULT_FOLDED_REPLIES: FoldedReplies;
 /** Work-details presentation modes a user can choose. */
-export declare const TRANSCRIPT_VIEW_MODES: readonly ["compact", "standard", "detailed", "verbose"];
+export declare const TRANSCRIPT_VIEW_MODES: readonly ['compact', 'standard', 'detailed', 'verbose'];
 /** Work-details presentation mode. */
 export type TranscriptViewMode = typeof TRANSCRIPT_VIEW_MODES[number];
 /**
@@ -34,7 +34,7 @@ export declare const LEGACY_EXPANDED_TRANSCRIPT_VIEW_MODE = "expanded";
 /** Default work details for non-Desktop Web clients. */
 export declare const DEFAULT_TRANSCRIPT_VIEW_MODE: TranscriptViewMode;
 /** Performance and usage detail levels accepted by user settings. */
-export declare const PERFORMANCE_USAGE_MODES: readonly ["compact", "detailed"];
+export declare const PERFORMANCE_USAGE_MODES: readonly ['compact', 'detailed'];
 /** Performance and usage presentation. */
 export type PerformanceUsageMode = typeof PERFORMANCE_USAGE_MODES[number];
 /** Preserve detailed accounting for users without an explicit preference. */
@@ -60,22 +60,22 @@ export interface ChatSettings {
 export declare const ChatSettingsFields: {
     collapseTiming: z<"completion" | "next-input", "completion" | "next-input", "defined">;
     foldedReplies: z<"all" | "final", "all" | "final", "defined">;
-    linkOpening: z<"sidebar" | "new-tab", "sidebar" | "new-tab", "defined">;
+    linkOpening: z<"new-tab" | "sidebar", "new-tab" | "sidebar", "defined">;
     performanceUsage: z<"compact" | "detailed", "compact" | "detailed", "defined">;
-    transcriptView: z<"compact" | "standard" | "detailed" | "verbose" | "normal" | "expanded", "compact" | "standard" | "detailed" | "verbose" | "normal" | "expanded", "plain">;
+    transcriptView: z<"compact" | "detailed" | "expanded" | "normal" | "standard" | "verbose", "compact" | "detailed" | "expanded" | "normal" | "standard" | "verbose", "plain">;
 };
 /** Schema for shared configuration values. */
 export declare const ChatSettingsSchema: z<Schemastery.ObjectS<NoInfer<{
     collapseTiming: z<"completion" | "next-input", "completion" | "next-input", "defined">;
     foldedReplies: z<"all" | "final", "all" | "final", "defined">;
-    linkOpening: z<"sidebar" | "new-tab", "sidebar" | "new-tab", "defined">;
+    linkOpening: z<"new-tab" | "sidebar", "new-tab" | "sidebar", "defined">;
     performanceUsage: z<"compact" | "detailed", "compact" | "detailed", "defined">;
-    transcriptView: z<"compact" | "standard" | "detailed" | "verbose" | "normal" | "expanded", "compact" | "standard" | "detailed" | "verbose" | "normal" | "expanded", "plain">;
+    transcriptView: z<"compact" | "detailed" | "expanded" | "normal" | "standard" | "verbose", "compact" | "detailed" | "expanded" | "normal" | "standard" | "verbose", "plain">;
 }>>, Schemastery.ObjectT<NoInfer<{
     collapseTiming: z<"completion" | "next-input", "completion" | "next-input", "defined">;
     foldedReplies: z<"all" | "final", "all" | "final", "defined">;
-    linkOpening: z<"sidebar" | "new-tab", "sidebar" | "new-tab", "defined">;
+    linkOpening: z<"new-tab" | "sidebar", "new-tab" | "sidebar", "defined">;
     performanceUsage: z<"compact" | "detailed", "compact" | "detailed", "defined">;
-    transcriptView: z<"compact" | "standard" | "detailed" | "verbose" | "normal" | "expanded", "compact" | "standard" | "detailed" | "verbose" | "normal" | "expanded", "plain">;
+    transcriptView: z<"compact" | "detailed" | "expanded" | "normal" | "standard" | "verbose", "compact" | "detailed" | "expanded" | "normal" | "standard" | "verbose", "plain">;
 }>>, "plain">;
 //# sourceMappingURL=chat-settings.d.ts.map

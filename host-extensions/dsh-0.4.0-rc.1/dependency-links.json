@@ -1,0 +1,846 @@
+{
+  "schema": 2,
+  "lockSha256": "88b40220178458517c960c51cecaa731983d906430e1f2ea82c61036cf7425e0",
+  "dependencies": [
+    {
+      "owner": "",
+      "name": "@types/react",
+      "version": "19.3.2",
+      "packageJsonSha256": "9b2159625b0100990fd8a1acf0e157f6f4cdd8d484c16069a08b93383a95518e"
+    },
+    {
+      "owner": "",
+      "name": "@types/react-dom",
+      "version": "19.3.0",
+      "packageJsonSha256": "4a2052bb362c34f1d39cfe0818b6fe01a9f988b609e8b7e4832aff7dbf2f7180"
+    },
+    {
+      "owner": "",
+      "name": "lightningcss",
+      "version": "1.33.0",
+      "packageJsonSha256": "b26fa1b188f90ec672206326e9a1de793f0403a263be9c3797c2e2d56aa48b3c"
+    },
+    {
+      "owner": "",
+      "name": "tsdown",
+      "version": "0.22.2",
+      "packageJsonSha256": "6325a4c40333613429a8b8064d53781f7d473399bcafb64bff8c6e7ebead460a"
+    },
+    {
+      "owner": "",
+      "name": "tsx",
+      "version": "4.23.13",
+      "packageJsonSha256": "3ace2493a0acd26fc72a8433a38113ee04d5a1976910a3f40815f9e779d5c426"
+    },
+    {
+      "owner": "",
+      "name": "typescript",
+      "version": "6.0.3",
+      "packageJsonSha256": "9332e97c30d3e53ed54910b89207ed657fb444066484df6e5b6965bf130865e9"
+    },
+    {
+      "owner": "packages/client/ui-session",
+      "name": "@deepseek-ai/cordis",
+      "version": "4.3.0",
+      "packageJsonSha256": "0a6f9fdd797dc3501395cf477e50277451a5e00e7db5f93d4b7be322c5596c9c"
+    },
+    {
+      "owner": "packages/client/ui-session",
+      "name": "@deepseek-ai/dsh-api-remote-access",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "d1c0d196c4343ca73be2831c16269775c5889895f6ddf0e2deb7f417a752d25d"
+    },
+    {
+      "owner": "packages/client/ui-session",
+      "name": "@deepseek-ai/dsh-api-session-controller",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "69b4ba0f54c3d6689f353bc9c0333e19cc97fa305083012ac7ad5542b0435b6c"
+    },
+    {
+      "owner": "packages/client/ui-session",
+      "name": "@deepseek-ai/dsh-client-store",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "0b70c0a3af2232772e6610f4fd81c0dc7c2a2514d60228cefa27c85eb668b96e"
+    },
+    {
+      "owner": "packages/client/ui-session",
+      "name": "@deepseek-ai/dsh-client-test-runtime",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "3d7a6dfb4f6fd025af1503b8c9182e8096a64314baed05ca271e7b77199b9420"
+    },
+    {
+      "owner": "packages/client/ui-session",
+      "name": "@deepseek-ai/dsh-client-ui-renderer",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "906f0f57b51a0ddc020c82192dc7b0ea0da36fcd2d576306af83f87a450d1e32"
+    },
+    {
+      "owner": "packages/client/ui-session",
+      "name": "@deepseek-ai/dsh-client-ui-slots",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "dd956d2a728837a0bcfc53cdde70e9275e16d6ed14922df481a200e0a8845c72"
+    },
+    {
+      "owner": "packages/client/ui-session",
+      "name": "@deepseek-ai/dsh-session",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "dc5b725948087580f31965d56a25c000b4a045867c4c05f29097f7391b628500"
+    },
+    {
+      "owner": "packages/client/ui-session",
+      "name": "@deepseek-ai/dsh-util-values",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "8bc03a968eddf2b97e8f37f14e44b61d684b6849ac7e98fff92933382cfdb0ed"
+    },
+    {
+      "owner": "packages/client/ui-session",
+      "name": "react",
+      "version": "19.3.1",
+      "packageJsonSha256": "9cc9c3de5441a2eea7f41f52f3f2a15a4fc51f90c0b72741f0d7638643a85e67"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/cordis",
+      "version": "4.3.0",
+      "packageJsonSha256": "0a6f9fdd797dc3501395cf477e50277451a5e00e7db5f93d4b7be322c5596c9c"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-agent",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "f5bf918ab4347c2925496a1fc4125a1b9a2b8048dc6e5eed629ea729e570e49a"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-api-remotes",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "35d86e508bdeaf68149a4aa339cd449917242e159101948c3fe60ba24fc8d24e"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-api-session-controller",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "69b4ba0f54c3d6689f353bc9c0333e19cc97fa305083012ac7ad5542b0435b6c"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-api-workspace-controller",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "9cbcd98dea434f321de0fa60d09c5af2f0805d2cd783ab4520020c062bb611d0"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-attachment",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "66c6a3435bede175f01680891dbdb8768511b80dbbd495637417fe60edbe95b2"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-brand",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "3b8cbbddfd1664f9104b7b2473b513dbeb5074fe358a2036e539e2c9b03ad5a1"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-client-commands",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "3ae7554ef5ca58d55b56f5cd16cac2907d4786d13849276d27d2b84a86d9e57f"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-client-config",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "fcb9d4796d4f84ef5b7d5d47910e4edb43eff3d436be6506e4751ea5126fdcae"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-client-file-upload",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "9f0a1bc9285038e228c3b8695f78cb8aec239dcc5b1419add2b55bb8035f43d2"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-client-input-trigger",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "f54bda7180deb4b88bc5d8c8c07146b76c3c1b31a686ad027c2e58194ddc77bb"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-client-locale",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "5623a63ed50bd0ddcba06c407aed35d6eed25b24c63a7405558676bc75335aa5"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-client-product-analytics",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "aff5a3b14039ddba39781b25403c0cbfa6627c257f8934a75d4ac801e2412b79"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-client-shortcuts",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "3abbd5492034d4c92c1441fec936c141e3baed69775b49706b668b7e91795c0a"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-client-store",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "0b70c0a3af2232772e6610f4fd81c0dc7c2a2514d60228cefa27c85eb668b96e"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-client-test-runtime",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "3d7a6dfb4f6fd025af1503b8c9182e8096a64314baed05ca271e7b77199b9420"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-client-ui-context-menu",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "1f0eaf83142254301d865a590417184061fe1a9e3e5ecbf958d78a666ad9b997"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-client-ui-layout",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "f4ca79c1819af80d5491c493dfd61bed2c23bd7d78d08378ae03a22b4af4e4bb"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-client-ui-primitives",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "7ad6f1a80a8783b21fc63789a3d834fd7b602f9c9ff8525af076384de8ec26ed"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-client-ui-renderer",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "906f0f57b51a0ddc020c82192dc7b0ea0da36fcd2d576306af83f87a450d1e32"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-client-ui-responsive",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "66d046606f3de98405efb51c715f2432758cb783532336c1353322a93939bbad"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-client-ui-session",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "be536029d83ce40f84914b65a938c9462152fadcf0e835b5e866963d0652259f"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-client-ui-session-status",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "94580a48f3feca40120481a6e6a95e87f6a23e2684f737716d50f6c765db40bb"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-client-ui-settings",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "a604b1fe57bd2d51ab3e6caa6081ee79ef39713dbb70c5673d8d5d7491e6ec26"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-client-ui-slots",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "dd956d2a728837a0bcfc53cdde70e9275e16d6ed14922df481a200e0a8845c72"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-client-ui-workspace",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "c5a4322d86d24a4638d57dd3ad90290b387ea6e3c32fbf599e5007e79d6d76e3"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-commands",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "44e5ec5d7aa81862ab64248273db9d5941fb09d0a404da12f3a75da08feb4bfa"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-file-reference",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "e7b5b0327235602cb77ca4dd8bbefe67a78fdf3fe9c1884f202071a3e7244c43"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-goal",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "6be58b826849202977ecf0baa7e751e14b394cc3ae85002595e1fcbef03fd54d"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-llm",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "8eea8de0f8747ae26890421f3d243ce8f6621d19a60774ec65777332e00613db"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-llm-retry",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "9729cd8e9280071e866d3924529e65486007e2b076f3fc004099d56d439680d5"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-message-quotes",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "a035e71e645297ee81bd56568636a72f9abe109319c2d79afab95f415e261bda"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-plan-mode",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "cb7ce0285eab0b71ae0ebe214a97322c7b55663e337419d898a32ee3efafa37f"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-session",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "dc5b725948087580f31965d56a25c000b4a045867c4c05f29097f7391b628500"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-session-data-persisted",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "0e8054c33666add57e5c690b2ad79202965add505772695acd14ed8ba44d4d38"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-session-projection",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "ec64337326ef525fba94d881eaf8f8d597b099aaba9b4730225a9ff84f14029f"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-session-store",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "30ae5fab96ff1d133f8b9e9e9e54f3e46a449e2d2a4943a26510a86be8a9d498"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-settings",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "dc65e19480eb5c9dd19b7086968297dbaf89adc061c2cb73bf569d75982e1413"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-token-meter",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "d2d1020a7f1ef3fef2969a0ac88c09e02a9ff66cbcee3fe30d031e589b60b140"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-tool-todo",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "cb1012ff988cb5ba394f8fa76c6bf0448bbc52df8f2bd10820147c134db59790"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-util-crypto",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "142e73c96b931c9e2d574089b595748dbe090e72fe6a851e5cd640b58b17f012"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-util-values",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "8bc03a968eddf2b97e8f37f14e44b61d684b6849ac7e98fff92933382cfdb0ed"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-util-workspace-path",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "304c0267ef2749c4cdd323bd860c4eb6ebf5ad0c7fa3d0635fb20b01d880ea56"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/dsh-workspace",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "e24da14e8ef4e9ab1077a39a6ede8cfb86928686b1e4d442d18b0035ce3ce0e2"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@deepseek-ai/schemastery",
+      "version": "3.21.0",
+      "packageJsonSha256": "de962a83f12d2788db060ed4070e85d5542fc6eaa3434a54fdd5d4575b4297d4"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@lexical/headless",
+      "version": "0.49.0",
+      "packageJsonSha256": "b9570c1c203773d8fe4733c9c5b207d67e7d8f29cbe6611c4ae9a98747744ed0"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@lexical/history",
+      "version": "0.49.0",
+      "packageJsonSha256": "e20527997144b7be8e6b8cf413ebec73cd5614c9327c24505ce9930470f38636"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@lexical/plain-text",
+      "version": "0.49.0",
+      "packageJsonSha256": "934e2929feaf79d7023e4dcb805442dcbbce648acac6b8b881d7259f2b289ed1"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@lexical/text",
+      "version": "0.49.0",
+      "packageJsonSha256": "1f97691681f03fc6eccb40badf57f61ad4b0da62177ee944987d71738f3b516e"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "@lexical/utils",
+      "version": "0.49.0",
+      "packageJsonSha256": "15c08257f9ef388b35d7d81f42099f30d200788cd05b7b6af2c81659d7f1e434"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "clsx",
+      "version": "2.1.1",
+      "packageJsonSha256": "a5e616b9883177fb47c1fca22b6a4ab42be1c3ed6ffae8595a5c7d88630eeec2"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "lexical",
+      "version": "0.49.0",
+      "packageJsonSha256": "e8f3553206726b043821886d32ae92238264bbc00219d5aecd4333364a824bc0"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "react",
+      "version": "19.3.1",
+      "packageJsonSha256": "9cc9c3de5441a2eea7f41f52f3f2a15a4fc51f90c0b72741f0d7638643a85e67"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "react-dom",
+      "version": "19.3.1",
+      "packageJsonSha256": "89d54f11575c9b0f7819962d9d72a31970dfb4d103f07e8b1d1b37e6d1fc3258"
+    },
+    {
+      "owner": "packages/client/ui-conversation",
+      "name": "zod",
+      "version": "4.6.6",
+      "packageJsonSha256": "cff7e142055a9dd9bc2947a71ca3fb5e3aacdfda966d7728993ff3656245b94a"
+    },
+    {
+      "owner": "packages/client/ui-subagent",
+      "name": "@deepseek-ai/cordis",
+      "version": "4.3.0",
+      "packageJsonSha256": "0a6f9fdd797dc3501395cf477e50277451a5e00e7db5f93d4b7be322c5596c9c"
+    },
+    {
+      "owner": "packages/client/ui-subagent",
+      "name": "@deepseek-ai/dsh-api-session-controller",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "69b4ba0f54c3d6689f353bc9c0333e19cc97fa305083012ac7ad5542b0435b6c"
+    },
+    {
+      "owner": "packages/client/ui-subagent",
+      "name": "@deepseek-ai/dsh-client-connection",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "a621528f33fa6621cc78bc592621f189ba63129753c20918a5d1444b2f4e8b15"
+    },
+    {
+      "owner": "packages/client/ui-subagent",
+      "name": "@deepseek-ai/dsh-client-locale",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "5623a63ed50bd0ddcba06c407aed35d6eed25b24c63a7405558676bc75335aa5"
+    },
+    {
+      "owner": "packages/client/ui-subagent",
+      "name": "@deepseek-ai/dsh-client-resources",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "7ec1606dffa508af24b0cb01502482affbb6f95d68ba7835338b096265842dc5"
+    },
+    {
+      "owner": "packages/client/ui-subagent",
+      "name": "@deepseek-ai/dsh-client-store",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "0b70c0a3af2232772e6610f4fd81c0dc7c2a2514d60228cefa27c85eb668b96e"
+    },
+    {
+      "owner": "packages/client/ui-subagent",
+      "name": "@deepseek-ai/dsh-client-test-runtime",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "3d7a6dfb4f6fd025af1503b8c9182e8096a64314baed05ca271e7b77199b9420"
+    },
+    {
+      "owner": "packages/client/ui-subagent",
+      "name": "@deepseek-ai/dsh-client-ui-chat",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "602d15964d731556f3a8719e64df1c01d27045528ce763008d3da7a8fdbd29f8"
+    },
+    {
+      "owner": "packages/client/ui-subagent",
+      "name": "@deepseek-ai/dsh-client-ui-conversation",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "1291fa4b555237bcd1edef260ee3d4b228be56ee4994be637965651ff1ed3824"
+    },
+    {
+      "owner": "packages/client/ui-subagent",
+      "name": "@deepseek-ai/dsh-client-ui-input-trigger",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "2a7694f2f1256305c14a02da34a6008268ce94862909af9aa4e4bbfa4c82f3da"
+    },
+    {
+      "owner": "packages/client/ui-subagent",
+      "name": "@deepseek-ai/dsh-client-ui-primitives",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "7ad6f1a80a8783b21fc63789a3d834fd7b602f9c9ff8525af076384de8ec26ed"
+    },
+    {
+      "owner": "packages/client/ui-subagent",
+      "name": "@deepseek-ai/dsh-client-ui-renderer",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "906f0f57b51a0ddc020c82192dc7b0ea0da36fcd2d576306af83f87a450d1e32"
+    },
+    {
+      "owner": "packages/client/ui-subagent",
+      "name": "@deepseek-ai/dsh-client-ui-session",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "be536029d83ce40f84914b65a938c9462152fadcf0e835b5e866963d0652259f"
+    },
+    {
+      "owner": "packages/client/ui-subagent",
+      "name": "@deepseek-ai/dsh-client-ui-session-panel",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "4ee3a0b2126994b36f11a58c158c09e85e7425c736e7aa7fb518d358138cf78c"
+    },
+    {
+      "owner": "packages/client/ui-subagent",
+      "name": "@deepseek-ai/dsh-client-ui-session-status",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "94580a48f3feca40120481a6e6a95e87f6a23e2684f737716d50f6c765db40bb"
+    },
+    {
+      "owner": "packages/client/ui-subagent",
+      "name": "@deepseek-ai/dsh-client-ui-sidebar-right",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "a653794acb49aa6bda07e900724249ea2cf54cfc8e7be5f743733148c047baf1"
+    },
+    {
+      "owner": "packages/client/ui-subagent",
+      "name": "@deepseek-ai/dsh-client-ui-slots",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "dd956d2a728837a0bcfc53cdde70e9275e16d6ed14922df481a200e0a8845c72"
+    },
+    {
+      "owner": "packages/client/ui-subagent",
+      "name": "@deepseek-ai/dsh-client-ui-workspace",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "c5a4322d86d24a4638d57dd3ad90290b387ea6e3c32fbf599e5007e79d6d76e3"
+    },
+    {
+      "owner": "packages/client/ui-subagent",
+      "name": "@deepseek-ai/dsh-session",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "dc5b725948087580f31965d56a25c000b4a045867c4c05f29097f7391b628500"
+    },
+    {
+      "owner": "packages/client/ui-subagent",
+      "name": "@deepseek-ai/dsh-subagent",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "d087d8e9d2db1c29d4d9d43a3704ca439642f8110457be7ecbd4a35cbf6883a2"
+    },
+    {
+      "owner": "packages/client/ui-subagent",
+      "name": "@deepseek-ai/dsh-token-meter",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "d2d1020a7f1ef3fef2969a0ac88c09e02a9ff66cbcee3fe30d031e589b60b140"
+    },
+    {
+      "owner": "packages/client/ui-subagent",
+      "name": "react",
+      "version": "19.3.1",
+      "packageJsonSha256": "9cc9c3de5441a2eea7f41f52f3f2a15a4fc51f90c0b72741f0d7638643a85e67"
+    },
+    {
+      "owner": "packages/client/ui-subagent",
+      "name": "react-dom",
+      "version": "19.3.1",
+      "packageJsonSha256": "89d54f11575c9b0f7819962d9d72a31970dfb4d103f07e8b1d1b37e6d1fc3258"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/cordis",
+      "version": "4.3.0",
+      "packageJsonSha256": "0a6f9fdd797dc3501395cf477e50277451a5e00e7db5f93d4b7be322c5596c9c"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-agent",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "f5bf918ab4347c2925496a1fc4125a1b9a2b8048dc6e5eed629ea729e570e49a"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-api-remotes",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "35d86e508bdeaf68149a4aa339cd449917242e159101948c3fe60ba24fc8d24e"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-api-session-controller",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "69b4ba0f54c3d6689f353bc9c0333e19cc97fa305083012ac7ad5542b0435b6c"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-api-workspace-controller",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "9cbcd98dea434f321de0fa60d09c5af2f0805d2cd783ab4520020c062bb611d0"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-api-workspace-files",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "476272c4bd0934bf51440c9d3aad7711c1851392b48c29146394850f359e286a"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-attachment",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "66c6a3435bede175f01680891dbdb8768511b80dbbd495637417fe60edbe95b2"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-brand",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "3b8cbbddfd1664f9104b7b2473b513dbeb5074fe358a2036e539e2c9b03ad5a1"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-client-connection",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "a621528f33fa6621cc78bc592621f189ba63129753c20918a5d1444b2f4e8b15"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-client-input-trigger",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "f54bda7180deb4b88bc5d8c8c07146b76c3c1b31a686ad027c2e58194ddc77bb"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-client-locale",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "5623a63ed50bd0ddcba06c407aed35d6eed25b24c63a7405558676bc75335aa5"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-client-product-analytics",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "aff5a3b14039ddba39781b25403c0cbfa6627c257f8934a75d4ac801e2412b79"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-client-store",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "0b70c0a3af2232772e6610f4fd81c0dc7c2a2514d60228cefa27c85eb668b96e"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-client-ui-approval",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "fa96905ae545803bc57721d43a6bb53650334b7e3926c65dd498e4b3b34b5893"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-client-ui-context-menu",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "1f0eaf83142254301d865a590417184061fe1a9e3e5ecbf958d78a666ad9b997"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-client-ui-conversation",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "1291fa4b555237bcd1edef260ee3d4b228be56ee4994be637965651ff1ed3824"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-client-ui-file-drag",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "88ff80e2fb4488d203236673453008f46679fddce260d72e8900f718294202a7"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-client-ui-layout",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "f4ca79c1819af80d5491c493dfd61bed2c23bd7d78d08378ae03a22b4af4e4bb"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-client-ui-primitives",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "7ad6f1a80a8783b21fc63789a3d834fd7b602f9c9ff8525af076384de8ec26ed"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-client-ui-renderer",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "906f0f57b51a0ddc020c82192dc7b0ea0da36fcd2d576306af83f87a450d1e32"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-client-ui-session",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "be536029d83ce40f84914b65a938c9462152fadcf0e835b5e866963d0652259f"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-client-ui-session-status",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "94580a48f3feca40120481a6e6a95e87f6a23e2684f737716d50f6c765db40bb"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-client-ui-settings",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "a604b1fe57bd2d51ab3e6caa6081ee79ef39713dbb70c5673d8d5d7491e6ec26"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-client-ui-sidebar-browser",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "a8ff5b5a3462014719f0fd0785c9f90b45ca03c0eccc40bb67250c6cf8788ba3"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-client-ui-sidebar-documentpreview",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "184e1a12cc50c3a99b5c818312c60bc512a78f845964cfbe6b18af2f7df70bf8"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-client-ui-sidebar-right",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "a653794acb49aa6bda07e900724249ea2cf54cfc8e7be5f743733148c047baf1"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-client-ui-slots",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "dd956d2a728837a0bcfc53cdde70e9275e16d6ed14922df481a200e0a8845c72"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-client-ui-workspace",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "c5a4322d86d24a4638d57dd3ad90290b387ea6e3c32fbf599e5007e79d6d76e3"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-commands",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "44e5ec5d7aa81862ab64248273db9d5941fb09d0a404da12f3a75da08feb4bfa"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-compaction",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "96c6d434ff276976b235826c2c3daee9c3f0278b5a0a5e96b0731e58784a90a1"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-llm",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "8eea8de0f8747ae26890421f3d243ce8f6621d19a60774ec65777332e00613db"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-llm-retry",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "9729cd8e9280071e866d3924529e65486007e2b076f3fc004099d56d439680d5"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-session",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "dc5b725948087580f31965d56a25c000b4a045867c4c05f29097f7391b628500"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-session-stats",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "a9e382275c7f145ccfa2efdded457e6deebcbf62c40ab02fc5301f3e8902999c"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-session-turn-outline",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "5fdcfaf51ac99a5c7a80a5115984babedd18fdb6c83b195a4e6a161d99b0ebc4"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-settings",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "dc65e19480eb5c9dd19b7086968297dbaf89adc061c2cb73bf569d75982e1413"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-subagent",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "d087d8e9d2db1c29d4d9d43a3704ca439642f8110457be7ecbd4a35cbf6883a2"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-token-meter",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "d2d1020a7f1ef3fef2969a0ac88c09e02a9ff66cbcee3fe30d031e589b60b140"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-tool-registry-ptc",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "f189aabd8ed2fac07de58d1d8da39dbd15038076291dff5e703672503a4b4b61"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-util-values",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "8bc03a968eddf2b97e8f37f14e44b61d684b6849ac7e98fff92933382cfdb0ed"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-util-workspace-path",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "304c0267ef2749c4cdd323bd860c4eb6ebf5ad0c7fa3d0635fb20b01d880ea56"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/dsh-working-directory",
+      "version": "0.4.0-rc.1",
+      "packageJsonSha256": "fedef3da6b914735c5e144e007f00e5b05b3cf47949638b8bff1bc9b495b5c54"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@deepseek-ai/schemastery",
+      "version": "3.21.0",
+      "packageJsonSha256": "de962a83f12d2788db060ed4070e85d5542fc6eaa3434a54fdd5d4575b4297d4"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "@tanstack/react-virtual",
+      "version": "3.14.10",
+      "packageJsonSha256": "31cb20984bfe37520cf8926d16136cb3d6bd5e4d959ccb69999c840523039d25"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "react",
+      "version": "19.3.1",
+      "packageJsonSha256": "9cc9c3de5441a2eea7f41f52f3f2a15a4fc51f90c0b72741f0d7638643a85e67"
+    },
+    {
+      "owner": "packages/client/ui-chat",
+      "name": "react-dom",
+      "version": "19.3.1",
+      "packageJsonSha256": "89d54f11575c9b0f7819962d9d72a31970dfb4d103f07e8b1d1b37e6d1fc3258"
+    }
+  ]
+}

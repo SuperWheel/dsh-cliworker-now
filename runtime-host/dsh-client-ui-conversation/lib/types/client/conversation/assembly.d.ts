@@ -1,6 +1,6 @@
 /** Per-Session target-neutral Conversation assembly. */
 import { Service, type Context } from '@deepseek-ai/cordis';
-import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment';
+import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment/types';
 import type { ISessions, SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client';
 import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session/types';
 import { type ObservableSnapshot } from '@deepseek-ai/dsh-client-store';

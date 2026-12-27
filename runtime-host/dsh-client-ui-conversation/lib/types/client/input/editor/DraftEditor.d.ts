@@ -14,6 +14,7 @@ export interface DraftEditorProps {
     readonly placeholderText: string;
     /** Session eligible for plugin guidance while the empty editor accepts input. */
     readonly placeholderSessionId: SessionId | undefined;
+    readonly renderSlot: PropsRenderSlots<'conversation.input.reference.icon'>['renderSlot'];
     readonly renderSlotChain: PropsRenderSlots<'conversation.input.placeholder'>['renderSlotChain'];
     readonly ariaLabel: string;
     readonly workspaceTrigger: boolean;
@@ -27,5 +28,5 @@ export interface DraftEditorProps {
  * @param props - borrowed editor, presentation values and placeholder slot renderer.
  * @returns the existing text-area DOM without an additional wrapper.
  */
-export declare function DraftEditor({ classNames: css, editor, scrollRef, editable, editorDisabled, phase, placeholderText, ariaLabel, workspaceTrigger, workspacePickerOpen, onWorkspaceKeyDown, hint, showPlaceholder, placeholderSessionId, renderSlotChain, }: DraftEditorProps): ReactNode;
+export declare function DraftEditor({ classNames: css, editor, scrollRef, editable, editorDisabled, phase, placeholderText, ariaLabel, workspaceTrigger, workspacePickerOpen, onWorkspaceKeyDown, hint, showPlaceholder, placeholderSessionId, renderSlot, renderSlotChain, }: DraftEditorProps): ReactNode;
 //# sourceMappingURL=DraftEditor.d.ts.map

@@ -5,6 +5,6 @@ type CommandNodeViewProps = ChatNodeViewProps<'command'> & PropsRenderSlots<'con
 /** Ordinary command lifecycle renderer with command-name keyed specialization. */
 export declare const CommandNodeView: import("react").MemoExoticComponent<({ node, renderSlot, t }: CommandNodeViewProps) => import("react").JSX.Element>;
 /** One integrated `/compact` command and compaction transaction renderer. */
-export declare const ManualCompactionNodeView: import("react").MemoExoticComponent<({ node, openCompaction, useCompactionPreview, t, }: ChatNodeViewProps<"manual-compaction"> & InjectFace<CompactionRowInjected>) => import("react").JSX.Element>;
+export declare const ManualCompactionNodeView: import("react").MemoExoticComponent<({ node, openCompaction, useCompactionPreview, t, }: ChatNodeViewProps<'manual-compaction'> & InjectFace<CompactionRowInjected>) => import("react").JSX.Element>;
 export {};
 //# sourceMappingURL=CommandNodeView.d.ts.map

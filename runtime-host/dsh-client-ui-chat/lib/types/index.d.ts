@@ -17,17 +17,17 @@ export interface Config {
 }
 /** Live preferences projected to the browser. */
 export declare const Config: z<Schemastery.ObjectS<NoInfer<{
-    transcriptView: z<"compact" | "standard" | "detailed" | "verbose" | "normal" | "expanded", "compact" | "standard" | "detailed" | "verbose" | "normal" | "expanded", "volatile">;
+    transcriptView: z<"compact" | "detailed" | "expanded" | "normal" | "standard" | "verbose", "compact" | "detailed" | "expanded" | "normal" | "standard" | "verbose", "volatile">;
     collapseTiming: z<"completion" | "next-input", "completion" | "next-input", "volatile-defined">;
     foldedReplies: z<"all" | "final", "all" | "final", "volatile-defined">;
     performanceUsage: z<"compact" | "detailed", "compact" | "detailed", "volatile-defined">;
-    linkOpening: z<"sidebar" | "new-tab", "sidebar" | "new-tab", "volatile-defined">;
+    linkOpening: z<"new-tab" | "sidebar", "new-tab" | "sidebar", "volatile-defined">;
 }>>, Schemastery.ObjectT<NoInfer<{
-    transcriptView: z<"compact" | "standard" | "detailed" | "verbose" | "normal" | "expanded", "compact" | "standard" | "detailed" | "verbose" | "normal" | "expanded", "volatile">;
+    transcriptView: z<"compact" | "detailed" | "expanded" | "normal" | "standard" | "verbose", "compact" | "detailed" | "expanded" | "normal" | "standard" | "verbose", "volatile">;
     collapseTiming: z<"completion" | "next-input", "completion" | "next-input", "volatile-defined">;
     foldedReplies: z<"all" | "final", "all" | "final", "volatile-defined">;
     performanceUsage: z<"compact" | "detailed", "compact" | "detailed", "volatile-defined">;
-    linkOpening: z<"sidebar" | "new-tab", "sidebar" | "new-tab", "volatile-defined">;
+    linkOpening: z<"new-tab" | "sidebar", "new-tab" | "sidebar", "volatile-defined">;
 }>>, "plain">;
 /** Host preferences are consumed through the configuration form projection.
  * @param ctx Plugin context used for optional settings presentation.

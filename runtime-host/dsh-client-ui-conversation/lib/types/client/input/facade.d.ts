@@ -1,14 +1,10 @@
 /**
- * SessionInput shell: owns the per-session Lexical editor (text + chip
- * truth) and the pure SubmitMachine (phase/claim/attempt), and choreographs
- * everything between them — projections and InputState publication, the
- * scoped-event application verbs, the submit transaction plumbing
- * (adjudicate via the session's InputTriggerController; claim.submit; default
- * sink), the notice channel, and the draft persistence mirror.
- * Package-private; the hub alone constructs it and wires the scoped event
- * listeners onto it.
+ * Coordinates the Session's Lexical editor, submit state and draft persistence. The input hub owns
+ * construction and scoped event wiring.
+ * @see [Shell and standard props](../../../README.md#shell-and-standard-props)
  */
 import type { Context } from '@deepseek-ai/cordis';
+import type { CommandPopup } from '@deepseek-ai/dsh-client-commands/client';
 import type { InboxState } from '@deepseek-ai/dsh-agent/types';
 import type { SessionEventSource, SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client';
 import { type ObservableSnapshot, type SnapshotStore } from '@deepseek-ai/dsh-client-store';
@@ -18,10 +14,6 @@ import type { CommandClaim, ConsumeTokenRequest, DraftAttachmentId, DraftInitial
 import type { ArbitrateKey, ArbitrateOutcome, ComposerKeyboard, DraftInput, DraftSnapshot, ReferenceInsert, TokenSpan } from '../contract/draft-editor.ts';
 import type { InputSubmitMode, MessageSubmission, MessageSubmissionState } from '../contract/composer-submission.ts';
 import type { ComposerBlock } from '../contract/composer-blocks.ts';
-/** Popup face the shell needs (dismissal only; typed structurally to avoid a value import). */
-export interface PopupDismissFace {
-    dismiss(): void;
-}
 /**
  * Construction dependencies of one input model. Trigger and popup callbacks
  * resolve the currently available Session-scoped services on demand. InputHub
@@ -37,7 +29,7 @@ export interface SessionInputDeps {
     /** Enter adjudication face resolver; absent/undefined answer = every '/' line falls to the default sink. */
     inputTriggers?: (() => InputTriggerController | undefined) | undefined;
     /** PopupSelect shell face resolver (dismissal on submit lock / escape). */
-    popup?: (() => PopupDismissFace | undefined) | undefined;
+    popup?: (() => CommandPopup | undefined) | undefined;
     /** Agent Inbox projection; its next-turn list is overlaid onto InputState.queue. */
     inbox?: ObservableSnapshot<InboxState | undefined> | undefined;
     /** Loaded Session event window whose human prompts the arrow keys recall; absent = no recall. */

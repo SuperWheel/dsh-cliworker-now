@@ -1,0 +1,10 @@
+packages:
+  - .
+minimumReleaseAgeExclude:
+  - "@deepseek-ai/dsh-client-ui-session@0.4.0-rc.1"
+  - "@deepseek-ai/dsh-client-ui-conversation@0.4.0-rc.1"
+  - "@deepseek-ai/dsh-client-ui-subagent@0.4.0-rc.1"
+  - "@deepseek-ai/dsh-client-ui-chat@0.4.0-rc.1"
+  - '@deepseek-ai/cordis@4.3.0'
+  - '@deepseek-ai/cosmokit@1.11.0'
+  - '@deepseek-ai/schemastery@3.21.0'
