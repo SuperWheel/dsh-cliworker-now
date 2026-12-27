@@ -3,6 +3,7 @@ pm:
   version: 0.9.9
   creator: leeyl
   creator_name: Leeyl
-  previous_names: [vnext-codex-catalog-transient-leeyl]
+  previous_names: [ vnext-codex-catalog-transient-leeyl ]
+  archived: 2026-12-27
 schema: pmspec
 created: 2026-12-26
