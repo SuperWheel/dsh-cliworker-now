@@ -105,7 +105,7 @@ dsh-cliworker-now is a **multi-CLI agent plugin for DeepSeek Harness**, shown in
 | Accounts                      | Step-by-step login, logout, switching and multiple accounts; Pi, OMP, OpenCode, Hermes and ZCode accept your own API providers; the native account terminal is still available               |
 | Update CLIs                   | Check, update all, update one or install; updates stay on the existing installation and never add a second copy; official and plugin download channels with resume and cleanup               |
 | Sibling dispatch              | An agent can dispatch sibling Workers; DSH's own child agents also appear in the CLI Worker window; Worker names match DSH child agent names (codex-1, agy-1, …) and can be renamed in place |
-| Parallel writes (optional)    | Conflicting writes run in private copies. The main agent merges changes, skipping the MiMo runtime lock (no Git or commits). “No copy size limit” is off by default (unreleased)             |
+| Parallel writes (optional)    | Conflicting writes run in private copies. The main agent merges changes, skipping the MiMo runtime lock (no Git or commits). “No copy size limit” is off by default                          |
 | Time limits and language      | Total limit 30 minutes by default plus an optional idle limit; UI follows DSH, Chinese or English                                                                                            |
 
 Per-CLI support for plan, fork and more details are in [feature details and verification boundaries](doc/feature-details.en.md).
@@ -124,7 +124,7 @@ Open Harness again when it finishes.
 
 - Enable the `dsh` command from the Desktop menu "Manage dsh command…". For the web profile, replace `desktop` with `web`. You can also enter `dsh-cliworker-now@latest` under "Add plugin" on the plugins page.
 - Starting Harness does not update the plugin; run the command again to update. pnpm 11 waits 24 hours after a release by default; check the version with `dsh plugin --profile desktop ls dsh-cliworker-now --depth=0`.
-- Fallback package: `dsh plugin --profile desktop add https://github.com/SuperWheel/dsh-cliworker-now/releases/download/v0.9.8/dsh-cliworker-now-0.9.8.tgz`; every release includes `SHA256SUMS.txt`.
+- Fallback package: `dsh plugin --profile desktop add https://github.com/SuperWheel/dsh-cliworker-now/releases/download/v0.9.9/dsh-cliworker-now-0.9.9.tgz`; every release includes `SHA256SUMS.txt`.
 - The package ships the UI extension that native child sessions need, so no host build is required; uninstalling restores the official UI. See [runtime-host](runtime-host/README.md).
 - Uninstall: `dsh plugin --profile desktop remove dsh-cliworker-now` (local accounts, history and preferences are kept).
 

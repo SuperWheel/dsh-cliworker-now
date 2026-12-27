@@ -105,7 +105,7 @@ dsh-cliworker-now 是 DeepSeek Harness 的**多 CLI 智能体插件**，安装�
 | 账号管理                  | 分步登录、退出、切换与多账号；Pi、OMP、OpenCode、Hermes、ZCode 可添加自己的 API 服务商；仍可打开原生账号终端                       |
 | 更新 CLI                  | 检查、全部更新、逐个更新或首次安装；只在原安装上更新，不另装一份；支持官方与插件双通道下载、续传与结束后清理                       |
 | 同级派遣                  | 智能体可再派出同级 Worker；DSH 原生子 Agent 也汇入 CLI Worker 窗口；Worker 名与 DSH 子 Agent 名一致（codex-1、agy-1…），可原地改名 |
-| 同目录并行写（可选）      | 冲突的写任务在私有副本中运行，主 Agent 合并时跳过 MiMo 运行锁（无需 Git、不提交）。「不限制副本大小」默认关闭（未发布）            |
+| 同目录并行写（可选）      | 冲突的写任务在私有副本中运行，主 Agent 合并时跳过 MiMo 运行锁（无需 Git、不提交）。「不限制副本大小」默认关闭                      |
 | 任务时限与语言            | 总时限默认 30 分钟、可设空闲时限；界面可选跟随 DSH、中文或 English                                                                 |
 
 各 CLI 的规划、分支等支持范围及更多细节，见 [功能细节与验证边界](doc/feature-details.md)。
@@ -124,7 +124,7 @@ dsh plugin --profile desktop add dsh-cliworker-now@latest
 
 - `dsh` 命令可在 Desktop 菜单「管理 dsh 命令…」中启用；Web profile 把 `desktop` 换成 `web`。也可以在插件页「添加插件」中输入 `dsh-cliworker-now@latest`。
 - 启动 Harness 不会自动更新插件，更新时重新执行上面的命令。pnpm 11 默认等待新版本发布满 24 小时，可用 `dsh plugin --profile desktop ls dsh-cliworker-now --depth=0` 核对版本。
-- 备用安装包：`dsh plugin --profile desktop add https://github.com/SuperWheel/dsh-cliworker-now/releases/download/v0.9.8/dsh-cliworker-now-0.9.8.tgz`，每个 Release 附 `SHA256SUMS.txt`。
+- 备用安装包：`dsh plugin --profile desktop add https://github.com/SuperWheel/dsh-cliworker-now/releases/download/v0.9.9/dsh-cliworker-now-0.9.9.tgz`，每个 Release 附 `SHA256SUMS.txt`。
 - 安装包自带原生子对话所需的界面扩展，无需手工构建宿主；卸载插件即恢复官方界面，详见 [runtime-host](runtime-host/README.md)。
 - 卸载：`dsh plugin --profile desktop remove dsh-cliworker-now`（保留本机账号、历史会话和偏好）。
 
