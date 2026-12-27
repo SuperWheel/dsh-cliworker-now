@@ -1238,15 +1238,25 @@ export class HarnessConversationBridge implements HarnessConversationApi {
         await this.drainChildren(parent, [SessionId(record.sessionId)])
         await this.deps.unbind(record)
         this.records.delete(record.sessionId)
-        await this.archiveChild(record.sessionId)
+        this.archiveChild(record.sessionId)
       },
     }
   }
 
-  private async archiveChild(id: string) {
+  /**
+   * Archive a rolled-back child without joining the caller. A host archive holds
+   * the workspace write queue while it waits for session-stop, which can be
+   * waiting for this very rollback; queueing here and awaiting would deadlock.
+   */
+  private archiveChild(id: string): void {
     const workspaces = this.ctx.get('workspaceRegistry')
-    if (workspaces?.archiveSession) await workspaces.archiveSession(SessionId(id))
-    else this.ctx.logger?.warn(`子会话 ${id} 已解除绑定并释放；宿主未提供归档接口，持久化历史日志保留待清理`)
+    if (!workspaces?.archiveSession) {
+      this.ctx.logger?.warn(`子会话 ${id} 已解除绑定并释放；宿主未提供归档接口，持久化历史日志保留待清理`)
+      return
+    }
+    void (async () => workspaces.archiveSession(SessionId(id)))().catch((error) =>
+      this.ctx.logger?.warn(`子会话 ${id} 已解除绑定并释放，归档失败，历史日志保留待清理：${String(error)}`),
+    )
   }
 
   async ensure(
@@ -1670,7 +1680,7 @@ export class HarnessConversationBridge implements HarnessConversationApi {
           materialized = stored?.header.id === record.sessionId && stored.header.origin === 'subagent' &&
             stored.header.parentSession === parent.id && stored.header.isSeeded === true
         }
-        if (materialized) await this.archiveChild(record.sessionId)
+        if (materialized) this.archiveChild(record.sessionId)
       } catch (cleanup) {
         throw new AggregateError([error, cleanup], 'CLI 原生子会话创建失败且清理未确认')
       }

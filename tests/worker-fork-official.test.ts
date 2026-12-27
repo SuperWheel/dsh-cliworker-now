@@ -532,6 +532,33 @@ it.each([false, true])('模拟持久化：archives only the materialized child o
   expect(f.archiveSession.mock.calls).toEqual([[id]])
 })
 
+it('模拟宿主写队列：a blocked workspace archive holds neither failed creation nor fork rollback', async () => {
+  // The host owns the queue until session-stop settles, and that can wait for these very calls.
+  let release!: () => void
+  const queue = new Promise<void>(resolve => { release = resolve })
+  const failed = await fixture()
+  failed.archiveSession.mockImplementation(() => queue)
+  failed.deps.bind = async () => { throw new Error('模拟写入失败') }
+  await expect(failed.bridge.ensure(failed.parent.agent, failed.worker)).rejects.toThrow('模拟写入失败')
+  expect(failed.archiveSession).toHaveBeenCalledOnce()
+
+  const f = await forkFixture()
+  f.archiveSession.mockImplementation(() => queue)
+  const branch = await f.create()
+  await branch.rollback()
+  expect(f.archiveSession.mock.calls).toEqual([[branch.binding.sessionId]])
+  release()
+})
+
+it('模拟归档失败：keeps the original creation error', async () => {
+  const f = await fixture()
+  f.archiveSession.mockRejectedValue(new Error('模拟归档失败'))
+  f.deps.bind = async () => { throw new Error('模拟写入失败') }
+  const error = await f.bridge.ensure(f.parent.agent, f.worker).catch((reason: unknown) => reason)
+  expect(error).toMatchObject({ message: expect.stringContaining('模拟写入失败') })
+  expect(error).not.toBeInstanceOf(AggregateError)
+})
+
 it.each([false, true])('模拟持久化：keeps accepted binding on lost receipt, replacement=%s', async replacement => {
   const f = await fixture({ replacement, loseReceipt: true })
   await expect(f.bridge.ensure(f.parent.agent, f.worker)).rejects.toThrow('回执未确认')
