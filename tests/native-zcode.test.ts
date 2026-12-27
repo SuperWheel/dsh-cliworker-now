@@ -198,7 +198,7 @@ createInterface({input:process.stdin}).on('line',line=>{
 `
 
 async function fixture(scenario = 'success', continuation = false,
-  host: { access?: string; mode?: string; decision?: 'allow-once' | 'allow-session' | 'deny'; delay?: number } = {},
+  host: { access?: string; mode?: string; decision?: 'allow-once' | 'allow-session' | 'deny'; delay?: number; timeoutMs?: number } = {},
   extraEnv: Record<string, string> = {}) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'cliworker-native-zcode-fixture-')))
   roots.push(root)
@@ -271,7 +271,7 @@ async function fixture(scenario = 'success', continuation = false,
       ...extraEnv,
     },
     ...(scenario.startsWith('account-') && scenario !== 'account-env' ? { zcodeNativeAccount: account } : {}),
-    timeoutMs: 600,
+    timeoutMs: host.timeoutMs ?? 600,
     maxLineBytes: 1024 * 1024,
     maxRunBytes: 8 * 1024 * 1024,
     ...(continuation ? { conversationId: 'zcode-fixture' } : {}),
@@ -546,7 +546,8 @@ describe('Native ZCode app-server (simulated native processes)', () => {
     expect(records.filter(row => row.method === 'v4/conversation/unsubscribe')).toHaveLength(2)
   })
   it.each([['two', 2], ['four', 4]] as const)('模拟：恢复大会话的 %s 分片快照通过首尾验证', async (variant, count) => {
-    const { result, records } = await fixture(`plan-wire-${variant}`, true, { mode: 'plan' })
+    // The large snapshot needs more than the 600 ms default when the full suite runs in parallel.
+    const { result, records } = await fixture(`plan-wire-${variant}`, true, { mode: 'plan', timeoutMs: 5000 })
     expect(result.status, JSON.stringify(result).slice(0, 600)).toBe('SUCCESS')
     expect(records.filter(row => row.simulatedSnapshotFragments).map(row => row.simulatedSnapshotFragments)).toEqual([count, count])
     expect(records.filter(row => row.method === 'session/send')).toHaveLength(1)

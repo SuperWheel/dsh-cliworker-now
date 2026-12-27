@@ -313,7 +313,7 @@ describe('模拟 WorkBuddy 目录与按模型强度', () => {
   it('模拟强度不在所选模型的列表中时不沿用、不发 prompt', async () => {
     const f = await fixture('success', { model: 'native-model', effort: 'medium' })
     expect(f.result.status).toBe('ERROR'); expect(methods(f.records, 'session/prompt')).toEqual([])
-    expect(selection(f.records, 'model')).toEqual(['native-model'])
+    expect(selection(f.records, 'model'), JSON.stringify(f.result).slice(0, 600)).toEqual(['native-model'])
     expect(selection(f.records, 'thought_level')).toEqual([])
   })
   it('强度选项只取插件支持且原生公开的值', () => {
