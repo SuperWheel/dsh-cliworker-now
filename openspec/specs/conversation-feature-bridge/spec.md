@@ -73,6 +73,18 @@ CLI 子会话中的赞踩与反馈 SHALL 通过 Harness 消息评价和会话反
 - **WHEN** ZCode 已有完成轮但没有工作区检查点
 - **THEN** 插件 SHALL 从原生消息列表取得最新助手消息 ID，以 `session/fork` 的 message 目标创建包含该轮的分支，MUST NOT 伪造检查点或发送模型任务
 
+#### Scenario: 分支后立即续聊
+- **WHEN** 宿主启用自动上下文压缩，用户从已完成的 Worker 创建分支并在分支里发送消息
+- **THEN** 分支初始化成功且消息正常执行；继承历史中的内部路由 MUST 指向分支自身，MUST NOT 被宿主当作切换模型而拒绝；继承的消息正文与来源保持不变
+
+#### Scenario: 命令执行后清除自身文字
+- **WHEN** 用户在 Worker 输入框用回车或菜单执行 `/fork`、`/goal` 或 `/feedback`
+- **THEN** 输入框 MUST 只清除该命令文字；命令当前不可用时 MUST 保留原文
+
+#### Scenario: 分支沿用所选权限档位
+- **WHEN** 用户已为源 Worker 选择「询问」，随后从该 Worker 创建分支
+- **THEN** 分支 MUST 按「询问」运行，不得回落为主对话的较高档位；源 Worker 没有保存档位时，分支同样跟随主对话
+
 ### Requirement: CLI 原生工具优先，DSH 工具作为备选
 DSH 工具桥 SHALL 以 CLI 原生工具为首选：与该 CLI 当前已启用原生能力重叠的 DSH 工具（本地文件读写编辑、搜索、命令执行，以及与 CLI 原生配置同名的 MCP 服务器）默认 MUST NOT 交给 CLI；CLI 原生缺少或被插件关闭的能力，对应 DSH 工具 SHALL 作为备选提供。重叠判定 MUST 依据按 CLI 维护的能力表，而非工具名称猜测。交出的 DSH 工具描述 SHALL 标明为备选。CLI 有原生开发者指令入口时，插件 SHALL 附简短的原生优先说明，列出实际交出的工具；MUST NOT 改写用户任务内容或覆盖用户自己的指令文件。尚未接通执行的 CLI MUST NOT 收到工具目录。工具执行仍 MUST 经宿主权限与审批链。
 

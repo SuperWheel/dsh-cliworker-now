@@ -81,4 +81,7 @@
   - Windows native runtime（run 52091039953）通过：31 文件，1,041 通过、8 跳过。
   - Linux checks（run 52091039993）两次分别失败 53、57 例，其中「只有慢段重试」两次都失败、历次名单里没有；停在按事件循环次数等待的测试辅助函数，相关产品代码自 v0.9.8 未改。根因未验证完，用户明确不维护 Linux，停止排查。
   - Release 安装包重新下载后与验收包逐字节一致，SHA-256 `b9bb46e4…500a`。
-- [ ] 4.4 npm 发布与回读，更新 Release 正文的 npm 说明并归档。
+- [x] 4.4 npm 发布与回读，更新 Release 正文的 npm 说明并归档。
+  - 用户在浏览器完成登录与两步验证，2026-12-27 `npm publish` 退出 0，约 8 分钟后 registry 可查。`latest` 为 0.9.9，shasum `31bff1d1…82fa`、1,459 个文件，无 scripts；重新下载与验收包逐字节一致。
+  - 适配测试目录 `cliworker-now-test/test/2026-12-27-dsh-040rc1-adapt/` 已从 12 GB 清到 115 MB，保留报告、截图、日志与安装包；删除前 53 项源码改动与仓库 `source.patch` 逐项一致。
+  - 未做：从 npm `@latest` 实际安装到 profile（pnpm 11 默认等待新版本满 24 小时）。
