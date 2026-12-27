@@ -49,18 +49,26 @@
   - 发布验收在 Windows Desktop 发现，v0.9.8 同样存在；提交 `4ad7bac4`，新增 11 条用例中 10 条在旧代码上失败、修复后通过，关联 7 文件 284 通过。
   - Mac Desktop 原句复测：直接弹出 Codex 选型卡片，`rc099/route.txt` 内容为 route-ok（`desktop-mac/routing/report.md`）。
 - [x] 3.8 发布验收：自动检查、打包、Mac Desktop。证据在 `cliworker-now-test/test/2026-12-27-v0.9.9-release/`。
-  - 最终安装包由 `71760bd7` 构建，1,459 个文件，SHA-256 `856137df…bae5`，敏感内容扫描为空；官方 dsh 0.4.0-rc.1 隔离 profile 安装后逐字节一致，宿主启动正常。与实测所用的 `485a8fc0` 包只差 `lib/index.js`、`lib/types/host/routing.js`、`lib/types/host/storage.js` 及其 map，`lib/client.js` 逐字节相同。
+  - 当时的候选包由 `71760bd7` 构建（后由 3.11 的 `f6ebbf7d` 包取代），1,459 个文件，SHA-256 `856137df…bae5`，敏感内容扫描为空；官方 dsh 0.4.0-rc.1 隔离 profile 安装后逐字节一致，宿主启动正常。与实测所用的 `485a8fc0` 包只差 `lib/index.js`、`lib/types/host/routing.js`、`lib/types/host/storage.js` 及其 map，`lib/client.js` 逐字节相同。
   - `4ad7bac4` 全量 Vitest 三分片：9,509 通过、18 跳过、3 失败。两条 ZCode 大快照用例因夹具 600 毫秒时限失败（空闲时缩到 300 毫秒可复现同样报错，放宽到 5 秒通过），已放宽；一条 WorkBuddy 用例随机失败，查明是模拟 CLI 的 stdin 与就绪 socket 竞态（加压 912 次失败 6 次，修正夹具后 936 次全过，`58910b4a`）。`71760bd7` 全量 9,515 通过、18 跳过、0 失败。typecheck、lint 0 error、规格 39/39、`git diff --check` 通过。
   - Mac Desktop（`485a8fc0`，`desktop-mac/report.md`）：6 组件运行、18 个 CLI 列出；旧 Worker 列表 Token 为 15.5K、22.2K、15.7K、42.6K，与运行记录一致，无用量的不显示；`/goal`、`/feedback` 打开后输入框清空；Codex 派遣与续聊产物为 first、second。主对话模型请求两次连接错误，自动重试恢复。
   - Mac 大项目并行（`485a8fc0`，DSH 0.4.0-rc.1，`desktop-mac/parallel/report.md`）：1.2 GB、21,002 个文件，豆包在主目录写约 4 分钟，CodeBuddy 副本 16 秒建成并先完成；合并后两边改动、24 行日志和删除均正确，1.2 GB 文件哈希不变。测试后开关恢复关闭，合成数据已删，工作区原有 59 个文件哈希不变。
-- [ ] 3.9 发布验收：Windows 远程检查与 Desktop 实测。
+- [x] 3.9 发布验收：Windows 远程检查与 Desktop 实测。
   - 远程检查在 `485a8fc0` 上通过（运行 `c6991ec0`，32 文件，1,060 通过、8 跳过），`71760bd7` 尚未重跑。
   - Windows Desktop 装入 `485a8fc0` 候选包，1,459 个文件哈希一致，profile 已备份；6 组件运行、旧会话可打开、`/goal` 正常、无用量 Worker 不显示 Token、Codex 派遣完成。
   - 续聊发送后测试机失联约一小时，与插件无关：系统日志 13:28:29 记录进入现代待机，原因为 Sleep Button。待机期间短暂联网时续聊自动完成，`rc099w/codex.txt` 为 first、second 两行，Worker 状态 completed。
-  - 最终候选包（`71760bd7`）已装入 Windows Desktop，1,459 个文件哈希一致，profile 另有备份；宿主进程已启动，界面未核对。
-  - 未完成：`71760bd7` 的远程检查（重跑时因待机中断）、最终包界面核对、原句派遣、Antigravity 派遣与停止。
+  - `71760bd7` 候选包：原句派遣直接派出 Codex，`route.txt` 为 route-ok；Antigravity 派遣 `agy.txt` 为 agy-ok；停止执行中的 `ping` 后显示「已停止」，无残留进程。执行 `ping` 时没有审批也没有沙箱，见 3.11。
+  - 最终安装包（`f6ebbf7d`）：1,459 个文件哈希一致，v0.9.9 的 6 个组件运行中，旧会话与 Worker 可打开。远程检查运行 `fd168bcf` 通过，32 文件，1,065 通过、8 跳过、0 失败。
+  - 清理：`rc099w/` 已删，工作区原有 19 个文件哈希与基线一致；Desktop 保持运行，电源设置未改。测试对话「派 Codex Worker 创建文件」保留。
+  - 未验证：文件派遣与续聊没有在 `f6ebbf7d` 包上重跑（与 `71760bd7` 包只差 `lib/native-agy.mjs`）；拒绝审批的路径未在 Windows 实测；Windows 上没有用真实 CLI 跑大项目并行。
 - [x] 3.10 修复另一 Host 正在写 `host.lock` 时误报「Invalid store lock」。
   - 验收全量测试中随机失败一次后查明：获锁方先建空文件再写内容，竞争方读到空文件。互斥未被破坏，只是提示错误。提交 `71760bd7`，新增 3 条用例，其中 2 条在旧代码必现失败；修复后加压 18 轮通过。
+- [x] 3.11 修复 Antigravity 1.6 无终端沙箱时被误判为有沙箱。
+  - Windows 11 23H2（22631）与 agy 1.6.3 实测发现：警告改为 `--mode auto is not available: sandboxing on Windows requires Windows 11 24H2 or later …`，旧正则不匹配，命令带 `--dangerously-skip-permissions` 执行。v0.9.8 同样存在。
+  - 提交 `3ed2645d`、`b6007c4a`、`fa77d303`：只有明确证据才判定有沙箱，未读完、过晚或认不出的警告一律逐条审批。Codex gpt-6.3-astra high 三轮只读复核，前两轮各 5 条均已修复，第三轮未发现问题。
+  - 最终安装包由 `f6ebbf7d` 构建，1,459 个文件，SHA-256 `b9bb46e4…500a`；官方 dsh 0.4.0-rc.1 隔离安装逐字节一致，宿主启动正常。全量 Vitest 9,537 通过、18 跳过、0 失败（分片 1 在 `f6ebbf7d`，分片 2、3 在只差一个测试文件的 `dc884699`）；typecheck、lint 0 error、规格 39/39。
+  - Windows 最终包复测：时间线显示「agy 报告此主机没有终端沙箱，原生请求逐条经 DSH 审批」，审批卡片出现时没有 `ping` 进程，允许一次后 17:08:12 才启动；停止后状态 interrupted，`ping`、`agy` 进程为 0。
+  - Mac 为 agy 1.6.4，有系统沙箱，探测无警告，行为不变。
 
 ## 4. 版本与文档 〔后端｜1h｜前置 3〕
 
