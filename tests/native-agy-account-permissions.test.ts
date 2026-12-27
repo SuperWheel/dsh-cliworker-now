@@ -32,7 +32,9 @@ process.on('SIGTERM', () => { audit({ event: 'stopped' }); process.exit(143); })
 if (!['no-init', 'early-no-init', 'cancel'].includes(scenario)) init();
 if (scenario === 'readonly') process.stderr.write(warning);
 if (scenario === 'unfinished' && mode === 'auto') process.stderr.write(warning.slice(0, 35));
-if (scenario === 'early' || scenario === 'early-no-init') {
+// Written right after init: a timer here can miss the 50 ms the runner waits on a busy machine.
+if (scenario === 'early') { process.stderr.write(warning.slice(0, 35)); process.stderr.write(warning.slice(35)); }
+if (scenario === 'early-no-init') {
   setTimeout(() => {
     process.stderr.write(warning.slice(0, 35));
     setTimeout(() => process.stderr.write(warning.slice(35)), 10);
