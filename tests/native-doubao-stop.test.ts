@@ -184,7 +184,8 @@ it.each(scenarios)('settles %s stop only after observing CLI and range outcomes'
         if (retry) expect(existsSync(join(project, 'sim-retry-ready'))).toBe(true)
         else if (asking) expect(w.approvalWaiting).toBe(1)
       },
-      { timeout: 5000 },
+      // A retry starts the simulated CLI twice, about 4 seconds even on an idle machine.
+      { timeout: 15000 },
     )
     const stopped = await runtime.stop('sim-parent', task.worker.id)
     expect(await task.done).toMatchObject({ status: stopped.status })
