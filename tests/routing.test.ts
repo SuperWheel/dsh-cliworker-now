@@ -163,6 +163,34 @@ describe('explicit requests from this human step', () => {
     expect(invocationResolution([user(text)])).toBeUndefined()
   })
 
+  it.each([
+    '用已保存的模型设定，不要改用其他 CLI，也不要你自己写文件',
+    '请派一个 Codex CLI Worker 新建文件。用已保存的模型设定，不要改用其他 CLI',
+    '让它用默认模型，别换别的 CLI',
+    '用中文回复，列出支持的 CLI',
+  ])('%s: a later clause mentioning CLI is not an unknown target', (text) => {
+    expect(invocationResolution([user(text)])).toBeUndefined()
+  })
+
+  it.each([
+    ['用 Codex 写 a.txt，不要改用其他 CLI', 'codex'],
+    ['用 Codex，不要用 Claude Code CLI', 'codex'],
+    ['用 codex cli，不要改用其他 CLI', 'codex'],
+    ['用豆包写，不要改用其他 CLI', 'doubao'],
+    ['use codex to write a, do not use another CLI', 'codex'],
+  ])('%s keeps the named CLI', (text, cli) => {
+    expect(invocationResolution([user(text)])).toMatchObject({ status: 'resolved', cli })
+  })
+
+  it.each(['用 dsh，不要改用其他 CLI', '用 dsh 写 a，不要改用其他 CLI'])('%s stays native only', (text) => {
+    expect(invocationTargets([user(text)])).toEqual({ native: true })
+  })
+
+  it('keeps comma-separated and second-clause targets unresolved', () => {
+    for (const text of ['用 codex，foo cli 写', '用 codex 写 a，agy cli 写 b', '用 codex 写 a，由 agy cli 写 b'])
+      expect(invocationResolution([user(text)])).toMatchObject({ status: 'ambiguous' })
+  })
+
   it('returns unresolved multiple/unknown targets and ignores injected content', () => {
     expect(invocationResolution([user('调用 agy 和 codex cli 帮我检查代码')])).toMatchObject({
       status: 'ambiguous',

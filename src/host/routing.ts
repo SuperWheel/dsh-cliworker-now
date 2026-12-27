@@ -329,6 +329,27 @@ const versionedQoder = (text: string) =>
       /^(?:国际版|international)$/iu.test(version) ? 'qoder国际版 cli' : 'qodercn cli',
   )
 
+// "不要改用其他 CLI" / "别换别的 CLI": a restriction on the call, not another target.
+const otherCliForbidden =
+  /(?:不要|不用|不能|不得|不许|不可|禁止|无需|别|勿|don'?t|do\s+not|never)\s*(?:再|去|自行|擅自|随意)?\s*(?:改用|换用|改为|换成|更换|切换|替换|换|使用|调用|启动|派遣|用|派|use\b|call\b|switch\b|start\b)[^,，]*$/iu
+const mentionedNames = names.map(
+  ({ name }) => new RegExp(`(?<![a-z0-9])${escapeRegex(name).replace(/ /gu, '\\s+')}(?![a-z0-9])`, 'iu'),
+)
+/**
+ * Whether the words before "cli" run into a later clause that names no target, as in
+ * "用已保存的设定，不要改用其他 CLI". Comma-separated names ("codex，agy cli") stay a list.
+ */
+function runsIntoLaterClause(words: string): boolean {
+  if (otherCliForbidden.test(words)) return true
+  const segments = words.split(/[,，]/u)
+  const last = segments.at(-1)!
+  return (
+    segments.length > 1 &&
+    /\p{Script=Han}/u.test(last) &&
+    !mentionedNames.some((expression) => expression.test(last))
+  )
+}
+
 /** A target list after its head, recognizing DSH and external CLI names. */
 function targetList(suffix: string) {
   const selectors: CliResolution[] = []
@@ -361,6 +382,7 @@ function targetList(suffix: string) {
         consumed = rest.match(known.expression)![0].length
         consumed += rest.slice(consumed).match(cliSuffix)?.[0].length ?? 0
       } else if (explicit) {
+        if (otherCliForbidden.test(explicit[1]!)) break
         selectors.push(resolveCliName(explicit[1]!))
         consumed = explicit[0].length
       } else {
@@ -437,7 +459,7 @@ export function invocationTargets(messages: readonly UserMessage[]): InvocationT
       }
       const versioned = versionedQoder(named)
       const explicit = versioned.match(/^(.*?)\s*(?:cli\b|命令行)(.*)$/iu)
-      if (explicit) {
+      if (explicit && !runsIntoLaterClause(explicit[1]!)) {
         if (!explicit[1]!.trim()) continue
         // A named worker's nested instruction belongs to followup, not CLI-name resolution.
         if (/调用|使用|继续|接着/u.test(explicit[1]!)) continue
@@ -462,6 +484,7 @@ export function invocationTargets(messages: readonly UserMessage[]): InvocationT
           if (!additional) break
           listedEitherOr ||= alternative(separated[1]!)
           const next = additional.match(/^(.*?)\s*(?:cli\b|命令行)(.*)$/iu)
+          if (next && otherCliForbidden.test(next[1]!)) break
           if (next) {
             selectors.push(resolveCliName(next[1]!))
             suffix = next[2]!
