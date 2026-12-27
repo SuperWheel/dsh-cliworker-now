@@ -33,9 +33,15 @@
   - 第一轮分支失败：`/fork` 后报 `MODEL_SWITCH_COMPACTION_FAILED`，根因见 design，修复提交 `3d2cd545`，新增用例在旧代码上失败、修复后通过。
   - 第二轮（`3d2cd545`，`desktop-mac/round2/report-2.md`）：从最新轮、从分支再分支、从较早一轮分支均创建成功并能续聊，`fork.txt` 内容核对为 fork；源 Worker 独立续聊。发现分支丢失「询问」档，修复提交 `5ebd7937`，新增 4 条用例；全量 9,489 通过、18 跳过、0 失败，lint 0 error。
   - 第三轮（`5ebd7937`，`desktop-mac/round3/report.md`）：新分支 `rc040-fork-4` 显示「询问」，落盘 `level: ask`；写工作区外文件先出现审批，拒绝后文件不存在。
-  - 已知小问题，未改：`/fork` 成功后源会话输入框残留 `/fork`；分支 Token 在子 Agent 切换列表显示 0，侧栏正常；被停止的 Worker 无 Token 用量。
+  - 当时发现的小问题（`/fork` 文字残留、切换列表 Token 为 0）在 3.5 修复；被停止的 Antigravity Worker 原始记录里没有用量回执，不显示 Token 属实。
   - 未验证：分支修复没有独立复核；Windows Desktop、Codex 与 Antigravity 之外的真实 CLI 在 0.4.0-rc.1 上未跑，留到发布验收。
   - 清理：`rc040/`、`outside/` 测试文件已删，工作区原有 61 个文件哈希不变，Desktop 已正常重启；测试对话「派遣 RC040 创建指定文件」保留在 Desktop。
+- [x] 3.5 修复命令文字残留与子 Agent 列表 Token 为 0。
+  - 提交 `bec0d5c6`，根因与取舍见 design。`/fork`、`/goal`、`/feedback` 三条清字用例在旧代码上失败、修复后通过；另补用量汇总、列表数据源用例。
+  - 随包只有 ui-session、ui-subagent 两个 `client.js` 变化，补丁 SHA-256 `22082136…d35e`；补丁版四包官方测试 152 文件 2,689 例全过，typecheck 5/5、build:check 2/2，补丁可应用到官方源码。
+  - 全量 Vitest 9,496 通过、18 跳过、1 失败：`agy-windows-account` 断言路径不含 `token`，而 worktree 目录名含该词；同一提交在主检出单跑 25/25 通过。typecheck 通过，lint 0 error / 332 warning，规格 39/39。
+  - Mac Desktop 第四轮（`bec0d5c6`，`desktop-mac/round4/report.md`）：切换列表 rc040 258K、fork-2 315K、fork-2-fork-1 343K、fork-3 97.2K、fork-4 313K，与 Worker 落盘用量一致；无用量的 fork-1、fork-5、rc040late 不显示；活动列表悬停卡片 258K、343K。`/fork` 回车与「目标」菜单点击后输入框均为空。未调用模型。
+  - 未验证：`/feedback` 未在 Desktop 点击；只提供单次运行用量的 CLI 未在 Desktop 核对；Windows Desktop 未测；本次修复没有独立复核。
 
 ## 4. 版本与文档 〔后端｜1h｜前置 3〕
 
