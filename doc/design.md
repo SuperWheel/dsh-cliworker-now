@@ -1812,6 +1812,12 @@ rc.2 将自动电脑操作移入内置插件配置，移除了 `@deepseek-ai/dsh
 
 ## 2026-12-23 随包原生界面升级到 Harness 0.3.0-rc.5
 
-当前开发 SDK、默认 vendor 目标和随包的 `ui-session`、`ui-conversation`、`ui-subagent`、`ui-chat` 均对齐 0.3.0-rc.5。四包基于官方 tag `dsh-v0.3.0-rc.5`（`42235f1263a2e7bd2e07617d27f498dcbb77a261`）和[源码补丁](../host-extensions/dsh-0.3.0-rc.5/source.patch)重建，补丁与 rc.2 逐字节相同。构建输入见[扩展说明](../host-extensions/dsh-0.3.0-rc.5/README.md)。
+当时的开发 SDK、默认 vendor 目标和随包的 `ui-session`、`ui-conversation`、`ui-subagent`、`ui-chat` 均对齐 0.3.0-rc.5。四包基于官方 tag `dsh-v0.3.0-rc.5`（`42235f1263a2e7bd2e07617d27f498dcbb77a261`）和[源码补丁](../host-extensions/dsh-0.3.0-rc.5/source.patch)重建，补丁与 rc.2 逐字节相同。构建输入见[扩展说明](../host-extensions/dsh-0.3.0-rc.5/README.md)。
 
 rc.3 起 Harness 要求 Cordis 4.2.1 及配套包的新补丁版本，开发依赖随之升级；插件的 Cordis peer 范围仍为 `~4.2.0`。rc.3 还为内置 Chat 预设加了工具白名单，只允许网页搜索与抓取，因此 Chat 会话里没有 `cliworker_*` 工具；派遣 Worker 需使用标准模式。插件保留这一宿主限制，不绕过。
+
+## 2026-12-27 适配 Harness 0.4.0-rc.1
+
+当前开发 SDK、默认 vendor 目标和随包的 `ui-session`、`ui-conversation`、`ui-subagent`、`ui-chat` 均对齐 0.4.0-rc.1。四包基于官方 tag `dsh-v0.4.0-rc.1`（`a27af8b2726eccfcbdbffc1c79b5100248bb81bc`）和[源码补丁](../host-extensions/dsh-0.4.0-rc.1/source.patch)重建，构建输入见[扩展说明](../host-extensions/dsh-0.4.0-rc.1/README.md)。会话统计改用宿主的 `sessionStats` 投影，插件仍负责未知用量、积分与来源显示。
+
+插件只支持 0.4.0-rc.1，0.3.x 用户留在 v0.9.8；Cordis peer 改为 `~4.3.0`。Worker 审批用 `{ prepend: true }` 排在宿主之前（旧的布尔写法在新宿主上被静默忽略），Worker 分支先用 `sessionData.create` 写入继承记录再交给 `createFromData`，关联服务键改为 `remote:cliworker`。各项变化与处理见 OpenSpec `v0.9.9-dsh-040rc1-adapt-leeyl` 的设计文档。
