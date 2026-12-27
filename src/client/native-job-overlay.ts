@@ -7,10 +7,20 @@
 const OVERFLOW = 'data-cwn-job-overlay-overflow'
 const LAYER = 'data-cwn-job-overlay-layer'
 const PROJECT_LAYER = 'data-cwn-project-tooltip-layer'
-const PROJECT_TOOLTIP =
-  '[data-conversation-variant="main"] [data-chat-aside] ' +
-  '[data-session-panel="overlay"]:not([data-session-panel-motion="exit"]) ' +
-  '[data-session-panel-project] [data-row-part="content"] > [role="tooltip"]:not([data-portal])'
+const PROJECT_TOOLTIP = [
+  '[data-session-panel-project] [data-row-part="content"]',
+  '[data-session-panel-project]', // Multi-folder main row wraps the entire button.
+  '[data-session-panel-folder] [data-row-part="content"]',
+  '[data-session-panel-environment] [data-row-part="content"]',
+]
+  .map(
+    (row) =>
+      '[data-conversation-variant="main"] [data-chat-aside] ' +
+      '[data-session-panel="overlay"]:not([data-session-panel-motion="exit"]) ' +
+      row +
+      ' > [role="tooltip"]:not([data-portal])',
+  )
+  .join(', ')
 const MENU =
   '[data-slot="conversation.session.header.actions"] ul[aria-label="后台任务"], ' +
   '[data-slot="conversation.session.header.actions"] ul[aria-label="Background jobs"]'

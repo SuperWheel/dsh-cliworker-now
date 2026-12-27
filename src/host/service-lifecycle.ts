@@ -300,7 +300,9 @@ export function initialize(host: ServiceContext, ctx: Context, config: Config) {
   ctx.effect(() => host.runtime.setParentLineage(new DsBotLineage()), 'cliworker:parent-lineage')
 
   // Ahead of the Remote answerer, which would ask only in the Worker's child session.
-  ctx.on('approval/request', (request, next) => host.answerHarnessApproval(request, next), true)
+  ctx.on('approval/request', (request, next) => host.answerHarnessApproval(request, next), {
+    prepend: true,
+  })
 
   ctx.effect(
     () =>

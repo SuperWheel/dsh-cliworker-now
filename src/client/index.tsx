@@ -105,7 +105,7 @@ function installClient(ctx: Context): void {
     'cliworker:root-recovery',
   )
   ctx.effect(() => ctx.remote.$mount(remoteContribution), 'cliworker:remote')
-  ctx.inject(['remote.cliworker'], (scope) => {
+  ctx.inject(['remote:cliworker'], (scope) => {
     const remote = scope.remote,
       worker = remote.cliworker
     const api: API = { $stream: (options) => remote.$stream(options), cliworker: worker }

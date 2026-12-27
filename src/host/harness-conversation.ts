@@ -1,3 +1,4 @@
+import type {} from '@deepseek-ai/dsh-workspace'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { installReceiptTool } from './harness-observed-tools.ts'
 import { readDshChildren } from './dsh-subagents.ts'
@@ -180,7 +181,7 @@ type NativeActivation = {
 }
 type RegisteredProvider = Parameters<Context['subagents']['registerProvider']>[0]
 type ActivationProvider = Omit<RegisteredProvider, 'capabilities'> & {
-  capabilities: { agentOptions: boolean; agentPreset: boolean; outputSchema: boolean; depthLimit: boolean }
+  capabilities: { agentOptions: boolean; agentPreset: boolean; depthLimit: boolean }
 }
 interface ActivationSubagents {
   startActivation(spec: NativeChildSpec & { delivery: 'caller' }): Promise<NativeActivation>
@@ -333,7 +334,7 @@ export class HarnessConversationBridge implements HarnessConversationApi {
         }
       })
     this.disposers.push(ctx.llm.registerAdapter([HARNESS_CLI_PROVIDER], new CliConversationAdapter(models)))
-    const legacyCapabilities = { agentOptions: true, outputSchema: false, depthLimit: false,
+    const legacyCapabilities = { agentOptions: true, depthLimit: false,
       toolFilter: true, persona: false, agentPreset: false }
     // The manager now awaits agent/created before delivering the first input.
     // The child ID must be one that this bridge reserved for this parent.
@@ -363,7 +364,7 @@ export class HarnessConversationBridge implements HarnessConversationApi {
     }
     this.disposers.push(managedSubagents(ctx.subagents as unknown)
       ? ctx.subagents.registerProvider({ ...provider, capabilities: {
-        agentOptions: true, agentPreset: false, outputSchema: false, depthLimit: false,
+        agentOptions: true, agentPreset: false, depthLimit: false,
       } })
       : ctx.subagents.registerProvider(provider))
     this.disposers.push(
@@ -1243,7 +1244,7 @@ export class HarnessConversationBridge implements HarnessConversationApi {
   }
 
   private async archiveChild(id: string) {
-    const workspaces = this.ctx.get('workspaces') as { archiveSession?(id: ReturnType<typeof SessionId>): Promise<unknown> } | undefined
+    const workspaces = this.ctx.get('workspaceRegistry')
     if (workspaces?.archiveSession) await workspaces.archiveSession(SessionId(id))
     else this.ctx.logger?.warn(`子会话 ${id} 已解除绑定并释放；宿主未提供归档接口，持久化历史日志保留待清理`)
   }
@@ -1421,7 +1422,8 @@ export class HarnessConversationBridge implements HarnessConversationApi {
   private async startSeededFork(spec: NativeChildSpec, worker: Worker, fork: ForkSetup) {
     const { history, stage } = fork
     const { childId, label, provider, signal, request: { parent, agentOptions } } = spec
-    if (!this.ctx.get('sessionPersistence')) throw new Error('分支会话持久化服务尚未就绪')
+    const sessionData = this.ctx.get('sessionData')
+    if (!sessionData || !this.ctx.get('sessionPersistence')) throw new Error('分支会话持久化服务尚未就绪')
     const candidate = workerName(worker)
     const name = isDshAgentName(candidate) ? candidate : `fork-${childId.slice(0, 12)}`
     let release: (() => void) | undefined
@@ -1436,12 +1438,16 @@ export class HarnessConversationBridge implements HarnessConversationApi {
             off()
             if (options.meta?.origin !== 'subagent' || options.meta.parentSession !== parent.id ||
                 options.agentOptions?.provider !== agentOptions.provider || options.agentOptions.model !== agentOptions.model ||
-                options.seed || options.parentSource || !options.signal)
+                'seed' in options || 'parentSource' in options || !options.signal)
               throw new Error('Harness 分支创建参数不匹配')
             fork.seedStarted = true
-            const handle = await target.create({
-              ...options, meta: { ...options.meta, isSeeded: true },
-              seed: history.seed, inheritedEventCount: SessionLogOffset(history.seed.length),
+            // The Worker prefix comes from a sibling, not the delegating parent.
+            // createFromData takes ownership of the writer even when startup fails.
+            const data = await sessionData.create(childId, { ...options.meta, isSeeded: true }, {
+              seed: history.seed, inheritedEventCount: SessionLogOffset(history.seed.length), signal: options.signal,
+            })
+            const handle = await target.createFromData(data, {
+              agentOptions: options.agentOptions, setup: options.setup, signal: options.signal,
             })
             // Until this returns, the manager cannot submit or commit. The
             // registry handle is ours to release on a failed handoff.

@@ -8,7 +8,7 @@ import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { runInNewContext } from 'node:vm'
-import type { InputTriggerSource } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
+import type { InputTriggerSource } from '@deepseek-ai/dsh-client-input-trigger/client'
 import type { HarnessConversationBinding, Worker } from '../src/shared/types.ts'
 import type { API, Snapshot } from '../src/client/workers.ts'
 import { HarnessBindingRegistry } from '../src/client/harness-binding-registry.ts'
@@ -36,16 +36,17 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => {
   }
 })
 
-// Load unmodified installed rc.2 browser bundles through their public exported
+// Load unmodified installed browser bundles through their public exported
 // factories. Real Trigger/Popup controllers and stores; synthetic Gateway,
 // session lifetime and catalog. No external CLI, account or model is contacted.
 const require = createRequire(import.meta.url)
-function browserModule(name: string): any {
+function browserModule(name: string, modules: Record<string, unknown> = {}): any {
   let result: any
   const dependencies: Record<string, unknown> = {
     '@deepseek-ai/cordis': cordis,
     '@deepseek-ai/dsh-client-store': stores,
     '@deepseek-ai/dsh-client-ui-primitives/client': {},
+    ...modules,
     react,
     'react/jsx-runtime': jsx,
   }
@@ -65,8 +66,10 @@ function browserModule(name: string): any {
   })
   return result
 }
-const { PopupSelectController } = browserModule('@deepseek-ai/dsh-client-ui-commands')
-const { InputTriggerController } = browserModule('@deepseek-ai/dsh-client-ui-input-trigger')
+const { PopupSelectController } = browserModule('@deepseek-ai/dsh-client-ui-commands', {
+  '@deepseek-ai/dsh-client-commands/client': browserModule('@deepseek-ai/dsh-client-commands'),
+})
+const { InputTriggerController } = browserModule('@deepseek-ai/dsh-client-input-trigger')
 const cleanups: Array<() => void> = []
 afterEach(() => {
   for (const cleanup of cleanups.splice(0).reverse()) cleanup()
@@ -242,6 +245,16 @@ function fixture() {
 }
 
 describe('owned CLI commands through actual native trigger and Popup controllers', () => {
+  it('rejects a dismiss-only command handle before retaining the session or loading data', async () => {
+    const f = fixture()
+    f.ctx.commandUi.popupFor.mockReturnValueOnce({ dismiss: vi.fn() })
+    await expect(
+      f.trigger.adjudicate('/model', new AbortController().signal, { attachments: 0 }),
+    ).rejects.toThrow('Harness')
+    expect(f.effects.size).toBe(0)
+    expect(f.api.$stream).not.toHaveBeenCalled()
+  })
+
   it.each(['原生主视图', '原生子会话侧栏'])('模拟：%s 的 composer 菜单源打开实际原生 controller，并能选择规划', async () => {
     const f = fixture()
     const core = new SlotCore()

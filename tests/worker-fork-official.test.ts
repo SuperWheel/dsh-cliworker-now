@@ -74,7 +74,7 @@ async function fixture({ legacy = false, limit = 8, replacement = false, loseRec
   const legacyActivations = new Map<string, Awaited<ReturnType<typeof realSubagents.startActivation>>>()
   const legacyFacade = {
     registerProvider: (provider: any) => realSubagents.registerProvider({ ...provider,
-      capabilities: { agentOptions: true, agentPreset: false, outputSchema: false, depthLimit: false } }),
+      capabilities: { agentOptions: true, agentPreset: false, depthLimit: false } }),
     startContinuable: async (spec: any) => {
       const activation = await realSubagents.startActivation({
         ...spec.request, provider: spec.provider, label: spec.label,
@@ -112,7 +112,7 @@ async function fixture({ legacy = false, limit = 8, replacement = false, loseRec
     if (key === 'subagents' && loseReceipt) return new Proxy(realSubagents, {
       get: (service, prop) => prop === 'startActivation' ? starts : Reflect.get(service, prop),
     })
-    if (key === 'get') return (name: string) => name === 'workspaces' ? { archiveSession } : target.get(name)
+    if (key === 'get') return (name: string) => name === 'workspaceRegistry' ? { archiveSession } : target.get(name)
     return Reflect.get(target, key, receiver)
   } })
   bridge = new HarnessConversationBridge(bridgeContext, deps)
@@ -145,6 +145,8 @@ it.each([false, true])('模拟 CLI：seeds a real same-parent child and cleans u
   await child.whenIdle()
   expect(child.session.header.parentSession).toBe(parent.agent.id)
   expect(child.session.header.origin).toBe('subagent')
+  expect(child.session.header.isSeeded).toBe(true)
+  expect(child.session.inheritedEventCount).toBe(history.seed.length)
   expect(child.session.inheritedEventCount).toBeGreaterThan(0)
   const childEvents = child.session.snapshotEvents()
   expect(childEvents.slice(0, history.seed.length)).toEqual(history.seed)
@@ -470,7 +472,7 @@ async function pauseNative(f: Awaited<ReturnType<typeof forkFixture>>, name: str
   const childId = SessionId(randomUUID())
   ctx.subagents.registerProvider({
     name: 'mock-local', continuable: true, inheritsParentContext: false,
-    capabilities: { agentOptions: true, agentPreset: false, depthLimit: false, outputSchema: false },
+    capabilities: { agentOptions: true, agentPreset: false, depthLimit: false },
   })
   ctx.on('agent/created', async ({ agent }) => {
     if (agent.id === childId) { markReached(); await gate }
@@ -548,7 +550,7 @@ it('模拟 CLI：staged fork holds the SDK name until rollback and accepts no pr
   expect(ctx.subagents.capacityOf(parent.agent).running).toBe(1)
   ctx.subagents.registerProvider({
     name: 'mock-contender', continuable: true, inheritsParentContext: false,
-    capabilities: { agentOptions: true, agentPreset: false, depthLimit: false, outputSchema: false },
+    capabilities: { agentOptions: true, agentPreset: false, depthLimit: false },
   })
   await expect(ctx.subagents.startActivation({
     name: f.child.agentName, provider: 'mock-contender', parent: parent.agent,

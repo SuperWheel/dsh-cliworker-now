@@ -119,14 +119,27 @@ function fixture(hasOpenSection = true) {
     nativeSettings,
     nativeHandle,
     nativeInstance,
-    start() {
+    provideRemote: () => root.provide('remote:cliworker', ctx.remote.cliworker),
+    start(withRemote = true) {
       for (const name of new Set([...services, ...Object.keys(ctx)])) root.provide(name, ctx[name] ?? {})
-      root.provide('remote.cliworker', ctx.remote.cliworker)
+      if (withRemote) this.provideRemote()
       return root.plugin({ name: 'simulated-client', inject: services, apply })
     },
     dispose: () => root.fiber.dispose(),
   }
 }
+
+it('waits for the simulated remote:cliworker service before registering the client', async () => {
+  const f = fixture()
+  try {
+    await f.start(false)
+    expect(f.ctx.slots.provideRoot).not.toHaveBeenCalled()
+    f.provideRemote()
+    await vi.waitFor(() => expect(f.ctx.slots.provideRoot).toHaveBeenCalledOnce())
+  } finally {
+    await f.dispose()
+  }
+})
 
 it('模拟：Client 加载时注册页头名称源，卸载时释放', async () => {
   const f = fixture()
