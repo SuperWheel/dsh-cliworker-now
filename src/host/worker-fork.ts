@@ -62,6 +62,23 @@ export function selectForkHistory(
     runId, earlier: end !== latest, turn: assistant.data.turn }
 }
 
+/**
+ * Move an inherited prefix onto the fork's own private route. The route names the
+ * owning Worker, not a real model: left on the source, the host treats the fork's
+ * first step as a model switch and refuses it without a known context window.
+ * Assistant messages keep the source route: that is who produced them.
+ */
+export function rerouteForkSeed(seed: readonly SessionEvent[], provider: string, model: string): SessionEvent[] {
+  return seed.map((original) => {
+    const event = structuredClone(original)
+    const route = event.type === 'request/header' ? event.data.header.config
+      : event.type === 'request/context' || event.type === 'model/selection' ? event.data
+      : undefined
+    if (route?.provider === provider) Object.assign(route, { model })
+    return event
+  })
+}
+
 /** Only native completion receipts from the exact saved run may become a fork cutoff. */
 export function nativeForkCut(cli: string, raw: string, sourceId: string): NativeForkCut {
   const records = raw.split('\n').filter(Boolean).map((line) => JSON.parse(line))

@@ -23,3 +23,10 @@
 ## 随包四包
 
 补丁迁到官方 tag `dsh-v0.4.0-rc.1`。会话统计改用宿主新的 `sessionStats` 投影，去掉旧的估算依赖，保留插件的未知用量、积分与来源显示。旧目标目录保留。
+
+## 分支续聊失败（Desktop 实测发现）
+
+- 每个 Worker 在宿主里用私有路由 `worker/<workerId>`。分支种子原样带入源 Worker 的 `request/header`，宿主 compaction-basic 在首步把它判成切换模型，要求目标路由有已知上下文容量；插件不猜容量，于是报 `MODEL_SWITCH_COMPACTION_FAILED`，分支初始化失败且之后每次发送都失败。
+- 0.3.0-rc.5 的宿主判断相同，属旧有问题；原用例未装载压缩组件，因此没有发现。
+- 写入种子时把 `request/header`、`request/context`、`model/selection` 的私有路由改为分支自身；助手消息来源保留源 Worker。不伪造上下文容量。
+- 修复前已建出的坏分支不自动修补，从源 Worker 重新分支即可。

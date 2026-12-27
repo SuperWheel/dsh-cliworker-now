@@ -3,7 +3,7 @@ import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { installReceiptTool } from './harness-observed-tools.ts'
 import { readDshChildren } from './dsh-subagents.ts'
 import { ownsDirectSubagent } from './native-subagent-ownership.ts'
-import { selectForkHistory, type ForkHistory, type ForkChild } from './worker-fork.ts'
+import { rerouteForkSeed, selectForkHistory, type ForkHistory, type ForkChild } from './worker-fork.ts'
 import { bridgedFeatureSupport, type BridgedConversationFeature, type BridgedFeatureSupport } from '../shared/conversation-features.ts'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash, randomUUID } from 'node:crypto'
@@ -1454,7 +1454,7 @@ export class HarnessConversationBridge implements HarnessConversationApi {
             // The Worker prefix comes from a sibling, not the delegating parent.
             // createFromData takes ownership of the writer even when startup fails.
             const data = await sessionData.create(childId, { ...options.meta, isSeeded: true }, {
-              seed: history.seed, inheritedEventCount: SessionLogOffset(history.seed.length), signal: options.signal,
+              seed: rerouteForkSeed(history.seed, agentOptions.provider, agentOptions.model), inheritedEventCount: SessionLogOffset(history.seed.length), signal: options.signal,
             })
             const handle = await target.createFromData(data, {
               agentOptions: options.agentOptions, setup: options.setup, signal: options.signal,

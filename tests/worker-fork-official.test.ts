@@ -29,7 +29,7 @@ async function loadRuntime(name: string) {
 const cleanup: Array<() => Promise<void>> = []
 afterEach(async () => { for (const close of cleanup.splice(0).reverse()) await close() })
 
-async function fixture({ legacy = false, limit = 8, replacement = false, loseReceipt = false } = {}) {
+async function fixture({ legacy = false, limit = 8, replacement = false, loseReceipt = false, compaction = false } = {}) {
   const ctx = new Context(), root = realpathSync(mkdtempSync(join(tmpdir(), '模拟分支Harness-')))
   let bridge: HarnessConversationBridge | undefined
   cleanup.push(async () => { await bridge?.dispose(); await ctx.fiber.dispose(); rmSync(root, { recursive: true, force: true }) })
@@ -43,6 +43,10 @@ async function fixture({ legacy = false, limit = 8, replacement = false, loseRec
   ctx.commands.register({ name: 'fork', description: '模拟父会话分支命令', handler: () => ({ kind: 'error', text: '不应调用宿主原生分支' }) })
   await ctx.plugin(Persistence, { root: join(root, 'sessions'), compression: 'none' })
   await ctx.plugin(Query); await ctx.plugin(AgentLoop, { maxParallelToolCalls: 2 })
+  if (compaction) {
+    await ctx.plugin((await loadRuntime('@deepseek-ai/dsh-token-meter')).default)
+    await ctx.plugin((await loadRuntime('@deepseek-ai/dsh-compaction-basic')).default, { auto: true })
+  }
   if (SubagentRuntime.inject?.includes('workingDirectory')) {
     await ctx.plugin((await loadRuntime('@deepseek-ai/dsh-fs-local')).default)
     await ctx.plugin((await loadRuntime('@deepseek-ai/dsh-working-directory')).default)
@@ -149,7 +153,7 @@ it.each([false, true])('模拟 CLI：seeds a real same-parent child and cleans u
   expect(child.session.inheritedEventCount).toBe(history.seed.length)
   expect(child.session.inheritedEventCount).toBeGreaterThan(0)
   const childEvents = child.session.snapshotEvents()
-  expect(childEvents.slice(0, history.seed.length)).toEqual(history.seed)
+  expect(childEvents.slice(0, history.seed.length)).toEqual(inheritedPrefix(history.seed, forked.id))
   const ownEvents = childEvents.slice(history.seed.length)
   const selected = ownEvents.find((event) => event.type === 'model/selection')
   expect(selected?.data).toEqual({ provider: 'cliworker-native', model: `worker/${forked.id}` })
@@ -188,8 +192,19 @@ it.each([false, true])('模拟 CLI：seeds a real same-parent child and cleans u
   expect(run).not.toHaveBeenCalled()
 })
 
-async function forkFixture(limit = 8) {
-  const f = await fixture({ limit })
+/** The inherited prefix is byte-identical except for the private route, which must name the fork. */
+function inheritedPrefix(seed: readonly any[], workerId: string) {
+  const model = `worker/${workerId}`
+  return seed.map(event => {
+    if (event.type === 'request/header')
+      return { ...event, data: { ...event.data, header: { ...event.data.header, config: { ...event.data.header.config, model } } } }
+    if (event.type === 'request/context' || event.type === 'model/selection') return { ...event, data: { ...event.data, model } }
+    return event
+  })
+}
+
+async function forkFixture(limit = 8, compaction = false) {
+  const f = await fixture({ limit, compaction })
   const { worker, bridge, parent, ctx } = f
   worker.harnessConversation = await bridge.ensure(parent.agent, worker)
   await ctx.agents.get(SessionId(worker.harnessConversation.sessionId))!.whenIdle()
@@ -256,7 +271,7 @@ it('模拟 CLI：an earlier fork never replays a later turn queued during its cu
   await branch.commit()
   expect(branch.initializationError).toBeUndefined()
   expect(run.mock.calls.map(([, prompt]) => prompt)).toEqual(['queued for later turn'])
-  expect(agent.session.snapshotEvents().slice(0, history.seed.length)).toEqual(history.seed)
+  expect(agent.session.snapshotEvents().slice(0, history.seed.length)).toEqual(inheritedPrefix(history.seed, child.id))
   expect(source.session.snapshotEvents()).toEqual(before)
 })
 
@@ -530,6 +545,26 @@ it.each([false, true])('模拟持久化：archives only the materialized child o
   expect(await f.catalog()).toEqual([])
   expect(f.records).toEqual(before)
   expect(f.archiveSession.mock.calls).toEqual([[id]])
+})
+
+it('模拟 CLI：fork bootstrap is not a model switch for the host compaction engine', async () => {
+  // The real host prices every route change before a step and rejects a route
+  // without a known context window. Each Worker has its own private route.
+  const f = await forkFixture(8, true)
+  const branch = await f.create()
+  await branch.commit()
+  expect(branch.initializationError).toBeUndefined()
+  const data = await f.ctx.sessionData.open(SessionId(branch.binding.sessionId), { mode: 'read' })
+  const events = await data.readEvents()
+  const headers = events.flatMap(event => event.type === 'request/header' ? [event.data.header.config.model] : [])
+  expect(headers.length).toBeGreaterThan(0)
+  expect(new Set(headers)).toEqual(new Set([`worker/${f.child.id}`]))
+  // Provenance of inherited answers stays with the Worker that wrote them.
+  const sources = events.slice(0, f.history.seed.length).flatMap(event =>
+    event.type === 'assistant/message' ? [event.data.message.source] : [])
+  expect(sources.length).toBeGreaterThan(0)
+  expect(sources.every(source => source.kind === 'model' && source.model === `worker/${f.worker.id}`)).toBe(true)
+  expect(f.run).not.toHaveBeenCalled()
 })
 
 it('模拟宿主写队列：a blocked workspace archive holds neither failed creation nor fork rollback', async () => {
