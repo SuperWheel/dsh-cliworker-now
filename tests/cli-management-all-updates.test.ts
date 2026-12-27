@@ -146,7 +146,8 @@ it('模拟：Codex 官方脚本私有下载、锁版无交互执行、成功清�
     f.identities.set('codex', { ...identity('codex'), manifestVersion: '1.2.3' }); return exited()
   })
   f.service.start('codex', 'update', row.planToken!, '', '模拟-codex-script')
-  expect((await finished(f.service)).results[0]).toMatchObject({ phase: 'succeeded' })
+  const result = (await finished(f.service)).results[0]
+  expect(result?.phase, JSON.stringify(result)).toBe('succeeded')
   expect(f.artifactFetch).toHaveBeenCalledWith(NATIVE_UPDATES.codex!.script!.url, expect.anything()); expect(existsSync(script)).toBe(false)
 })
 it('模拟：Pi 更新目标取 latest，通知来自同一个支持集合，Worker 核对不放宽', async () => {
