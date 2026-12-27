@@ -41,7 +41,10 @@
   - 随包只有 ui-session、ui-subagent 两个 `client.js` 变化，补丁 SHA-256 `22082136…d35e`；补丁版四包官方测试 152 文件 2,689 例全过，typecheck 5/5、build:check 2/2，补丁可应用到官方源码。
   - 全量 Vitest 9,496 通过、18 跳过、1 失败：`agy-windows-account` 断言路径不含 `token`，而 worktree 目录名含该词；同一提交在主检出单跑 25/25 通过。typecheck 通过，lint 0 error / 332 warning，规格 39/39。
   - Mac Desktop 第四轮（`bec0d5c6`，`desktop-mac/round4/report.md`）：切换列表 rc040 258K、fork-2 315K、fork-2-fork-1 343K、fork-3 97.2K、fork-4 313K，与 Worker 落盘用量一致；无用量的 fork-1、fork-5、rc040late 不显示；活动列表悬停卡片 258K、343K。`/fork` 回车与「目标」菜单点击后输入框均为空。未调用模型。
-  - 未验证：`/feedback` 未在 Desktop 点击；只提供单次运行用量的 CLI 未在 Desktop 核对；Windows Desktop 未测；本次修复没有独立复核。
+  - 未验证：`/feedback` 未在 Desktop 点击；只提供单次运行用量的 CLI 未在 Desktop 核对；Windows Desktop 未测。
+- [x] 3.6 发布前独立复核分支、命令文字与列表 Token 的改动。
+  - 第一轮（Codex gpt-6.3-astra high，只读）：`ba7d651d`、`3d2cd545`、`5ebd7937` 未发现问题；`bec0d5c6` 有 3 条 P2、1 条 P3，均已修复，提交 `5235ec3e`，各补用例。
+  - 第二轮复核 `5235ec3e`：常规路径成立，剩余 4 条少见情况记入 design 已知限制，不改代码。
 
 ## 4. 版本与文档 〔后端｜1h｜前置 3〕
 
